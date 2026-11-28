@@ -97,9 +97,9 @@ shepherd user remove alice               # removes her and everything of hers
 
 Like `shepherd account`, these run on the daemon's machine with the operator token, and
 never over `--host`. A user is one person across tenants, with a role in each tenant they
-belong to (`default` is the only tenant for now, and a new user is a member of it unless
-`--role` says otherwise). A tenant's last owner can be neither removed nor given another
-role. Roles are enforced: see "Tenants and roles" below.
+belong to. A new user is a member of `default` unless `--tenant` and `--role` say otherwise,
+and `shepherd user role` takes any tenant's slug. A tenant's last owner can be neither
+removed nor given another role. Roles are enforced: see "Tenants and roles" below.
 
 Upgrading turns the owner account into user `owner`, the owner of `default`, with its
 password, factor, recovery codes, device tokens and sessions: nobody signs in again. A
@@ -135,6 +135,34 @@ tenant they are not a member of is refused with one answer, `no such tenant, or 
 member of it`, whether it exists or not. The operator token, on loopback, acts in `default`
 or in the tenant the header names. Worker and desk tokens act in `default` only.
 
+Every deployment starts with the tenant `default`. More are made with `shepherd tenant`:
+
+```
+shepherd tenant add acme --name "Acme Ltd" --owner alice   # alice is its owner
+shepherd tenant list                                       # your tenants, with your role in each
+shepherd tenant rename acme --name "Acme Group"            # the slug stays
+shepherd tenant remove acme                                # only a tenant that holds nothing
+```
+
+A slug is 1 to 32 lowercase letters, digits and hyphens, starting and ending with a letter
+or digit, and is unique; the name is for people and defaults to the slug. Making, renaming
+and removing a tenant are the deployment's: the operator token, or an owner of `default`
+acting in `default` (so they also work over `--host` with that owner's device token). An
+owner of any other tenant is refused. `tenant list` shows each caller the tenants they are
+a member of, and the operator token all of them. A new tenant has no members until
+`--owner` or `shepherd user role <user> <slug> <role>` gives it one.
+
+Removing a tenant never deletes work. `default` is never removed. A tenant that holds any
+rows (workspaces, repos, lanes, runs, settings, feed items and the rest) is refused, with
+what it holds. A tenant whose only rows are its memberships is refused too, unless
+`--force` takes the memberships away with it; a user whose only tenant it was is then in
+none, and is refused until given a role in another.
+
+A few names are still unique across the deployment rather than within a tenant: a
+workspace's name, a setting's key, a muster item's key and a cluster worker's name, and a
+workspace's or repo's path, which is one place on the machine. A tenant that picks one
+another tenant already uses is refused.
+
 `shepherd --tenant SLUG <command>` sends the header on every request of that command line,
 locally or over `--host`. The web UI sends none, so it works in a user's only tenant, or in
 `default`.
@@ -144,12 +172,12 @@ locally or over `--host`. The web UI sends none, so it works in a user's only te
 | viewer | Read: lanes, runs, decisions, the feed, history, spend; sign out their own sessions and devices |
 | member | What a viewer may, and open, close and ship lanes, start and stop runs, answer decisions, add next-up items, topics and questions, approve check files, talk to the front desk |
 | admin | What a member may, and change the tenant's settings, repos and workspaces, approve project briefs, and edit the daemon's config |
-| owner | What an admin may |
+| owner | What an admin may; an owner of `default` also adds, renames and removes tenants |
 
 Each route's least role is in one table in the daemon, and a route missing from it is never
 served. Some routes are the deployment's rather than a tenant's: the config file, the
-release check and upgrade, the cluster, sign-in links and users, the front desk and
-keep-going mode. Only the `default` tenant may call those for now. Kinds of token still
+release check and upgrade, the cluster, sign-in links, users and tenants, the front desk
+and keep-going mode. Only the `default` tenant may call those for now. Kinds of token still
 limit routes as before: a browser cannot call an operator-only route at any role.
 
 A row of another tenant is answered `404`, as a row that does not exist, whether a route names

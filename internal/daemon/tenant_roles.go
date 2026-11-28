@@ -23,6 +23,7 @@ var (
 	deployViewer = routeRule{min: auth.RoleViewer, deployment: true}
 	deployMember = routeRule{min: auth.RoleMember, deployment: true}
 	deployAdmin  = routeRule{min: auth.RoleAdmin, deployment: true}
+	deployOwner  = routeRule{min: auth.RoleOwner, deployment: true}
 )
 
 var routeRules = map[string]routeRule{
@@ -184,6 +185,13 @@ var routeRules = map[string]routeRule{
 	"POST " + api.PathUsers + "/{name}/role":     deployAdmin,
 	"POST " + api.PathUsers + "/{name}/signout":  deployAdmin,
 	"POST " + api.PathUsers + "/{name}/remove":   deployAdmin,
+
+	// The tenants themselves. Each user lists the tenants they are a member of; making,
+	// renaming and removing one is for an owner of the default tenant.
+	"GET " + api.PathTenants:                     viewer,
+	"POST " + api.PathTenants:                    deployOwner,
+	"POST " + api.PathTenants + "/{slug}/rename": deployOwner,
+	"POST " + api.PathTenants + "/{slug}/remove": deployOwner,
 }
 
 // outsideMux are the guarded routes served before the API's mux (accountRoute and

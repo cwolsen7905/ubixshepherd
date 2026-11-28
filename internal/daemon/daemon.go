@@ -209,6 +209,12 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+api.PathUpdate, web, s.getUpdate)
 	handle("POST "+api.PathUpdateDismiss, web, s.dismissUpdate)
 	handle("POST "+api.PathUpdateUpgrade, web, s.upgradeUpdate)
+	// The tenants (tenants.go): a browser lists its user's; making, renaming and removing
+	// one is held to an owner of the default tenant by routeRules.
+	handle("GET "+api.PathTenants, web, s.tenantList)
+	handle("POST "+api.PathTenants, web, s.tenantAdd)
+	handle("POST "+api.PathTenants+"/{slug}/rename", web, s.tenantRename)
+	handle("POST "+api.PathTenants+"/{slug}/remove", web, s.tenantRemove)
 	handle("GET "+api.PathWorkspaces, desk, s.listWorkspaces)
 	handle("POST "+api.PathWorkspaces, operatorOnly, s.saveWorkspace)
 	handle("POST "+api.PathWorkspaces+"/{id}/rename", operatorOnly, s.renameWorkspace)
