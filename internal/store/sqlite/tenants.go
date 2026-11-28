@@ -86,7 +86,13 @@ func (d userDir) AddTenant(ctx context.Context, slug, name, owner string, now ti
 	next++
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tenants (id, slug, name, created) VALUES (?, ?, ?, ?)`, next, slug, name, tstr(now)); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			return store.Tenant{}, fmt.Errorf("%w: there is already a tenant %s", store.ErrConflict, slug)
+			var n int
+			if qerr := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM tenants WHERE slug = ?`, slug).Scan(&n); qerr != nil {
+				return store.Tenant{}, qerr
+			}
+			if n > 0 {
+				return store.Tenant{}, fmt.Errorf("%w: there is already a tenant %s", store.ErrConflict, slug)
+			}
 		}
 		return store.Tenant{}, err
 	}
@@ -217,20 +223,31 @@ const (
 	MaxTenantName = 100
 )
 
+// TenantValidationError is a bad tenant slug or name from the caller.
+type TenantValidationError struct{ Err error }
+
+func (e *TenantValidationError) Error() string { return e.Err.Error() }
+func (e *TenantValidationError) Unwrap() error { return e.Err }
+func (e *TenantValidationError) TenantValidation() {}
+
+func tenantValidationError(msg string) error {
+	return &TenantValidationError{Err: errors.New(msg)}
+}
+
 // CheckTenantSlug says whether s can be a tenant's slug: 1 to MaxTenantSlug lowercase
 // letters, digits and hyphens, starting and ending with a letter or digit, so it reads the
 // same in a header, a URL and a log.
 func CheckTenantSlug(s string) error {
 	if s == "" || len(s) > MaxTenantSlug {
-		return errors.New("a tenant slug is 1 to 32 characters")
+		return tenantValidationError("a tenant slug is 1 to 32 characters")
 	}
 	for _, r := range s {
 		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
-			return errors.New("a tenant slug is lowercase letters, digits and hyphens")
+			return tenantValidationError("a tenant slug is lowercase letters, digits and hyphens")
 		}
 	}
 	if s[0] == '-' || s[len(s)-1] == '-' {
-		return errors.New("a tenant slug starts and ends with a letter or digit")
+		return tenantValidationError("a tenant slug starts and ends with a letter or digit")
 	}
 	return nil
 }
@@ -240,11 +257,11 @@ func CheckTenantSlug(s string) error {
 func CleanTenantName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > MaxTenantName {
-		return "", errors.New("a tenant name is 1 to 100 characters")
+		return "", tenantValidationError("a tenant name is 1 to 100 characters")
 	}
 	for _, r := range name {
 		if unicode.IsControl(r) {
-			return "", errors.New("a tenant name holds no control characters")
+			return "", tenantValidationError("a tenant name holds no control characters")
 		}
 	}
 	return name, nil

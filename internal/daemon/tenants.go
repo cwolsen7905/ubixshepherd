@@ -34,15 +34,22 @@ func (s *Server) tenants(w http.ResponseWriter) tenantAdmin {
 	return nil
 }
 
+type tenantValidationError interface {
+	TenantValidation()
+}
+
 // tenantError writes the answer for a tenant directory error.
-func tenantError(w http.ResponseWriter, err error) {
+func (s *Server) tenantError(w http.ResponseWriter, err error) {
+	var validation tenantValidationError
 	switch {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, auth.ErrNoUser):
 		writeError(w, http.StatusNotFound, err)
 	case errors.Is(err, store.ErrConflict):
 		writeError(w, http.StatusConflict, err)
-	default:
+	case errors.As(err, &validation):
 		writeError(w, http.StatusBadRequest, err)
+	default:
+		s.fail(w, err)
 	}
 }
 
@@ -102,7 +109,7 @@ func (s *Server) tenantAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := ta.AddTenant(r.Context(), req.Slug, name, req.Owner, time.Now())
 	if err != nil {
-		tenantError(w, err)
+		s.tenantError(w, err)
 		return
 	}
 	s.Log.Info("tenant added", "tenant", t.Slug, "owner", req.Owner)
@@ -120,7 +127,7 @@ func (s *Server) tenantRename(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := ta.RenameTenant(r.Context(), r.PathValue("slug"), req.Name)
 	if err != nil {
-		tenantError(w, err)
+		s.tenantError(w, err)
 		return
 	}
 	s.Log.Info("tenant renamed", "tenant", t.Slug, "name", t.Name)
@@ -145,7 +152,7 @@ func (s *Server) tenantRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := ta.RemoveTenant(r.Context(), slug, req.Force)
 	if err != nil {
-		tenantError(w, err)
+		s.tenantError(w, err)
 		return
 	}
 	s.Log.Info("tenant removed", "tenant", slug, "memberships", n)
