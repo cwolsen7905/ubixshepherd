@@ -294,7 +294,9 @@ func (r *Runner) overBudgetIn(ctx context.Context, cfg config.Config, repo strin
 // budgetHold is overBudgetIn, and says too whether the line that holds is the workspace's
 // daily ceiling, which Crook names as its own rule.
 func (r *Runner) budgetHold(ctx context.Context, cfg config.Config, repo string) (why string, daily bool) {
-	lines, err := BudgetLines(ctx, r.Store, cfg)
+	// Each tenant's spend is held to the budgets on its own: another tenant's runs never
+	// count against this one's.
+	lines, err := BudgetLines(ctx, r.db(ctx), cfg)
 	if err != nil {
 		return "", false
 	}
@@ -328,10 +330,10 @@ func DeskHeld(ctx context.Context, st store.Store, cfg config.Config) string {
 }
 
 // Spend records money spent and warns, once per period each, at 80% and 100% of every
-// budget the spend counts toward: the workspace's, the desk's and the project's. It is
-// recorded in the tenant of the run it names (sp.Ref), else the tenant the request in
+// budget the spend counts toward: the workspace's, the desk's and the project's, over the
+// spend of its tenant alone, telling the warning there. It is recorded in the tenant of the run it names (sp.Ref), else the tenant the request in
 // ctx acts in (ActingOf), else the default tenant. Spend naming another tenant's run
-// than the request's is ErrOtherTenant. The budgets are still the deployment's.
+// than the request's is ErrOtherTenant.
 func (r *Runner) Spend(ctx context.Context, sp store.Spend) error {
 	if sp.USD == 0 && sp.Credits == 0 {
 		return nil
@@ -344,10 +346,11 @@ func (r *Runner) Spend(ctx context.Context, sp store.Spend) error {
 	if err := st.AddSpend(ctx, sp); err != nil {
 		return err
 	}
-	lines, err := BudgetLines(ctx, r.Store, r.Conf())
+	lines, err := BudgetLines(ctx, st, r.Conf())
 	if err != nil {
 		return err
 	}
+	ctx = store.InTenant(ctx, st.Tenant())
 	for _, l := range lines {
 		if !l.Capped() {
 			continue
@@ -390,6 +393,11 @@ func (r *Runner) warn(ctx context.Context, l BudgetLine) {
 		key := mark.key
 		if l.Kind == LineWorkspace { // the keys the single budget always used
 			key = strings.Replace(key, ".workspace", "", 1)
+		}
+		if t := store.TenantFrom(ctx); t > 0 && t != store.DefaultTenantID {
+			// A setting's key is one for the deployment: each other tenant's mark has
+			// its own.
+			key += fmt.Sprintf(".tenant%d", t)
 		}
 		if done, _ := r.Store.Setting(ctx, key); done != "" {
 			break

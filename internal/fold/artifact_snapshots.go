@@ -59,7 +59,7 @@ func (f *Fold) ensureExclude(ctx context.Context, repo store.Repo, announce bool
 	}
 	note := fmt.Sprintf("added %s to %s, so files agents keep there stay out of git; refuse with the setting %s=off", ExcludeLine, file, ExcludeSetting(repo.Name))
 	if announce {
-		f.Store.AddFeed(ctx, store.FeedArtifact, note, 0)
+		store.RowStore(ctx, f.Store, "repos", repo.ID).AddFeed(ctx, store.FeedArtifact, note, 0)
 	}
 	return note
 }
@@ -203,7 +203,7 @@ func (f *Fold) recordUnseen(ctx context.Context, lane store.Lane, repo store.Rep
 		}
 		f.Store.AddArtifactVersion(ctx, store.ArtifactVersion{ArtifactID: a.ID, SHA256: sum, Size: st.Size()})
 		if created {
-			f.Store.AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s found in lane %s at its close, outside a run", p, lane.Name), a.ID)
+			store.RowStore(ctx, f.Store, "artifacts", a.ID).AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s found in lane %s at its close, outside a run", p, lane.Name), a.ID)
 		}
 	}
 }
@@ -350,7 +350,7 @@ func (f *Fold) settleArtifacts(ctx context.Context, plan artifactPlan) {
 			if lane, err := f.Store.Lane(ctx, a.LaneID); err == nil {
 				name = lane.Name
 			}
-			f.Store.AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s in lane %s closed with no stored copy: the file was gone or unreadable, over the size cap, or a copy could not be written", a.Path, name), id)
+			store.RowStore(ctx, f.Store, "artifacts", id).AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s in lane %s closed with no stored copy: the file was gone or unreadable, over the size cap, or a copy could not be written", a.Path, name), id)
 		}
 	}
 }
@@ -491,7 +491,7 @@ func (f *Fold) moveToKeep(ctx context.Context, a store.Artifact) error {
 		return err
 	}
 	f.Store.SetArtifactIntent(ctx, a.ID, store.ArtifactKeep, store.IntentByPerson)
-	f.Store.AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s moved to %s in lane %s, on the person's word", a.Path, rel, lane.Name), a.ID)
+	store.RowStore(ctx, f.Store, "artifacts", a.ID).AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s moved to %s in lane %s, on the person's word", a.Path, rel, lane.Name), a.ID)
 	return nil
 }
 
@@ -528,7 +528,7 @@ func (f *Fold) DiscardArtifact(ctx context.Context, id int64) (store.Artifact, e
 	if err := f.Store.SetArtifactState(ctx, id, store.ArtifactDiscarded, true); err != nil {
 		return a, err
 	}
-	f.Store.AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s discarded from lane %s, on the person's word", a.Path, lane.Name), id)
+	store.RowStore(ctx, f.Store, "artifacts", id).AddFeed(ctx, store.FeedArtifact, fmt.Sprintf("%s discarded from lane %s, on the person's word", a.Path, lane.Name), id)
 	return f.Store.Artifact(ctx, id)
 }
 

@@ -57,6 +57,12 @@ protocol) is listed under **Interface changes** in the release that makes it.
   and writes only the default tenant's rows, and another tenant's workspace has no desk.
   Interface changes: run field `started_by` and Crook verdict field `user` in HTTP answers;
   a store migration adds `runs.started_by` and `crook_verdicts.user_id`.
+- **Background work writes in the tenant of the row it is about.** A run's start and end,
+  routing, held and queued starts, the forge watcher, keep-going and the Fold's artifact notes
+  put their feed items, spend, usage and held starts in the tenant of the lane, run, request
+  or item they concern, and muster runs once in each tenant. Budgets count each tenant's
+  spend on its own, and usage and spend reports join only the tenant's own runs. So the feed
+  of one tenant no longer shows another's background work.
 - A Helm chart for Kubernetes in `deploy/charts/shepherd/`: the StatefulSet, Service,
   Ingress, NetworkPolicy and backup CronJob, with the host name, issuer, storage class,
   pull secret and private egress as values, an optional ExternalSecret for the credentials,

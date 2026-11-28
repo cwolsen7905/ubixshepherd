@@ -137,11 +137,13 @@ func (s *DB) BriefHistory(ctx context.Context, project string) ([]store.ProjectB
 func (s *DB) SpendRollup(ctx context.Context, from, to string) (store.SpendRollup, error) {
 	out := store.SpendRollup{From: from, To: to, Desk: store.Spend{Source: store.OriginDesk}, Other: store.Spend{Source: "other"}}
 	spCond, spArgs := s.inAs("spend", "sp")
+	// The run an entry names counts only when it is the tenant's too.
+	runCond, runArgs := s.inAs("runs", "ru")
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, r.name, COUNT(*), SUM(sp.usd), SUM(sp.credits)
-		FROM spend sp JOIN runs ru ON ru.id = sp.ref JOIN lanes l ON l.id = ru.lane_id JOIN repos r ON r.id = l.repo_id
+		FROM spend sp JOIN runs ru ON ru.id = sp.ref`+runCond+` JOIN lanes l ON l.id = ru.lane_id JOIN repos r ON r.id = l.repo_id
 		WHERE sp.day >= ? AND sp.day <= ? AND sp.ref != 0 AND sp.source != ?`+spCond+`
-		GROUP BY r.id ORDER BY r.name, r.id`, append([]any{from, to, store.OriginDesk}, spArgs...)...)
+		GROUP BY r.id ORDER BY r.name, r.id`, append(append(runArgs, from, to, store.OriginDesk), spArgs...)...)
 	if err != nil {
 		return out, err
 	}
@@ -162,8 +164,8 @@ func (s *DB) SpendRollup(ctx context.Context, from, to string) (store.SpendRollu
 		SELECT sp.source = ?, COUNT(*), COALESCE(SUM(sp.usd), 0), COALESCE(SUM(sp.credits), 0)
 		FROM spend sp
 		WHERE sp.day >= ? AND sp.day <= ?
-			AND (sp.source = ? OR sp.ref = 0 OR NOT EXISTS (SELECT 1 FROM runs ru JOIN lanes l ON l.id = ru.lane_id WHERE ru.id = sp.ref))`+spCond+`
-		GROUP BY sp.source = ?`, append(append([]any{store.OriginDesk, from, to, store.OriginDesk}, spArgs...), store.OriginDesk)...)
+			AND (sp.source = ? OR sp.ref = 0 OR NOT EXISTS (SELECT 1 FROM runs ru JOIN lanes l ON l.id = ru.lane_id WHERE ru.id = sp.ref`+runCond+`))`+spCond+`
+		GROUP BY sp.source = ?`, append(append(append([]any{store.OriginDesk, from, to, store.OriginDesk}, runArgs...), spArgs...), store.OriginDesk)...)
 	if err != nil {
 		return out, err
 	}

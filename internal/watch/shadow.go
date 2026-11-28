@@ -154,7 +154,7 @@ func (w *Watcher) shadowMerged(ctx context.Context, lane store.Lane, mr *forge.M
 // cancel its passes with it. Whatever goes wrong is logged
 // and records nothing: a shadow pass that fails leaves the repo person-merged.
 func (w *Watcher) shadowGo(ctx context.Context, lane store.Lane, fn func(context.Context) error) {
-	ctx = context.WithValue(ctx, shadowLaneKey{}, lane.ID)
+	ctx = context.WithValue(store.InRowTenant(ctx, w.Store, "lanes", lane.ID), shadowLaneKey{}, lane.ID)
 	w.shadowWG.Add(1)
 	go func() {
 		defer w.shadowWG.Done()

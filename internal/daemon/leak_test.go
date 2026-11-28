@@ -508,7 +508,7 @@ func target(pattern string, v tenantWorld) (method, path string, body map[string
 		"item_id": v.next, "for_item": v.next, "topic_id": v.topic, "decision": v.dec, "request": v.req,
 		"path": v.repoPath, "lane": v.laneName, "tag": v.tagName, "name": "renamed", "task": "x", "agent": "claude",
 		"answer": "x", "question": "x", "text": "x", "title": "x", "paths": []string{"a"}, "repos": []string{v.repoPath},
-		"key": v.setKey, "value": "x",
+		"key": v.setKey, "value": "x", "add": []string{"a/b/**"},
 	}
 	return method, path, body
 }
@@ -531,50 +531,6 @@ func normalize(s string) string {
 		s = re.ReplaceAllString(s, "~")
 	}
 	return s
-}
-
-// defaultTenantGaps are routes that still show the default tenant's users what background
-// work wrote about another tenant's rows. Routing, the forge watcher and muster keep the
-// unscoped store, and a feed item written through it lands in the default tenant. Until
-// background work writes in the tenant of the row it acts on, these are compared for the
-// default tenant's members with the other tenant's feed items left out; a member of any
-// other tenant is held to the whole answer.
-var defaultTenantGaps = map[string]string{
-	"GET " + api.PathFeed:       "background work's feed items land in the default tenant",
-	"GET " + api.PathFeedStream: "background work's feed items land in the default tenant",
-}
-
-// withoutWords drops the lines, and the JSON feed items, that name any of the words.
-func withoutWords(s string, words ...string) string {
-	var items struct {
-		Items  []map[string]any `json:"items"`
-		Events []string         `json:"events"`
-	}
-	if json.Unmarshal([]byte(s), &items) == nil && items.Items != nil {
-		// events runs beside items, one kind for each.
-		var kept []map[string]any
-		var events []string
-		for i, it := range items.Items {
-			b, _ := json.Marshal(it)
-			if !containsAny(string(b), words) {
-				delete(it, "id")
-				kept = append(kept, it)
-				if i < len(items.Events) {
-					events = append(events, items.Events[i])
-				}
-			}
-		}
-		items.Items, items.Events = kept, events
-		b, _ := json.Marshal(items)
-		return string(b)
-	}
-	var out []string
-	for _, ev := range strings.Split(s, "\n\n") {
-		if !containsAny(ev, words) {
-			out = append(out, regexp.MustCompile(`(?m)^id: \d+$|"id":\d+`).ReplaceAllString(ev, ""))
-		}
-	}
-	return strings.Join(out, "\n\n")
 }
 
 func containsAny(s string, words []string) bool {
@@ -688,12 +644,6 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 				unused := vic.unused()
 				extra := vic
 				extra.tag, extra.secret, extra.laneName = vic.tag+"x", vic.secret+"x", vic.laneName+"x"
-				gap := func(a string) string {
-					if defaultTenantGaps[pattern] != "" && c.own == store.DefaultTenantID {
-						return withoutWords(a, append([]string{vic.laneName, vic.repoPath}, vic.words()...)...)
-					}
-					return a
-				}
 				c1, a1 := one.send(t, c.user, pattern, method, path, b)
 				c2, a2 := two.send(t, c.user, pattern, method, path, b)
 				// The same call with ids no tenant has: another tenant's id must answer as
@@ -712,13 +662,12 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 				if c1 >= 400 && (c1 != u1 || normalize(a1) != normalize(unused.asVictim(ua1, vic))) {
 					t.Errorf("%s as %s answers another tenant's ids unlike unused ones:\n other: %d %.500s\n unused: %d %.500s", pattern, c.user, c1, a1, u1, ua1)
 				}
-				a1, a2 = gap(a1), gap(a2)
 				if method == http.MethodGet {
 					// And with no query, for the route's whole list.
 					bare, _, _ := strings.Cut(path, "?")
 					d1, b1 := one.send(t, c.user, pattern, method, bare, nil)
 					d2, b2 := two.send(t, c.user, pattern, method, bare, nil)
-					c1, c2, a1, a2 = c1*1000+d1, c2*1000+d2, a1+"\n--\n"+gap(b1), a2+"\n--\n"+gap(b2)
+					c1, c2, a1, a2 = c1*1000+d1, c2*1000+d2, a1+"\n--\n"+b1, a2+"\n--\n"+b2
 				}
 				for _, word := range append(vic.words(), extra.words()...) {
 					if strings.Contains(a1, word) || strings.Contains(a2, word) {
@@ -727,6 +676,58 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 				}
 				if c1 != c2 || normalize(a1) != normalize(a2) {
 					t.Errorf("%s as %s answers differently as the other tenant's rows change:\n one: %d %.3000s\n two: %d %.3000s", pattern, c.user, c1, normalize(a1), c2, normalize(a2))
+				}
+				// The caller's own row in the path, the other tenant's ids in the query and
+				// body, against the same with ids no row has: a handler that looks a body's
+				// id up past the tenant's view would answer the two apart.
+				if strings.Contains(pattern, "{id}") && method != http.MethodGet {
+					mixed := func(w tenantWorld) (string, map[string]any) {
+						_, op, _ := target(pattern, own)
+						if c.user == "worker" && strings.HasPrefix(pattern, method+" "+api.PathRuns+"/{id}") {
+							op = strings.Replace(op, fmt.Sprintf("%s/%d", api.PathRuns, own.run), fmt.Sprintf("%s/%d", api.PathRuns, one.workerRun), 1)
+						}
+						_, wp, wb := target(pattern, w)
+						opPath, _, _ := strings.Cut(op, "?")
+						_, wq, _ := strings.Cut(wp, "?")
+						return opPath + "?" + wq, wb
+					}
+					mp, mb := mixed(vic)
+					one.quiesce(t, 3, 10*time.Millisecond)
+					two.quiesce(t, 3, 10*time.Millisecond)
+					m1, ma1 := one.send(t, c.user, pattern, method, mp, mb)
+					two.send(t, c.user, pattern, method, mp, mb)
+					up, ub := mixed(unused)
+					n1, na1 := one.send(t, c.user, pattern, method, up, ub)
+					two.send(t, c.user, pattern, method, up, ub)
+					if m1 >= 400 && (m1 != n1 || normalize(ma1) != normalize(unused.asVictim(na1, vic))) {
+						t.Errorf("%s as %s on its own row answers another tenant's body ids unlike unused ones:\n other: %d %.500s\n unused: %d %.500s", pattern, c.user, m1, ma1, n1, na1)
+					}
+					for _, word := range vic.words() {
+						if strings.Contains(ma1, word) {
+							t.Errorf("%s as %s on its own row shows the other tenant's (%q): %.300s", pattern, c.user, word, ma1)
+						}
+					}
+				}
+				// And with the caller's own ids: acting on its own rows must neither show
+				// the other tenant's nor write into it (the fingerprint, at the end).
+				om, opath, obody := target(pattern, own)
+				if c.user == "worker" && strings.HasPrefix(pattern, om+" "+api.PathRuns+"/{id}") {
+					opath = strings.Replace(opath, fmt.Sprintf("%s/%d", api.PathRuns, own.run), fmt.Sprintf("%s/%d", api.PathRuns, one.workerRun), 1)
+				}
+				if om == http.MethodGet {
+					obody = nil
+				}
+				one.quiesce(t, 3, 10*time.Millisecond)
+				two.quiesce(t, 3, 10*time.Millisecond)
+				e1, o1 := one.send(t, c.user, pattern, om, opath, obody)
+				e2, o2 := two.send(t, c.user, pattern, om, opath, obody)
+				for _, word := range append(vic.words(), extra.words()...) {
+					if strings.Contains(o1, word) || strings.Contains(o2, word) {
+						t.Errorf("%s as %s on its own rows shows the other tenant's (%q): %.300s", pattern, c.user, word, o1+o2)
+					}
+				}
+				if e1 != e2 || normalize(o1) != normalize(o2) {
+					t.Errorf("%s as %s on its own rows answers differently as the other tenant's rows change:\n one: %d %.2000s\n two: %d %.2000s", pattern, c.user, e1, normalize(o1), e2, normalize(o2))
 				}
 			}
 		})

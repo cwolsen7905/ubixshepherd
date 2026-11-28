@@ -57,6 +57,8 @@ type fixture struct {
 	st     store.Store
 	lane   store.Lane
 	origin string
+	// db is the store's file.
+	db string
 }
 
 func newFixture(t *testing.T, mode string) *fixture {
@@ -89,7 +91,8 @@ func newFixture(t *testing.T, mode string) *fixture {
 	os.MkdirAll(ws, 0o755)
 	g(ws, "clone", "-q", origin, filepath.Join(ws, "app"))
 
-	st, err := sqlite.Open(context.Background(), filepath.Join(root, "s.db"))
+	dbPath := filepath.Join(root, "s.db")
+	st, err := sqlite.Open(context.Background(), dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +124,7 @@ func newFixture(t *testing.T, mode string) *fixture {
 		}
 		r.Wait()
 	})
-	return &fixture{runner: r, st: st, lane: opened.Lane, origin: origin}
+	return &fixture{runner: r, st: st, lane: opened.Lane, origin: origin, db: dbPath}
 }
 
 func (f *fixture) wait(t *testing.T, id int64) store.Run {

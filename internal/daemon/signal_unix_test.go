@@ -44,6 +44,13 @@ func (r *reapStore) Runs(context.Context, int64, string, int) ([]store.Run, erro
 	return r.runs, nil
 }
 
+// The fake is one tenant's: what the reap writes for a run lands in it.
+func (r *reapStore) TenantOf(context.Context, string, int64) (int64, error) {
+	return store.DefaultTenantID, nil
+}
+func (r *reapStore) Tenant() int64               { return 0 }
+func (r *reapStore) ForTenant(int64) store.Store { return r }
+
 func (r *reapStore) AddFeed(_ context.Context, _, text string, _ int64) error {
 	r.feed = append(r.feed, text)
 	return nil

@@ -27,13 +27,14 @@ import (
 var errNoTenant = errors.New("no such tenant, or you are not a member of it")
 
 // db is the store as the request in ctx may see it: its tenant's view. A context no
-// request made (background work) gets the unscoped store. Handlers use this and never
+// request made (background work) gets the unscoped store, or the view of the tenant it
+// carries (store.InTenant) when the work is for one tenant's row. Handlers use this and never
 // s.Store; TestHandlersUseTheTenantStore keeps it so.
 func (s *Server) db(ctx context.Context) store.Store {
 	if t := principalOf(ctx).tenant; t > 0 {
 		return s.Store.ForTenant(t)
 	}
-	return s.Store
+	return store.Scoped(ctx, s.Store)
 }
 
 // inTenant is a context whose db is the tenant's view, for work a request handed on to a
