@@ -197,6 +197,10 @@ type Run struct {
 	// it, and Parent is the run it follows.
 	Session string `json:"session,omitempty"`
 	Parent  int64  `json:"parent,omitempty"`
+	// StartedBy is the user who started the run, by id; 0 is Shepherd itself (a fix, a
+	// routed request, keep-going) or a client that is no user (the operator token). The
+	// run's worker token acts as this user.
+	StartedBy int64 `json:"started_by,omitempty"`
 	// CostUSD is what the agent reported in dollars (Claude Code); Credits what it
 	// reported in credits (Copilot). Zero when it reports nothing (Cursor, a local OpenCode model). Always this
 	// run's own cost.
@@ -1203,6 +1207,11 @@ type Store interface {
 	// Tenant is the tenant this store is scoped to, 0 for the unscoped store, which sees
 	// every tenant and puts new rows in DefaultTenantID.
 	Tenant() int64
+	// TenantOf is the tenant a row belongs to: table is a tenant table ("runs", "lanes",
+	// "workspaces", "decisions", "requests" and the rest), id its key. ErrNotFound when
+	// the row is not in this store's view. It is how work done for a row is put in the
+	// row's tenant.
+	TenantOf(ctx context.Context, table string, id int64) (int64, error)
 	Driver() string
 	Close() error
 }

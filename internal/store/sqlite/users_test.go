@@ -29,7 +29,7 @@ func TestOwnerAccountBecomesTheOwnerUser(t *testing.T) {
 		`INSERT INTO account_recovery (id, hash, used, seq) VALUES ('r1', 'h1', 0, 0)`,
 		`INSERT INTO device_tokens (id, name, hash, created, last_used, expires) VALUES ('d1', 'laptop', 'dh', '` + now + `', '` + now + `', '2099-01-01T00:00:00Z')`,
 		`INSERT INTO web_sessions (hash, csrf, port, created, last_seen, expires) VALUES ('sh', 'c', 'public', '` + now + `', '` + now + `', '2099-01-01T00:00:00Z')`,
-		fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-1),
+		fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-2),
 	} {
 		if _, err := db.db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)

@@ -139,7 +139,17 @@ func TestHookPrePushPrefersTheRunsToken(t *testing.T) {
 	if err := json.Unmarshal(b, &rt); err != nil {
 		t.Fatal(err)
 	}
-	tok, err := h.srv.MintWorker(1)
+	ctx := context.Background()
+	lane, err := h.srv.Store.Lane(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A run that has ended: a running one's lane is refused the push.
+	run, err := h.srv.Store.CreateRun(ctx, store.Run{LaneID: lane.ID, Agent: "claude", State: store.RunSucceeded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := h.srv.MintWorker(run.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

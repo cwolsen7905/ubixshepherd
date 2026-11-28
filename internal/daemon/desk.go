@@ -38,7 +38,10 @@ func (s *Server) background() {
 			exe, _ := os.Executable()
 			agent = desk.Claude{Shepherd: exe}
 		}
-		st := s.Store
+		// The front desk is the default tenant's until each tenant has its own: every
+		// read it makes (topics, next-up items, spend, its summaries) and every write is
+		// through that tenant's view, and another tenant's workspace has no desk.
+		st := s.Store.ForTenant(store.DefaultTenantID)
 		s.desks = desk.NewManager(desk.Options{
 			Store: st, Agent: agent, Tokens: s, Log: s.Log,
 			Spend: func(ctx context.Context, sp store.Spend) error {
@@ -116,6 +119,10 @@ func (s *Server) deskFor(w http.ResponseWriter, r *http.Request, wsID int64) (*d
 	d, err := s.desks.For(*ws)
 	if errors.Is(err, desk.ErrClosed) {
 		writeError(w, http.StatusServiceUnavailable, err)
+		return nil, false
+	}
+	if errors.Is(err, desk.ErrNotServed) {
+		writeError(w, http.StatusForbidden, err)
 		return nil, false
 	}
 	if err != nil {
@@ -200,6 +207,7 @@ func (s *Server) deskTurn(w http.ResponseWriter, r *http.Request) {
 			return files.Note(fs)
 		}
 	}
+	opts.User = principalOf(r.Context()).actingUser()
 	id, ahead, err := d.SendWith(r.Context(), text, opts)
 	switch {
 	case errors.Is(err, desk.ErrQueueFull):

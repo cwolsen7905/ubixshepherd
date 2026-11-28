@@ -93,6 +93,10 @@ type StartRequest struct {
 	// Force starts the run although the already-done check found the item's work on
 	// the base branch (see LandedOnBase). A run Shepherd starts on its own never sets it.
 	Force bool `json:"force,omitempty"`
+	// StartedBy is the user the run is started for (store.Run.StartedBy). A start from
+	// a request takes the request's user (ActingOf), whatever the body says; it is kept
+	// here so a held start keeps it.
+	StartedBy int64 `json:"started_by,omitempty"`
 }
 
 // Runner starts agents and watches them until they exit.
@@ -352,6 +356,9 @@ func (r *Runner) Start(ctx context.Context, req StartRequest) (store.Run, error)
 // start is Start; fromQueue says the start is one that was held, so a hold for the
 // drain is only a hold and is not queued a second time.
 func (r *Runner) start(ctx context.Context, req StartRequest, fromQueue bool) (store.Run, error) {
+	if a, ok := ActingOf(ctx); ok {
+		req.StartedBy = a.User
+	}
 	if req.Escalate && req.Continue != 0 {
 		var why string
 		if req, why = r.escalate(ctx, req); why != "" {
@@ -590,7 +597,7 @@ func (r *Runner) start(ctx context.Context, req StartRequest, fromQueue bool) (s
 	}
 	run, err := r.Store.CreateRun(ctx, store.Run{
 		LaneID: lane.ID, Agent: ad.Name, Model: req.Model, Prompt: req.Prompt,
-		Session: session, Parent: parent.ID,
+		Session: session, Parent: parent.ID, StartedBy: req.StartedBy,
 		State: store.RunRunning, StartSHA: startSHA, Log: "pending",
 	})
 	if err != nil {
@@ -1399,7 +1406,13 @@ func (r *Runner) Shutdown(ctx context.Context) {
 // feed adds a line to the person's thread. A feed that cannot be written is logged, never
 // a reason to fail the work it describes.
 func (r *Runner) feed(ctx context.Context, kind string, ref int64, format string, a ...any) {
-	if err := r.Store.AddFeed(ctx, kind, redact.String(fmt.Sprintf(format, a...)), ref); err != nil {
+	st := r.Store
+	if act, ok := ActingOf(ctx); ok && act.Tenant > 0 {
+		// Work for a request (an agent's decision or request, a person's answer) is
+		// told in the request's tenant.
+		st = st.ForTenant(act.Tenant)
+	}
+	if err := st.AddFeed(ctx, kind, redact.String(fmt.Sprintf(format, a...)), ref); err != nil {
 		r.Log.Error("write feed", "kind", kind, "err", err)
 	}
 }

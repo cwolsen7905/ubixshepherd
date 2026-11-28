@@ -26,17 +26,36 @@ var ErrQueueFull = errors.New("the desk has too many turns waiting; wait for it,
 // ErrClosed refuses a turn once the daemon is stopping.
 var ErrClosed = errors.New("the daemon is stopping")
 
+// ErrNotServed refuses a desk for a workspace the manager's store does not see: the daemon
+// builds the manager over the default tenant's view, so another tenant's workspace has no
+// desk until each tenant has its own.
+var ErrNotServed = errors.New("the front desk serves the default tenant's workspaces only for now")
+
 // Tokens mint the token each turn's operator tools call the daemon with. The daemon
 // provides them.
 type Tokens interface {
-	// MintDeskTurn returns a desk token for the turn with the given id; human says the
-	// turn was started by the person, so its tools may record their answer to a
-	// decision. The daemon files the turn under the topic its tools name.
-	MintDeskTurn(human bool, session string, turn int64) (string, error)
+	// MintDeskTurn returns a desk token for one turn (TokenFor).
+	MintDeskTurn(t TokenFor) (string, error)
 	// RevokeToken ends one token.
 	RevokeToken(token string)
 	// URL is the daemon's API base, http://host:port.
 	URL() string
+}
+
+// TokenFor is what a turn's desk token is for.
+type TokenFor struct {
+	// Human says the turn was started by the person, so its tools may record their
+	// answer to a decision.
+	Human bool
+	// Session is the desk's agent session, for the origin of what it opens.
+	Session string
+	// Turn is the turn's id: the daemon files the turn under the topic its tools name.
+	Turn int64
+	// Workspace is the desk's workspace: the token acts in its tenant.
+	Workspace int64
+	// User is the user who sent the turn's message, whom the token acts for; 0 for a
+	// turn Shepherd started.
+	User int64
 }
 
 // Options configure a Manager. Zero values take the defaults below.
@@ -126,7 +145,8 @@ func NewManager(o Options) *Manager {
 }
 
 // For returns the workspace's desk, starting it on first use. A desk starting after a
-// daemon stopped mid-turn closes the turns it left open.
+// daemon stopped mid-turn closes the turns it left open. A workspace the manager's store
+// does not see is ErrNotServed.
 func (m *Manager) For(ws store.Workspace) (*Desk, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -135,6 +155,11 @@ func (m *Manager) For(ws store.Workspace) (*Desk, error) {
 	}
 	if d, ok := m.desks[ws.ID]; ok {
 		return d, nil
+	}
+	if _, err := m.o.Store.TenantOf(m.ctx, "workspaces", ws.ID); errors.Is(err, store.ErrNotFound) {
+		return nil, ErrNotServed
+	} else if err != nil {
+		return nil, err
 	}
 	d := &Desk{m: m, ws: ws, kick: make(chan struct{}, 1), changed: make(chan struct{}), subs: map[*Sub]bool{}}
 	if err := d.recover(m.ctx); err != nil {
@@ -233,7 +258,9 @@ type Desk struct {
 type turn struct {
 	id     int64
 	origin string
-	text   string
+	// user is who sent a person's turn, by id (SendOpts.User); 0 for an event turn.
+	user int64
+	text string
 	// topic is the topic Shepherd filed the turn under from the events that woke the
 	// desk, 0 when none; others are the further topics those events touch.
 	topic  int64
@@ -294,6 +321,8 @@ type SendOpts struct {
 	// stored conversation keeps the person's words alone, and the files with the turn.
 	Attach []int64
 	Note   func([]store.Attachment) string
+	// User is the user who sent the message, by id: the turn's token acts for them.
+	User int64
 }
 
 // SendWith is SendIn with the extras of SendOpts.
@@ -320,7 +349,7 @@ func (d *Desk) SendWith(ctx context.Context, text string, o SendOpts) (int64, in
 	if len(files) > 0 && o.Note != nil {
 		agentText += "\n\n" + o.Note(files)
 	}
-	t := turn{id: e.Turn, origin: store.DeskByHuman, text: agentText}
+	t := turn{id: e.Turn, origin: store.DeskByHuman, text: agentText, user: o.User}
 	if filed != 0 {
 		l := store.TopicLink{TopicID: filed, Kind: store.TopicTurn, Ref: strconv.FormatInt(e.Turn, 10), By: store.TopicLinkShepherd}
 		if _, err := d.m.o.Store.LinkTopic(ctx, l); err != nil {
@@ -634,7 +663,7 @@ func (d *Desk) run(t turn) {
 			o.Log.Error("desk: build the summary", "workspace", d.ws.Name, "err", err)
 		}
 	}
-	tok, err := o.Tokens.MintDeskTurn(t.origin == store.DeskByHuman, session, t.id)
+	tok, err := o.Tokens.MintDeskTurn(TokenFor{Human: t.origin == store.DeskByHuman, Session: session, Turn: t.id, Workspace: d.ws.ID, User: t.user})
 	if err != nil {
 		add(store.DeskError, "the desk's token: "+err.Error())
 		end("failed")

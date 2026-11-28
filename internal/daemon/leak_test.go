@@ -32,6 +32,8 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/auth"
 	"github.com/ubixsys/ubixshepherd/internal/config"
+	"github.com/ubixsys/ubixshepherd/internal/crook"
+	"github.com/ubixsys/ubixshepherd/internal/desk"
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 	"github.com/ubixsys/ubixshepherd/internal/store/sqlite"
@@ -122,6 +124,26 @@ func seedWorld(t *testing.T, st store.Store, tag string) tenantWorld {
 	return w
 }
 
+// unusedOffset is added to a world's ids for ids no tenant has.
+const unusedOffset = 900000
+
+// unused is the world with every id moved to one no row has, its names kept.
+func (w tenantWorld) unused() tenantWorld {
+	for _, id := range []*int64{&w.ws, &w.repo, &w.lane, &w.run, &w.dec, &w.req, &w.art, &w.next, &w.topic, &w.question, &w.crook, &w.attach} {
+		*id += unusedOffset
+	}
+	return w
+}
+
+// asVictim is an answer to a call with the unused world's ids, written with the victim's
+// ids, to compare with the answer to the same call with the victim's.
+func (w tenantWorld) asVictim(answer string, vic tenantWorld) string {
+	return regexp.MustCompile(`\b9\d{5}\b`).ReplaceAllStringFunc(answer, func(n string) string {
+		id, _ := strconv.ParseInt(n, 10, 64)
+		return strconv.FormatInt(id-unusedOffset, 10)
+	})
+}
+
 // words are what names the world's rows that no request of the suite sends, so an answer
 // that holds one shows a row.
 func (w tenantWorld) words() []string {
@@ -166,12 +188,44 @@ type leakRig struct {
 	client  *http.Client
 	cookies map[string]*http.Cookie
 	csrf    map[string]string
+	// tokens are the scoped tokens a caller of the suite calls with, by its name
+	// ("worker", "desk"); mintCallers makes them.
+	tokens map[string]string
+	// workerRun is the run the worker token is for.
+	workerRun int64
+}
+
+// mintCallers gives the rig a worker token for the run of own and a desk token for its
+// workspace, acting for the user named: both act in own's tenant.
+func (rig *leakRig) mintCallers(t *testing.T, own tenantWorld, user string) {
+	t.Helper()
+	u, err := rig.s.users().UserByAlias(context.Background(), auth.AliasLocal, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The run the worker is for, started by the user.
+	run, err := rig.s.Store.CreateRun(context.Background(), store.Run{LaneID: own.lane, Agent: "claude", State: store.RunFailed, StartedBy: u.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := rig.s.MintWorker(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deskTok, err := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Session: "leak", Workspace: own.ws, User: u.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.tokens = map[string]string{"worker": worker, "desk": deskTok}
+	rig.workerRun = run.ID
 }
 
 // leakDaemon starts a daemon over a store with tenants default and other, the users
 // alice (member of default), bob (member of other) and victor (viewer in default), and
 // what seed puts in it.
-func leakDaemon(t *testing.T, seed func(st store.Store)) *leakRig {
+//
+// Each opt changes the server before it starts.
+func leakDaemon(t *testing.T, seed func(st store.Store), opts ...func(*Server)) *leakRig {
 	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "s.db")
@@ -210,6 +264,9 @@ func leakDaemon(t *testing.T, seed func(st store.Store)) *leakRig {
 		t.Fatal(err)
 	}
 	s.DeskAgent = nopDesk{}
+	for _, o := range opts {
+		o(s)
+	}
 	s.Runner = &dispatch.Runner{Store: st, Config: cfg, Dir: filepath.Join(t.TempDir(), "runs"), Log: s.Log}
 	rtPath := filepath.Join(t.TempDir(), "daemon.json")
 	rctx, cancel := context.WithCancel(ctx)
@@ -301,6 +358,9 @@ func (rig *leakRig) quiesce(t *testing.T, n int, gap time.Duration) {
 // the body. A stream is read for a moment and cut.
 func (rig *leakRig) call(t *testing.T, user, method, path string, body any, hdr map[string]string) (int, string) {
 	t.Helper()
+	// Crook has one recorder for the process, the last daemon's to start: this daemon's
+	// verdicts go to its own store, written as they are made.
+	crook.SetRecorder(syncCrook{&crookRecorder{st: rig.s.Store}}, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
 	var rd io.Reader
@@ -309,11 +369,15 @@ func (rig *leakRig) call(t *testing.T, user, method, path string, body any, hdr 
 		rd = strings.NewReader(string(b))
 	}
 	req, _ := http.NewRequestWithContext(ctx, method, rig.base+path, rd)
-	if user == "operator" {
+	switch {
+	case user == "operator":
 		// The operator token, naming the other tenant, as shepherd --tenant other does.
 		req.Header.Set("Authorization", "Bearer "+rig.s.Token)
 		req.Header.Set(api.TenantHeader, "other")
-	} else {
+	case rig.tokens[user] != "":
+		// A run's or the desk's token, which names no tenant: it acts in its own.
+		req.Header.Set("Authorization", "Bearer "+rig.tokens[user])
+	default:
 		req.AddCookie(rig.cookies[user])
 	}
 	req.Header.Set("Origin", rig.base)
@@ -333,6 +397,13 @@ func (rig *leakRig) call(t *testing.T, user, method, path string, body any, hdr 
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(out)
+}
+
+// syncCrook writes each verdict to the recorder's store at once.
+type syncCrook struct{ r *crookRecorder }
+
+func (c syncCrook) Record(ctx context.Context, e crook.Entry) error {
+	return c.r.write(ctx, queuedFor(ctx, e))
 }
 
 var unknownField = regexp.MustCompile(`json: unknown field "([^"]+)"`)
@@ -366,7 +437,7 @@ func (rig *leakRig) send(t *testing.T, user, pattern, method, path string, body 
 				continue
 			}
 		}
-		if user != "operator" && (strings.Contains(pattern, "signout") || strings.Contains(pattern, "/revoke")) {
+		if rig.cookies[user] != nil && (strings.Contains(pattern, "signout") || strings.Contains(pattern, "/revoke")) {
 			rig.resession(t, user)
 		}
 		return code, out
@@ -541,21 +612,31 @@ func (rig *leakRig) settleCrook(t *testing.T) {
 // A member of one tenant, calling every route with another tenant's ids, sees nothing of
 // that tenant's, and nor does the operator token naming a tenant: the answer is the same whether the other tenant has one copy of its rows
 // or two, and names none of its words.
+//
+// A run's token and the desk's are callers too: each acts in the tenant of its run or
+// workspace, as the user who started the run or sent the turn, and is held to the same.
+// The worker calls its own run's routes with its own run in the path (the victim's ids in
+// the query and body), and every other route with the victim's.
 func TestNoRouteCrossesTenants(t *testing.T) {
 	for _, c := range []struct {
 		user           string
 		own, victim    int64
 		ownTag, vicTag string
+		// actsFor is whom a worker or desk token acts for.
+		actsFor string
 	}{
-		{"alice", store.DefaultTenantID, otherTenant, "alpha", "victim"},
-		{"bob", otherTenant, store.DefaultTenantID, "bravo", "prey"},
-		{"operator", otherTenant, store.DefaultTenantID, "oscar", "quarry"},
+		{"alice", store.DefaultTenantID, otherTenant, "alpha", "victim", ""},
+		{"bob", otherTenant, store.DefaultTenantID, "bravo", "prey", ""},
+		{"operator", otherTenant, store.DefaultTenantID, "oscar", "quarry", ""},
+		{"worker", otherTenant, store.DefaultTenantID, "whiskey", "wolf", "bob"},
+		{"worker", store.DefaultTenantID, otherTenant, "willow", "weasel", "alice"},
+		{"desk", otherTenant, store.DefaultTenantID, "delta", "dingo", "bob"},
 	} {
-		t.Run(c.user, func(t *testing.T) {
-			var vic tenantWorld
+		t.Run(c.user+"-"+c.ownTag, func(t *testing.T) {
+			var vic, own tenantWorld
 			seed := func(extra bool) func(store.Store) {
 				return func(st store.Store) {
-					seedWorld(t, st.ForTenant(c.own), c.ownTag)
+					own = seedWorld(t, st.ForTenant(c.own), c.ownTag)
 					vic = seedWorld(t, st.ForTenant(c.victim), c.vicTag)
 					spare := st.ForTenant(spareTenant)
 					if extra {
@@ -570,6 +651,13 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 			if vic != vicOne {
 				t.Fatalf("the two daemons' victim rows differ: %+v and %+v", vicOne, vic)
 			}
+			if c.actsFor != "" {
+				one.mintCallers(t, own, c.actsFor)
+				two.mintCallers(t, own, c.actsFor)
+				if one.workerRun != two.workerRun {
+					t.Fatalf("the two daemons' worker runs differ: %d and %d", one.workerRun, two.workerRun)
+				}
+			}
 			before := fingerprint(t, one.s.Store.ForTenant(c.victim), vic)
 			defer func() {
 				if after := fingerprint(t, one.s.Store.ForTenant(c.victim), vic); normalize(after) != normalize(before) {
@@ -582,6 +670,9 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 			}
 			for _, pattern := range routes {
 				method, path, body := target(pattern, vic)
+				if c.user == "worker" && strings.HasPrefix(pattern, method+" "+api.PathRuns+"/{id}") {
+					path = strings.Replace(path, fmt.Sprintf("%s/%d", api.PathRuns, vic.run), fmt.Sprintf("%s/%d", api.PathRuns, one.workerRun), 1)
+				}
 				var b map[string]any
 				if method != http.MethodGet {
 					b = body
@@ -594,6 +685,7 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 					one.settleCrook(t)
 					two.settleCrook(t)
 				}
+				unused := vic.unused()
 				extra := vic
 				extra.tag, extra.secret, extra.laneName = vic.tag+"x", vic.secret+"x", vic.laneName+"x"
 				gap := func(a string) string {
@@ -604,6 +696,22 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 				}
 				c1, a1 := one.send(t, c.user, pattern, method, path, b)
 				c2, a2 := two.send(t, c.user, pattern, method, path, b)
+				// The same call with ids no tenant has: another tenant's id must answer as
+				// an unused one does, so a refusal says nothing of what exists.
+				um, upath, ubody := target(pattern, unused)
+				if c.user == "worker" && strings.HasPrefix(pattern, um+" "+api.PathRuns+"/{id}") {
+					upath = strings.Replace(upath, fmt.Sprintf("%s/%d", api.PathRuns, unused.run), fmt.Sprintf("%s/%d", api.PathRuns, one.workerRun), 1)
+				}
+				if um == http.MethodGet {
+					ubody = nil
+				}
+				u1, ua1 := one.send(t, c.user, pattern, um, upath, ubody)
+				two.send(t, c.user, pattern, um, upath, ubody)
+				// (A call the other tenant's ids did not stop is not compared: its
+				// effects, a row made, change what the second call meets.)
+				if c1 >= 400 && (c1 != u1 || normalize(a1) != normalize(unused.asVictim(ua1, vic))) {
+					t.Errorf("%s as %s answers another tenant's ids unlike unused ones:\n other: %d %.500s\n unused: %d %.500s", pattern, c.user, c1, a1, u1, ua1)
+				}
 				a1, a2 = gap(a1), gap(a2)
 				if method == http.MethodGet {
 					// And with no query, for the route's whole list.

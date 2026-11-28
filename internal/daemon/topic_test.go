@@ -126,7 +126,7 @@ func TestTopicSetFilesTheDesksCurrentTurn(t *testing.T) {
 	s, ts := newServer(t)
 	twoRuns(t, s)
 	turn := func(n int64) string { return strconv.FormatInt(n, 10) }
-	desk, _ := s.MintDeskTurn(true, "s", 41)
+	desk, _ := s.mintTurn(true, "s", 41)
 	noTurn, _ := s.MintDesk(false, "")
 
 	var a api.TopicView
@@ -142,7 +142,7 @@ func TestTopicSetFilesTheDesksCurrentTurn(t *testing.T) {
 		t.Errorf("nothing to tie and no turn: %d", code)
 	}
 	// Another turn, started later, files with the id alone.
-	later, _ := s.MintDeskTurn(true, "s", 42)
+	later, _ := s.mintTurn(true, "s", 42)
 	var got api.TopicView
 	if code := call(t, ts, later, "PATCH", api.PathTopic(a.ID), api.TopicUpdate{}, &got); code != http.StatusOK || len(got.Links) != 2 {
 		t.Fatalf("id alone files the turn: %d %+v", code, got)
@@ -228,24 +228,24 @@ func TestDeskRefilesATurnShepherdFiled(t *testing.T) {
 		return l.TopicID
 	}
 	file(51, store.TopicLinkShepherd)
-	human, _ := s.MintDeskTurn(true, "s", 51)
+	human, _ := s.mintTurn(true, "s", 51)
 	if code := call(t, ts, human, "PATCH", api.PathTopic(b.ID), api.TopicUpdate{}, nil); code != http.StatusOK || at(51) != b.ID {
 		t.Errorf("id alone did not re-file: %d, topic %d", code, at(51))
 	}
 	file(52, store.TopicLinkShepherd)
-	human, _ = s.MintDeskTurn(true, "s", 52)
+	human, _ = s.mintTurn(true, "s", 52)
 	link := api.TopicUpdate{Link: &api.TopicRef{Kind: store.TopicTurn, Ref: "52"}}
 	if code := call(t, ts, human, "PATCH", api.PathTopic(b.ID), link, nil); code != http.StatusOK || at(52) != b.ID {
 		t.Errorf("a turn link did not re-file: %d, topic %d", code, at(52))
 	}
 	file(53, store.TopicLinkPerson)
-	human, _ = s.MintDeskTurn(true, "s", 53)
+	human, _ = s.mintTurn(true, "s", 53)
 	call(t, ts, human, "PATCH", api.PathTopic(b.ID), api.TopicUpdate{}, nil)
 	if at(53) != a.ID {
 		t.Errorf("the desk moved the person's filing: topic %d", at(53))
 	}
 	file(54, store.TopicLinkShepherd)
-	system, _ := s.MintDeskTurn(false, "s", 54)
+	system, _ := s.mintTurn(false, "s", 54)
 	call(t, ts, system, "PATCH", api.PathTopic(b.ID), api.TopicUpdate{}, nil)
 	if at(54) != a.ID {
 		t.Errorf("the desk moved an event turn: topic %d", at(54))

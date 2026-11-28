@@ -60,7 +60,7 @@ func TestUpdateRoutesAndTokens(t *testing.T) {
 	}
 
 	// The agent's token and the front desk's get nothing.
-	worker, _ := s.MintWorker(7)
+	worker := workerFor(t, s)
 	deskTok, _ := s.MintDesk(true, "sess")
 	for name, tok := range map[string]string{"worker": worker, "desk": deskTok} {
 		for _, r := range [][2]string{{"GET", api.PathUpdate}, {"POST", api.PathUpdateDismiss}} {

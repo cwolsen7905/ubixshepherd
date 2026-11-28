@@ -17,6 +17,9 @@ type CrookVerdict struct {
 	Lane        string    `json:"lane,omitempty"`
 	Run         int64     `json:"run,omitempty"`
 	Facts       string    `json:"facts,omitempty"`
+	// User is the user the actor acted for, by id: the person signed in, or the user a
+	// run or the desk acts for. 0 is Shepherd itself or the operator token.
+	User int64 `json:"user,omitempty"`
 }
 
 // CrookFilter selects verdicts; a zero field matches all. Limit 0 means 50.

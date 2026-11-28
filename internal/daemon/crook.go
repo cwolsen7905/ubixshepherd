@@ -75,15 +75,24 @@ type crookRecorder struct {
 }
 
 // crookQueued is a verdict and the tenant of the request it was for (0 for background
-// work), so it is logged in that tenant's view.
+// work), so it is logged in that tenant's view, with the user it acted for.
 type crookQueued struct {
 	crook.Entry
 	tenant int64
+	// user is the user the request's caller acted for (principal.actingUser), 0 for
+	// none.
+	user int64
+}
+
+// queuedFor is the verdict with the tenant and user of the request in ctx.
+func queuedFor(ctx context.Context, e crook.Entry) crookQueued {
+	p := principalOf(ctx)
+	return crookQueued{Entry: e, tenant: p.tenant, user: p.actingUser()}
 }
 
 func (r *crookRecorder) Record(ctx context.Context, e crook.Entry) error {
 	select {
-	case r.q <- crookQueued{Entry: e, tenant: principalOf(ctx).tenant}:
+	case r.q <- queuedFor(ctx, e):
 		return nil
 	default:
 		return fmt.Errorf("crook log queue full: %d verdicts dropped so far", r.dropped.Add(1))
@@ -98,7 +107,7 @@ func (r *crookRecorder) write(ctx context.Context, q crookQueued) error {
 	_, err := st.AddCrookVerdict(ctx, store.CrookVerdict{
 		At: e.At, Action: string(e.Action), Actor: string(e.Actor), Kind: string(e.Kind),
 		Rule: e.Rule, RuleVersion: e.RuleVersion, Stage: e.Stage, Reason: e.Reason,
-		Repo: e.Repo, Lane: e.Lane, Run: e.Run, Facts: e.Facts,
+		Repo: e.Repo, Lane: e.Lane, Run: e.Run, Facts: e.Facts, User: q.user,
 	})
 	return err
 }

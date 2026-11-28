@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -179,6 +180,24 @@ func (s *DB) ForTenant(id int64) store.Store {
 
 // Tenant is the tenant this store is scoped to, 0 when it is not.
 func (s *DB) Tenant() int64 { return s.tenant }
+
+// TenantOf is the tenant of the row of table whose key is id, through this store's view:
+// ErrNotFound for a row it cannot see. A table that is not a tenant's panics, as a
+// programming error.
+func (s *DB) TenantOf(ctx context.Context, table string, id int64) (int64, error) {
+	t, ok := tableTenancy[table]
+	if !ok || t.kind == deploymentTable {
+		panic("TenantOf: " + table + " is not a tenant table")
+	}
+	cond, args := s.scope(table, "t")
+	var tenant int64
+	err := s.db.QueryRowContext(ctx, `SELECT `+tenantExpr(table, "t")+` FROM `+table+` t WHERE t.id = ? AND `+cond,
+		append([]any{id}, args...)...).Scan(&tenant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("%w: no %s %d", store.ErrNotFound, strings.TrimSuffix(table, "s"), id)
+	}
+	return tenant, err
+}
 
 // newRowTenant is the tenant a new root row gets: this store's, or the default one.
 func (s *DB) newRowTenant() int64 {

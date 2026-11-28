@@ -14,6 +14,8 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/auth"
 	"github.com/ubixsys/ubixshepherd/internal/crook"
+	"github.com/ubixsys/ubixshepherd/internal/desk"
+	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
@@ -60,6 +62,12 @@ type principal struct {
 	tenant     int64
 	tenantSlug string
 	role       auth.Role
+	// home is the tenant a worker or desk token acts in, fixed when it is minted: the
+	// run's lane's, or the desk's workspace's. 0 is the default tenant.
+	home int64
+	// actsFor is the user a worker or desk token acts for: the user who started the run,
+	// or who sent the desk's turn. 0 is Shepherd itself.
+	actsFor int64
 }
 
 // actor is who Crook sees acting for the principal: the front desk is the person's only
@@ -77,6 +85,19 @@ func (p principal) actor() crook.Actor {
 }
 
 type principalKey struct{}
+
+// actingUser is the user the principal acts for, by id: a browser session's or device
+// token's user, the user a worker or desk token acts for, and 0 (Shepherd itself) for the
+// operator token and a token that acts for nobody.
+func (p principal) actingUser() int64 {
+	switch p.Role {
+	case RoleWeb:
+		return p.userID()
+	case RoleWorker, RoleDesk:
+		return p.actsFor
+	}
+	return 0
+}
 
 // userID is the user a browser session or device token belongs to: the owner for
 // anything else, as before there were users.
@@ -134,12 +155,22 @@ func (t *tokens) revoke(match func(principal) bool) {
 	}
 }
 
-// MintWorker returns a token for one run's worker tools (dispatch.Credentials).
+// MintWorker returns a token for one run's worker tools (dispatch.Credentials). It acts
+// in the tenant of the run's lane, for the user who started the run.
 func (s *Server) MintWorker(runID int64) (string, error) {
 	if runID == 0 {
 		return "", errors.New("a worker token needs a run")
 	}
-	return s.tokens.mint(principal{Role: RoleWorker, Run: runID})
+	ctx := context.Background()
+	run, err := s.Store.Run(ctx, runID)
+	if err != nil {
+		return "", fmt.Errorf("a worker token for run %d: %w", runID, err)
+	}
+	home, err := s.Store.TenantOf(ctx, "runs", runID)
+	if err != nil {
+		return "", fmt.Errorf("a worker token for run %d: %w", runID, err)
+	}
+	return s.tokens.mint(principal{Role: RoleWorker, Run: runID, home: home, actsFor: run.StartedBy})
 }
 
 // Revoke ends the run's worker tokens (dispatch.Credentials).
@@ -147,15 +178,25 @@ func (s *Server) Revoke(runID int64) {
 	s.tokens.revoke(func(p principal) bool { return p.Role == RoleWorker && p.Run == runID })
 }
 
-// MintDesk returns a token for one turn of the front desk's operator tools (desk.Tokens).
-// Only a turn the person started may answer a decision.
+// MintDesk returns a desk token with no turn, workspace or user: it acts in the default
+// tenant for Shepherd itself. Only a token for a turn the person started may answer a
+// decision.
 func (s *Server) MintDesk(human bool, session string) (string, error) {
-	return s.MintDeskTurn(human, session, 0)
+	return s.MintDeskTurn(desk.TokenFor{Human: human, Session: session})
 }
 
-// MintDeskTurn is MintDesk for a turn: the token's topic tools file that turn.
-func (s *Server) MintDeskTurn(human bool, session string, turn int64) (string, error) {
-	return s.tokens.mint(principal{Role: RoleDesk, Human: human, Session: session, Turn: turn})
+// MintDeskTurn returns a token for one turn of the front desk's operator tools
+// (desk.Tokens): its topic tools file that turn, and it acts in the tenant of the desk's
+// workspace for the user who sent the turn.
+func (s *Server) MintDeskTurn(t desk.TokenFor) (string, error) {
+	var home int64
+	if t.Workspace != 0 {
+		var err error
+		if home, err = s.Store.TenantOf(context.Background(), "workspaces", t.Workspace); err != nil {
+			return "", fmt.Errorf("a desk token for workspace %d: %w", t.Workspace, err)
+		}
+	}
+	return s.tokens.mint(principal{Role: RoleDesk, Human: t.Human, Session: t.Session, Turn: t.Turn, home: home, actsFor: t.User})
 }
 
 // RevokeToken ends one scoped token (desk.Tokens).
@@ -247,7 +288,11 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		if sw, ok := w.(*statusWriter); ok {
 			sw.role = p.Role
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		ctx := context.WithValue(r.Context(), principalKey{}, p)
+		// The Runner keeps the unscoped store: this tells it the tenant and user of what
+		// it does for the request (the spend it records, who a run is started by).
+		ctx = dispatch.WithActing(ctx, dispatch.Acting{Tenant: p.tenant, User: p.actingUser()})
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

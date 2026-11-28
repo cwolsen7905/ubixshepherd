@@ -328,13 +328,20 @@ func DeskHeld(ctx context.Context, st store.Store, cfg config.Config) string {
 }
 
 // Spend records money spent and warns, once per period each, at 80% and 100% of every
-// budget the spend counts toward: the workspace's, the desk's and the project's.
+// budget the spend counts toward: the workspace's, the desk's and the project's. It is
+// recorded in the tenant of the run it names (sp.Ref), else the tenant the request in
+// ctx acts in (ActingOf), else the default tenant. Spend naming another tenant's run
+// than the request's is ErrOtherTenant. The budgets are still the deployment's.
 func (r *Runner) Spend(ctx context.Context, sp store.Spend) error {
 	if sp.USD == 0 && sp.Credits == 0 {
 		return nil
 	}
 	sp.Day = Today()
-	if err := r.Store.AddSpend(ctx, sp); err != nil {
+	st, err := r.spendStore(ctx, sp)
+	if err != nil {
+		return err
+	}
+	if err := st.AddSpend(ctx, sp); err != nil {
 		return err
 	}
 	lines, err := BudgetLines(ctx, r.Store, r.Conf())
