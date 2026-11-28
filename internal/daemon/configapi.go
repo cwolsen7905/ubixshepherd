@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
+	"github.com/ubixsys/ubixshepherd/internal/auth"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/configedit"
 )
@@ -28,6 +29,11 @@ func canWriteConfig(p principal) (bool, string) {
 	case RoleOperator:
 		return true, ""
 	case RoleWeb:
+		if p.role != "" && p.role != auth.RoleOwner {
+			// The config is the deployment's, every tenant's: an admin of default changes
+			// their tenant's settings, not it.
+			return false, "only an owner of the default tenant may save the daemon's config"
+		}
 		if p.web != nil && p.web.allowSettings {
 			return true, ""
 		}

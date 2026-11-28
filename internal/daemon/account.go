@@ -233,13 +233,14 @@ func (s *Server) deviceAuth(w http.ResponseWriter, r *http.Request, header strin
 }
 
 // StartSession starts a browser session on the public listener after a good login, for
-// the user who signed in (the owner when ctx names none).
+// the user who signed in (the owner when ctx names none). Only an owner of the default
+// tenant gets a session that may save the daemon's config: the config is every tenant's.
 func (s *Server) StartSession(ctx context.Context) (string, time.Duration, string, error) {
 	user := auth.OwnerID
 	if u, ok := auth.UserFrom(ctx); ok && u.ID != 0 {
 		user = u.ID
 	}
-	val, ws, err := s.web.startFor(publicPort, true, user)
+	val, ws, err := s.web.startFor(publicPort, s.ownsDefault(ctx, user), user)
 	if err != nil {
 		return "", 0, "", err
 	}
@@ -387,4 +388,23 @@ func (s *Server) signOutAll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Log.Info("signed out everywhere", "sessions", sessions, "devices", devices)
 	writeJSON(w, http.StatusOK, api.SignedOutEverywhere{Sessions: sessions, Devices: devices})
+}
+
+// ownsDefault says whether the user is an owner of the default tenant. A store that keeps
+// no users has one person, the owner; a user the directory cannot read owns nothing.
+func (s *Server) ownsDefault(ctx context.Context, user int64) bool {
+	dir := s.users()
+	if dir == nil {
+		return user == auth.OwnerID
+	}
+	u, err := dir.User(ctx, user)
+	if err != nil {
+		return false
+	}
+	for _, m := range u.Members {
+		if m.Tenant == api.DefaultTenantSlug && m.Role == auth.RoleOwner {
+			return true
+		}
+	}
+	return false
 }

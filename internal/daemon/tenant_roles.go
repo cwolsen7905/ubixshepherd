@@ -14,7 +14,10 @@ import (
 //
 // A deployment route is the daemon's, not a tenant's: its config file, its binary, its
 // cluster, its sign-in and users, and its one front desk and keep-going controller. Only
-// the default tenant's users may call one for now.
+// the default tenant's users may call one for now. A deployment route that changes the
+// deployment (its config, its binary, its cluster, its users, its tenants) is an owner's
+// of the default tenant (deployOwner): an admin of default changes their tenant, not the
+// deployment every tenant shares. TestDeploymentWritesAreTheOwners keeps it so.
 var (
 	viewer = routeRule{min: auth.RoleViewer}
 	member = routeRule{min: auth.RoleMember}
@@ -31,22 +34,22 @@ var routeRules = map[string]routeRule{
 
 	// The cluster is the deployment's.
 	"GET " + api.PathCluster:                                deployViewer,
-	"POST " + api.PathClusterWorkers:                        deployAdmin,
-	"POST " + api.PathClusterWorkers + "/{name}/revoke":     deployAdmin,
-	"POST " + api.PathClusterWorkers + "/{name}/remove":     deployAdmin,
-	"POST " + api.PathClusterWorkers + "/{name}/confirm":    deployAdmin,
-	"POST " + api.PathClusterMembersOld:                     deployAdmin,
-	"POST " + api.PathClusterMembersOld + "/{name}/revoke":  deployAdmin,
-	"POST " + api.PathClusterMembersOld + "/{name}/remove":  deployAdmin,
-	"POST " + api.PathClusterMembersOld + "/{name}/confirm": deployAdmin,
-	"POST " + api.PathClusterJoin:                           deployAdmin,
+	"POST " + api.PathClusterWorkers:                        deployOwner,
+	"POST " + api.PathClusterWorkers + "/{name}/revoke":     deployOwner,
+	"POST " + api.PathClusterWorkers + "/{name}/remove":     deployOwner,
+	"POST " + api.PathClusterWorkers + "/{name}/confirm":    deployOwner,
+	"POST " + api.PathClusterMembersOld:                     deployOwner,
+	"POST " + api.PathClusterMembersOld + "/{name}/revoke":  deployOwner,
+	"POST " + api.PathClusterMembersOld + "/{name}/remove":  deployOwner,
+	"POST " + api.PathClusterMembersOld + "/{name}/confirm": deployOwner,
+	"POST " + api.PathClusterJoin:                           deployOwner,
 
 	// The binary and the daemon itself.
 	"GET " + api.PathUpdate:         deployViewer,
-	"POST " + api.PathUpdateDismiss: deployAdmin,
-	"POST " + api.PathUpdateUpgrade: deployAdmin,
-	"POST " + api.PathShutdown:      deployAdmin,
-	"POST " + api.PathDrain:         deployAdmin,
+	"POST " + api.PathUpdateDismiss: deployOwner,
+	"POST " + api.PathUpdateUpgrade: deployOwner,
+	"POST " + api.PathShutdown:      deployOwner,
+	"POST " + api.PathDrain:         deployOwner,
 
 	"GET " + api.PathWorkspaces:                        viewer,
 	"POST " + api.PathWorkspaces:                       admin,
@@ -97,7 +100,7 @@ var routeRules = map[string]routeRule{
 	"GET " + api.PathArtifacts + "/{id}/content":  viewer,
 	"PATCH " + api.PathArtifacts + "/{id}":        member,
 	"POST " + api.PathArtifacts + "/{id}/discard": member,
-	"POST " + api.PathArtifacts + "/gc":           deployAdmin,
+	"POST " + api.PathArtifacts + "/gc":           deployOwner,
 
 	"GET " + api.PathDecisions:                   viewer,
 	"POST " + api.PathDecisions + "/{id}/answer": member,
@@ -124,7 +127,7 @@ var routeRules = map[string]routeRule{
 	// The config file is the deployment's.
 	"GET " + api.PathConfig:         deployAdmin,
 	"POST " + api.PathConfigPreview: deployAdmin,
-	"PUT " + api.PathConfig:         deployAdmin,
+	"PUT " + api.PathConfig:         deployOwner,
 
 	"GET " + api.PathProjects:                            viewer,
 	"GET " + api.PathProjects + "/{name}":                viewer,
@@ -171,20 +174,20 @@ var routeRules = map[string]routeRule{
 
 	// Sign-in, sessions, the account and users. A user's own session and devices are
 	// theirs at any role; the rest is the operator's on the daemon's own machine.
-	"POST " + api.PathWebSignin:                  deployAdmin,
+	"POST " + api.PathWebSignin:                  deployOwner,
 	"GET " + api.PathWebSession:                  viewer,
 	"POST " + api.PathWebSignout:                 viewer,
-	"DELETE " + api.PathWebSessions:              deployAdmin,
-	"POST " + api.PathAccount:                    deployAdmin,
+	"DELETE " + api.PathWebSessions:              deployOwner,
+	"POST " + api.PathAccount:                    deployOwner,
 	"GET " + api.PathDevices:                     viewer,
 	"POST " + api.PathWebSignoutAll:              viewer,
 	"POST " + api.PathDevices + "/{id}/revoke":   viewer,
 	"GET " + api.PathUsers:                       deployAdmin,
-	"POST " + api.PathUsers:                      deployAdmin,
-	"POST " + api.PathUsers + "/{name}/password": deployAdmin,
-	"POST " + api.PathUsers + "/{name}/role":     deployAdmin,
-	"POST " + api.PathUsers + "/{name}/signout":  deployAdmin,
-	"POST " + api.PathUsers + "/{name}/remove":   deployAdmin,
+	"POST " + api.PathUsers:                      deployOwner,
+	"POST " + api.PathUsers + "/{name}/password": deployOwner,
+	"POST " + api.PathUsers + "/{name}/role":     deployOwner,
+	"POST " + api.PathUsers + "/{name}/signout":  deployOwner,
+	"POST " + api.PathUsers + "/{name}/remove":   deployOwner,
 
 	// The tenants themselves. Each user lists the tenants they are a member of; making,
 	// renaming and removing one is for an owner of the default tenant.
