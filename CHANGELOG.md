@@ -33,8 +33,19 @@ protocol) is listed under **Interface changes** in the release that makes it.
   codes, device tokens and sessions. `shepherd login --user` and the login routes' `user` field
   name who signs in; with none it is the owner, as before. Each user sees and signs out only
   their own devices and sessions, lockouts count per user, and an unknown user gets the
-  wrong-password answer. Users have a role per tenant (owner, admin, member, viewer), recorded
-  now and enforced in a later release. See "Users" in [docs/hosted.md](docs/hosted.md).
+  wrong-password answer. Users have a role per tenant (owner, admin, member, viewer). See
+  "Users" in [docs/hosted.md](docs/hosted.md).
+- **Tenants and roles are enforced.** Every request acts in one tenant with the caller's role
+  there: a user in one tenant gets it, a user in several names one with the
+  `X-Shepherd-Tenant` header or `shepherd --tenant SLUG`, and the operator token acts in
+  `default` or the tenant it names. Viewers read; members open lanes, start runs and answer
+  decisions; admins change the tenant's settings, repos, workspaces and briefs. Another
+  tenant's rows answer 404, and the daemon's own routes (config, upgrade, cluster, users, the
+  front desk) are the `default` tenant's for now. Interface changes: HTTP requests take an
+  optional `X-Shepherd-Tenant` header; a role too low, or a tenant other than `default` on a
+  deployment route, gets 403, a tenant the caller is not a member of gets 403, and one the
+  operator names that does not exist 404; CLI global option `--tenant SLUG`. See "Tenants
+  and roles" in [docs/hosted.md](docs/hosted.md).
 - A Helm chart for Kubernetes in `deploy/charts/shepherd/`: the StatefulSet, Service,
   Ingress, NetworkPolicy and backup CronJob, with the host name, issuer, storage class,
   pull secret and private egress as values, an optional ExternalSecret for the credentials,
