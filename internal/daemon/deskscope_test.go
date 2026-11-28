@@ -93,9 +93,18 @@ func TestTokensKeepTheirUsersRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	member, _ := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws, User: alice.ID})
-	event, _ := rig.s.MintDeskTurn(desk.TokenFor{Workspace: def.ws})
-	operator, _ := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws})
+	member, err := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws, User: alice.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := rig.s.MintDeskTurn(desk.TokenFor{Workspace: def.ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws})
+	if err != nil {
+		t.Fatal(err)
+	}
 	unmanage := api.PathRepos + "/" + itoa(def.repo) + "/unmanage"
 	for name, tok := range map[string]string{"a member's turn": member, "Shepherd's turn": event} {
 		rig.tokens = map[string]string{"t": tok}
@@ -112,10 +121,11 @@ func TestTokensKeepTheirUsersRole(t *testing.T) {
 		t.Errorf("the operator's turn unmanages a repo: %d %s", code, out)
 	}
 	// A user no longer a member of the token's tenant: refused outright.
-	if err := rig.s.users().SetRole(ctx, alice.ID, "default", ""); err == nil {
-		rig.tokens = map[string]string{"t": member}
-		if code, _ := rig.call(t, "t", http.MethodGet, api.PathStatus, nil, nil); code != http.StatusForbidden {
-			t.Errorf("a token for a user who left: %d, want 403", code)
-		}
+	if err := rig.s.users().SetRole(ctx, alice.ID, "default", ""); err != nil {
+		t.Fatal(err)
+	}
+	rig.tokens = map[string]string{"t": member}
+	if code, _ := rig.call(t, "t", http.MethodGet, api.PathStatus, nil, nil); code != http.StatusForbidden {
+		t.Errorf("a token for a user who left: %d, want 403", code)
 	}
 }
