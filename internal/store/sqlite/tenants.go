@@ -226,8 +226,8 @@ const (
 // TenantValidationError is a bad tenant slug or name from the caller.
 type TenantValidationError struct{ Err error }
 
-func (e *TenantValidationError) Error() string { return e.Err.Error() }
-func (e *TenantValidationError) Unwrap() error { return e.Err }
+func (e *TenantValidationError) Error() string     { return e.Err.Error() }
+func (e *TenantValidationError) Unwrap() error     { return e.Err }
 func (e *TenantValidationError) TenantValidation() {}
 
 func tenantValidationError(msg string) error {
