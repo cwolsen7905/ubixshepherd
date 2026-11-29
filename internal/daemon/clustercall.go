@@ -62,8 +62,11 @@ var (
 	// answered busy.
 	linkCallsAtOnce  = 8
 	linkCallsWaiting = 128
-	// readCacheSize is how many answers the controller keeps per worker for stale reads.
-	readCacheSize = 200
+	// readCacheSize is how many answers the controller keeps per worker for stale reads,
+	// and readCacheBytes how many bytes of answer bodies, whichever is reached first: a
+	// caller varying a query cannot make one worker's answers hold more than that.
+	readCacheSize  = 200
+	readCacheBytes = 8 << 20
 )
 
 var (
@@ -320,16 +323,28 @@ func (c *readCache) put(worker, key string, v cachedRead) {
 		m = map[string]cachedRead{}
 		c.by[worker] = m
 	}
-	if _, ok := m[key]; !ok && len(m) >= readCacheSize {
+	if len(v.body) > readCacheBytes {
+		delete(m, key) // too big to keep: an offline read of it says offline, not stale
+		return
+	}
+	m[key] = v
+	size := 0
+	for _, e := range m {
+		size += len(e.body)
+	}
+	for len(m) > readCacheSize || size > readCacheBytes {
 		oldest, at := "", time.Time{}
 		for k, e := range m {
-			if oldest == "" || e.at.Before(at) {
+			if k != key && (oldest == "" || e.at.Before(at)) {
 				oldest, at = k, e.at
 			}
 		}
+		if oldest == "" {
+			break
+		}
+		size -= len(m[oldest].body)
 		delete(m, oldest)
 	}
-	m[key] = v
 }
 
 func (c *readCache) get(worker, key string) (cachedRead, bool) {
