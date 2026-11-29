@@ -229,6 +229,10 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Fixed
 
+- The Helm chart refuses an `image.tag` that is not text, saying to quote it, instead of
+  rendering an image name the cluster cannot pull. A development image's sha tag can be all
+  digits, which YAML and `--set` read as a number. `bin/deploy-hosted.sh` now passes the tag
+  with `--set-string`.
 - The Helm chart's first start works on an empty volume. Its directory step mounted the volume at
   `/data`, where the image's own `/data/home` and `/data/workspace` volumes hid it, so the
   directories were never made on the volume and the daemon could not write its home. The step now
