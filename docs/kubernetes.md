@@ -40,24 +40,40 @@ The pod starts on loopback only; the public listener, and so readiness, comes up
 ### Following main automatically
 
 A hosted controller can follow the project's `main` branch: after a green `dev` is promoted,
-the `deploy-hosted` CI job runs `bin/deploy-hosted.sh`, which moves the Helm release to that
-pipeline's development image (its short-sha tag) with `helm upgrade
---reset-then-reuse-values` (Helm 3.14 or newer), changing nothing else, and waits for the
-pod. It deploys only the commit at `main`'s tip, so a pipeline that runs late, or is run
-again, never moves the controller back to an older build. Set these CI variables on the project to turn it on:
+the `deploy-hosted` CI job runs `bin/deploy-hosted.sh`, which sets the image of the
+release's StatefulSet and of its backup CronJob to that pipeline's development image (its
+short-sha tag) and waits for the pod. It deploys only the commit at `main`'s tip, so a
+pipeline that runs late, or is run again, never moves the controller back to an older build.
+Set these CI variables on the project to turn it on:
 
 | Variable | Required | What it sets |
 |---|---|---|
 | `HOSTED_DEPLOY_NAMESPACE` | yes | The release's namespace; without it the job does not run |
 | `HOSTED_DEPLOY_RELEASE` | | The Helm release (default `shepherd`) |
-| `HOSTED_DEPLOY_KUBECONFIG` | | A kubeconfig path on the runner (default: `kubectl`'s own) |
+| `HOSTED_DEPLOY_KUBECONFIG` | | A kubeconfig for the runner, best as a protected file variable |
 
-The runner needs `kubectl`, with rights to upgrade the release in that namespace. Without
-`helm` on the runner, the script fetches a pinned Helm release and checks its SHA-256 first.
-A StatefulSet does not replace a pod that is not ready, such as one still waiting for its
-owner account; the job then fails and says to delete the old pod. A later `helm upgrade` by
-hand with a values file sets `image.tag` from that file, so keep the file's tag current or
-pass `--reuse-values`.
+The job changes images only and does not run Helm, so its credentials need no access to the
+namespace's Secrets (the TOTP key, the certificate). A Role that is enough:
+
+```yaml
+rules:
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    verbs: [get, list, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+```
+
+Chart changes are deployed by hand with `helm upgrade`. Helm's record still holds the tag
+it last set, so give it the deployed one, which the job keeps in the StatefulSet's
+`shepherd.ubixsys.com/deployed-tag` annotation (`--set-string image.tag=<it>`), or the
+upgrade puts the older image back. A StatefulSet does not replace a pod that is not ready,
+such as one still waiting for its owner account; the job then fails and says to delete the
+old pod.
 
 The `seed` values are read only when the home has no `config.yaml`. After the first start,
 change `daemon.public` in Settings or in the home's `config.yaml`.
