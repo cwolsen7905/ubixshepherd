@@ -93,3 +93,22 @@ the machines that link to it. `cluster status` is also the `cluster_status` MCP 
 
 `shepherd member ...` is the old name of the `worker` subcommands: it still runs them for
 one release, after a note on stderr.
+
+## tenant
+
+```sh
+shepherd tenant list [--json]
+shepherd tenant add <slug> [--name N] [--owner USER] [--json]
+shepherd tenant rename <slug> --name N [--json]
+shepherd tenant remove <slug> [--force] [--json]
+```
+
+The deployment's tenants, described under "Tenants and roles" in [hosted.md](hosted.md).
+`list` shows the tenants you are a member of, with your role in each; the operator token
+sees all of them. `add`, `rename` and `remove` need the operator token or an owner of
+`default`, and are refused for anyone else. `--owner` makes an existing user the new
+tenant's owner; other members are added with `shepherd user role <user> <slug> <role>`.
+`rename` changes the name only, never the slug. `remove` refuses `default`, and any tenant
+that holds work; a tenant with members only goes with `--force`, which takes their
+memberships away. The routes behind them are `GET /v1/tenants`, `POST /v1/tenants`,
+`POST /v1/tenants/{slug}/rename` and `POST /v1/tenants/{slug}/remove`.

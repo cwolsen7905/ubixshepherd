@@ -141,6 +141,8 @@ func commands() []command {
 			"shepherd account set [--password-stdin] | sign-out-all", runAccount},
 		{"user", "Add, list and remove a hosted daemon's users, set their passwords and roles, or sign them out, on the daemon's own machine",
 			"shepherd user add <name> [--role R] [--tenant T] [--password-stdin] | list [--json] | role <name> <tenant> <role|none> | set-password <name> [--password-stdin] | signout <name> | remove <name>", runUser},
+		{"tenant", "List the tenants you are in, or, as an owner of the default tenant, add, rename and remove them",
+			"shepherd tenant list [--json] | add <slug> [--name N] [--owner USER] | rename <slug> --name N | remove <slug> [--force]", runTenant},
 		{"version", "Print the version", "shepherd version", runVersion},
 	}
 }
