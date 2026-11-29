@@ -11,6 +11,21 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **The controller reads a worker's lanes, runs, decisions and requests through the link.**
+  `GET /v1/cluster/workers/{name}/read/{path}` is the worker's own `GET /v1/{path}` with
+  the query as it is, answered by the worker's API and returned with whether it is live: a
+  worker that is online answers within 10 seconds or the read is given up at both ends; one
+  that is offline gives the last answer to the same read, marked stale with its age and
+  since when it is offline, or 503 "offline since" at once when there is none. A worker
+  serves only reads of its workspaces, repos, lanes, runs, one run, decisions and requests,
+  as a viewer in its default tenant, and refuses anything else with 403, whatever the
+  controller asks. Many reads share the link at once. A caller reads only the workers of
+  its own tenant, and an older worker is reported as not supporting reads, not as an
+  error. Interface changes: link frame types `call` and `reply` (fields `call_id`,
+  `deadline_ms`, `idempotency_key`, `method`, `path`, `status`, `body`), capability
+  `read`, and HTTP `GET /v1/cluster/workers/{name}/read/{path...}`; `api_level` stays 1,
+  since an older controller never sends a call and an older worker never names `read`.
+  See "Reading a worker" in [docs/cluster.md](docs/cluster.md).
 - **Workers report their repos and agents, in their tenant.** Once linked, a worker sends a
   `repos` frame with its managed repos by origin (normalised, so the SSH and HTTPS forms of
   one remote are one repo) with its local name for each, and the agent CLIs it can start;

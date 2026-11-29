@@ -96,6 +96,9 @@ type Server struct {
 	// default one, which trusts the system's roots. Tests set one that trusts a test
 	// certificate.
 	ClusterClient *http.Client
+	// apiHandler is the API as Handler last built it, which a worker serves its
+	// controller's calls on.
+	apiHandler atomic.Pointer[http.Handler]
 	// tokens are the scoped tokens minted since start; addr is where the API listens.
 	tokens tokens
 	addr   atomic.Pointer[string]
@@ -201,6 +204,9 @@ func (s *Server) Handler() http.Handler {
 		handle("POST "+p+"/{name}/remove", web, s.workerAct("remove"))
 		handle("POST "+p+"/{name}/confirm", web, s.workerAct("confirm"))
 	}
+	// Reading a worker's lanes, runs, decisions and requests through its link: the
+	// desk's and the browser's, in the caller's tenant (clustercall.go).
+	handle("GET "+api.PathClusterWorkers+"/{name}"+api.WorkerReadSuffix+"{path...}", desk, s.workerRead)
 	handle("POST "+api.PathClusterJoin, operatorOnly, s.clusterJoin)
 	mux.HandleFunc("POST "+api.PathClusterEnrol, s.clusterEnrol)
 	mux.HandleFunc("GET "+api.PathClusterLink, s.clusterLink)
@@ -372,7 +378,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, fmt.Errorf("no endpoint %s %s", r.Method, r.URL.Path))
 	})
-	return s.logRequests(s.browserGate(s.auth(mux)))
+	h := s.logRequests(s.browserGate(s.auth(mux)))
+	// The worker serves its controller's calls on this same API (clustercall.go).
+	s.apiHandler.Store(&h)
+	return h
 }
 
 // withRunner refuses a request that needs agents when this server has no Runner (a

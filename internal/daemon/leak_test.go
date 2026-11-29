@@ -494,6 +494,9 @@ func target(pattern string, v tenantWorld) (method, path string, body map[string
 	}
 	p = strings.Replace(p, "{name}", name, 1)
 	p = strings.Replace(p, "{key}", v.setKey, 1)
+	// A read through a worker's link names the worker's path: its lanes, with the
+	// victim's ids in the query.
+	p = strings.Replace(p, "{path...}", "lanes", 1)
 	q := url.Values{}
 	for k, val := range map[string]int64{"workspace_id": v.ws, "repo_id": v.repo, "lane_id": v.lane, "run_id": v.run, "id": v.run, "item": v.next, "topic": v.topic} {
 		q.Set(k, fmt.Sprint(val))

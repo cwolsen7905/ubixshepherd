@@ -43,6 +43,9 @@ var routeRules = map[string]routeRule{
 	"POST " + api.PathClusterMembersOld + "/{name}/remove":  deployOwner,
 	"POST " + api.PathClusterMembersOld + "/{name}/confirm": deployOwner,
 	"POST " + api.PathClusterJoin:                           deployOwner,
+	// A read through a worker's link is the tenant's: the handler keeps a caller to the
+	// workers of the tenant it acts in (workerRead).
+	"GET " + api.PathClusterWorkers + "/{name}" + api.WorkerReadSuffix + "{path...}": viewer,
 
 	// The binary and the daemon itself.
 	"GET " + api.PathUpdate:         deployViewer,

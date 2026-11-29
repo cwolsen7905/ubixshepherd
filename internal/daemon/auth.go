@@ -76,6 +76,8 @@ func (p principal) actor() crook.Actor {
 	switch p.Role {
 	case RoleWorker:
 		return crook.ActorWorker
+	case RoleLinkCall:
+		return crook.ActorDaemon
 	case RoleDesk:
 		if !p.Human {
 			return crook.ActorDesk
@@ -340,7 +342,9 @@ func routeVerdict(pattern string, a access, r *http.Request) (crook.Verdict, boo
 	rf := crook.RouteFacts{}
 	switch p.Role {
 	case RoleOperator:
-	case RoleDesk:
+	case RoleDesk, RoleLinkCall:
+		// A call from the controller may ask only what the worker's API offers its desk
+		// (and, before that, only what its allow list holds: clustercall.go).
 		if a&forDesk == 0 {
 			rf.Denied = crook.DeniedDesk
 		}

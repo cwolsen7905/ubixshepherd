@@ -9,9 +9,12 @@ machines (a work laptop, a home laptop) can be its **workers**. A worker dials o
 controller over HTTPS and holds one connection open. The controller never dials a worker, so
 a laptop behind NAT, a VPN or a work network that allows only outbound HTTPS works.
 
-This is the first step: the controller lists its workers, whether each is connected, which
-tenant each is in, and the repos and agent CLIs each one reports. No events or actions
-cross the link yet, and nothing is routed to a worker.
+The controller lists its workers, whether each is connected, which tenant each is in, and
+the repos and agent CLIs each one reports, and it reads a worker's lanes, runs, decisions
+and requests through the link ([Reading a worker](#reading-a-worker)). Each worker stays
+the home of its own lanes: they, their worktrees and runs stay in the worker's daemon. No
+events or actions cross the link yet, and nothing is started on a worker from the
+controller.
 
 ## What you need
 
@@ -101,6 +104,54 @@ limit; any more are counted, and the status says how many were left out. The con
 the link: it is live, gone when the link drops, and never stored. A worker from before the
 report sends none; the controller still links it and lists it as not reporting.
 
+## Reading a worker
+
+The controller reads a worker's own API through its link, so you see the worker's lanes
+and runs at the controller's address while the work stays on the worker:
+
+```
+GET /v1/cluster/workers/work/read/lanes?workspace_id=1&repo_id=2
+```
+
+is the worker's own `GET /v1/lanes?workspace_id=1&repo_id=2`: everything after `read/`
+is the worker's path under `/v1/`, with the query as it is. The ids are the worker's.
+A worker serves only these reads over its link, and refuses anything else with 403,
+whatever the controller asks:
+
+| Read | The worker's route |
+|---|---|
+| Workspaces, to find a repo's ids | `GET /v1/workspaces` |
+| Repos of a workspace | `GET /v1/repos?workspace_id=` |
+| Lanes, of a repo with `repo_id` | `GET /v1/lanes?workspace_id=&repo_id=` |
+| Runs, of a lane with `lane_id` | `GET /v1/runs` |
+| One run | `GET /v1/runs/{id}` |
+| Decisions, each naming its repo | `GET /v1/decisions` |
+| Requests, each naming its repo | `GET /v1/requests` |
+
+The answer is the worker's, wrapped with how fresh it is:
+
+```json
+{"worker": "work", "online": true, "status": 200, "body": [ ... ], "as_of": "2026-11-28T14:05:00Z", "age_seconds": 0}
+```
+
+| The worker is | The answer |
+|---|---|
+| Online | Its answer: `status` and `body` as the worker gave them, and the same HTTP status |
+| Offline, and the controller has read the same thing before | `200`, the last answer, with `stale: true`, `as_of`, `age_seconds`, `offline_since` and a `note` such as "work is offline since 2026-11-28T14:05:00Z; this is its last answer, from ..." |
+| Offline, and never read this | `503` at once, with "work is offline since ..." (or "has never linked") |
+| Online, but from before reads | `200` with `unsupported: true` and a `note` naming its version: not an error |
+| Too slow | `504` after 10 seconds; the worker gives the read up at the same deadline |
+
+The last answers are kept in the controller's memory, up to 200 per worker, and forgotten
+when the worker is revoked or removed or the controller restarts. A worker is read only in
+the tenant it is in: a caller in another tenant gets the same 404 as for a worker that does
+not exist. The desk and the browser may call it, and a user needs at least the viewer role
+in the tenant.
+
+On the worker, a read runs as the link principal: Shepherd itself in the worker's default
+tenant, with a viewer's rights, so its role rules refuse every write even if its list
+allowed one. Its own desk, operator token and config are untouched.
+
 ## Tenants
 
 Each worker's credential belongs to a tenant, and the controller's hello names it. Until
@@ -159,9 +210,20 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
   frame when its repos or agents change. The controller lists the worker from its first
   frame after the hellos. The controller records what the worker reports. No frame names a
   role.
-- Each side ignores a frame type or field it does not know, so the report and the tenant
-  were added without moving `api_level`: an older controller drops them, and an older
+- Each side ignores a frame type or field it does not know, so the report, the tenant and
+  calls were added without moving `api_level`: an older controller drops them, and an older
   worker sends neither.
+- A worker that serves reads names the capability `read` in its hello. The controller then
+  sends `call` frames: an id, a deadline in milliseconds (a duration, so the two clocks
+  need not agree), an idempotency key, a method and a path with its query. The worker
+  answers each with a `reply` frame carrying the id, the status and the JSON body. Many
+  calls share the link at once, matched by id; the worker serves eight at a time and
+  queues the rest until their deadline. Past the deadline the controller stops waiting and
+  the worker cancels the read and sends nothing; a late reply is dropped. A worker without
+  `read` is never sent a call.
+- A reply carries at most 1 MiB of answer, and the controller reads a worker's frames up
+  to that much more than the 64 KiB limit; a bigger answer is refused by the worker with
+  502, "read less at once".
 - Each side pings every 20 seconds; two pings in a row with no pong close the link.
 - A dropped link is redialled after a random wait between zero and a step that doubles from
   one second to a cap of 60. A `Retry-After` from the controller is a floor. A link that
@@ -196,9 +258,15 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
 | Repos and agents are checked at each status and sent on change | A change shows within one interval, and an unchanged report costs nothing on the wire |
 | A worker's report is kept in memory with its link, not in the store | It describes the machine now; an offline worker's old report would mislead |
 | A worker refuses a changed tenant rather than following it | Which tenant a machine works for is the person's choice, made by enrolling it |
+| One read route, `/v1/cluster/workers/{name}/read/{path}`, mapped to the worker's own path | The worker's list decides what may be read, so a newer worker's list works through an older controller, and clients read the worker's own answer shapes |
+| The worker keeps the allow list, by capability, and the controller sends whatever it is asked | The worker is the lane's home and the one that must say no; a compromised controller cannot widen it |
+| Reads are answered by the worker's own API, as a viewer | The same handlers, tenant views and role rules as every other caller, with writes refused twice over |
+| The last answers are kept in memory, not stored | They show an offline worker's state as it was, marked stale; a copy of a worker's state is the journal's job |
+| `api_level` stays 1 | An older controller never sends a call, and an older worker never names `read`, so neither meets a frame it misreads |
 
 ## Not here yet
 
-Routing work to a worker by its repos, repo homes, reads through the link, the journal and the thread, offline replay, acting on a
-worker's repos and spend across machines are later steps. A worker's own desk and repos are
+Routing work to a worker by its repos, acting on a worker's repos (calls behind an `act`
+capability), the journal and the thread, offline replay, a read with no worker named that
+covers every worker, and spend across machines are later steps. A worker's own desk and repos are
 untouched and keep working while it is unlinked.

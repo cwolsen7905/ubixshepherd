@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 )
@@ -31,4 +32,14 @@ func (c *Client) WorkerAct(ctx context.Context, name, act string) error {
 func (c *Client) ClusterJoin(ctx context.Context, controllerURL, code string) (api.ClusterJoined, error) {
 	var out api.ClusterJoined
 	return out, c.do(ctx, http.MethodPost, api.PathClusterJoin, api.ClusterJoin{URL: controllerURL, Code: code}, &out)
+}
+
+// ReadWorker reads a worker's own API through a controller's link to it (GET
+// /v1/cluster/workers/{name}/read/{path}): path is the worker's, such as
+// "/v1/lanes?workspace_id=1". The answer says whether it is live or stale; a worker that
+// is offline with no last answer, or that refused the read, is an error.
+func (c *Client) ReadWorker(ctx context.Context, name, path string) (api.WorkerRead, error) {
+	var out api.WorkerRead
+	p := api.PathClusterWorkers + "/" + url.PathEscape(name) + api.WorkerReadSuffix + strings.TrimPrefix(path, "/v1/")
+	return out, c.do(ctx, http.MethodGet, p, nil, &out)
 }
