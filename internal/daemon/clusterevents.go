@@ -176,9 +176,15 @@ func (s *Server) takeEvents(ctx context.Context, ms store.WorkerStore, name stri
 			s.Log.Error("file a worker's events", "worker", name, "err", err)
 		}
 	case api.FrameWaiting:
-		items := slices.Clone(f.WaitingItems[:min(len(f.WaitingItems), api.MaxWaitingItems)])
-		for i := range items {
-			items[i].Worker = name
+		items := make([]api.WaitingItem, 0, min(len(f.WaitingItems), api.MaxWaitingItems))
+		for _, it := range f.WaitingItems[:min(len(f.WaitingItems), api.MaxWaitingItems)] {
+			if it.Kind != api.WaitingDecision && it.Kind != api.WaitingRequest {
+				continue
+			}
+			it.Worker = name
+			it.Title = cut(it.Title, api.MaxEventText)
+			it.Detail = cut(it.Detail, api.MaxEventText)
+			items = append(items, it)
 		}
 		lanes := f.Lanes[:min(len(f.Lanes), api.MaxLinkLanes)]
 		s.cluster.mu.Lock()
