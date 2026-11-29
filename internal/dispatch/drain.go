@@ -153,7 +153,7 @@ func (r *Runner) holdForRestart(ctx context.Context, asked StartRequest, lane st
 	if err != nil {
 		return err
 	}
-	if _, err := r.Store.AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: DrainReason}); err != nil {
+	if _, err := r.db(ctx).AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: DrainReason}); err != nil {
 		return err
 	}
 	r.feed(ctx, store.FeedRunStarted, 0, "start held in lane %s: %s; it starts after the restart: %s", lane.Name, DrainReason, clip(asked.Prompt, 120))
@@ -192,8 +192,9 @@ func (r *Runner) ResumeRestarted(ctx context.Context) error {
 		if followed {
 			continue
 		}
-		b, _ := json.Marshal(StartRequest{Continue: run.ID, Prompt: ResumePrompt})
-		if _, err := r.Store.AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: "continue after a restart", Auto: true}); err != nil {
+		b, _ := json.Marshal(StartRequest{Continue: run.ID, Prompt: ResumePrompt, StartedBy: run.StartedBy})
+		ctx := r.inRunTenant(ctx, run.ID)
+		if _, err := r.db(ctx).AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: "continue after a restart", Auto: true}); err != nil {
 			return err
 		}
 		r.feed(ctx, store.FeedRunStarted, run.ID, "run %d: Shepherd restarted while it was working; it will be continued in the same session", run.ID)

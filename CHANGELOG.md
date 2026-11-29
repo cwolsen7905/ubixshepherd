@@ -46,6 +46,14 @@ protocol) is listed under **Interface changes** in the release that makes it.
   deployment route, gets 403, a tenant the caller is not a member of gets 403, and one the
   operator names that does not exist 404; CLI global option `--tenant SLUG`. See "Tenants
   and roles" in [docs/hosted.md](docs/hosted.md).
+- **Tenants can be added.** `shepherd tenant add <slug> [--name N] [--owner USER]`, `list`,
+  `rename` and `remove` manage the deployment's tenants. An owner of `default`, or the
+  operator token, makes, renames and removes them; each user lists the tenants they are a
+  member of, without naming one. Removal refuses `default` and any tenant that holds work;
+  `--force` takes only its memberships with it. Interface changes: new CLI command
+  `shepherd tenant`, and HTTP routes `GET /v1/tenants`, `POST /v1/tenants`,
+  `POST /v1/tenants/{slug}/rename` and `POST /v1/tenants/{slug}/remove`. See "Tenants and
+  roles" in [docs/hosted.md](docs/hosted.md).
 - **Run and desk tokens act in their own tenant, for a user.** An agent's token acts in the
   tenant of its run's lane, as the user who started the run, and a desk turn's token in the
   tenant of the desk's workspace, as the user who sent the turn; each is refused another
@@ -57,6 +65,12 @@ protocol) is listed under **Interface changes** in the release that makes it.
   and writes only the default tenant's rows, and another tenant's workspace has no desk.
   Interface changes: run field `started_by` and Crook verdict field `user` in HTTP answers;
   a store migration adds `runs.started_by` and `crook_verdicts.user_id`.
+- **Background work writes in the tenant of the row it is about.** A run's start and end,
+  routing, held and queued starts, the forge watcher, keep-going and the Fold's artifact notes
+  put their feed items, spend, usage and held starts in the tenant of the lane, run, request
+  or item they concern, and muster runs once in each tenant. Budgets count each tenant's
+  spend on its own, and usage and spend reports join only the tenant's own runs. So the feed
+  of one tenant no longer shows another's background work.
 - A Helm chart for Kubernetes in `deploy/charts/shepherd/`: the StatefulSet, Service,
   Ingress, NetworkPolicy and backup CronJob, with the host name, issuer, storage class,
   pull secret and private egress as values, an optional ExternalSecret for the credentials,

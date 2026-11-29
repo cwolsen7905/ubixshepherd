@@ -93,9 +93,18 @@ func TestTokensKeepTheirUsersRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	member, _ := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws, User: alice.ID})
-	event, _ := rig.s.MintDeskTurn(desk.TokenFor{Workspace: def.ws})
-	operator, _ := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws})
+	member, err := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws, User: alice.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := rig.s.MintDeskTurn(desk.TokenFor{Workspace: def.ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := rig.s.MintDeskTurn(desk.TokenFor{Human: true, Workspace: def.ws})
+	if err != nil {
+		t.Fatal(err)
+	}
 	unmanage := api.PathRepos + "/" + itoa(def.repo) + "/unmanage"
 	for name, tok := range map[string]string{"a member's turn": member, "Shepherd's turn": event} {
 		rig.tokens = map[string]string{"t": tok}

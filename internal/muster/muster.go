@@ -164,12 +164,40 @@ type run struct {
 }
 
 // Run does one pass. A check that fails is logged and the rest go on. It returns the
-// number of items it raised or applied.
+// number of items it raised or applied. Over the unscoped store the pass runs once in
+// each tenant's view, so what it reads, counts and writes is one tenant's at a time: a
+// digest never counts another tenant's questions, and a finding lands in its tenant.
 func (p *Pass) Run(ctx context.Context) int {
 	if p.conf().Muster.Off {
 		return 0
 	}
 	p.fillProbe()
+	if p.suspect == nil {
+		p.suspect = map[int64]bool{}
+	}
+	if p.Store.Tenant() == 0 {
+		tenants, err := p.Store.Tenants(ctx)
+		if err != nil {
+			p.log().Warn("muster: tenants", "err", err)
+			return 0
+		}
+		n := 0
+		suspect := map[int64]bool{}
+		for _, t := range tenants {
+			one := &Pass{Store: p.Store.ForTenant(t.ID), Conf: p.Conf, Log: p.Log, Clock: p.Clock, Probe: p.Probe, Gate: p.Gate, suspect: p.suspect}
+			n += one.runOnce(store.InTenant(ctx, t.ID))
+			for id := range one.suspect {
+				suspect[id] = true
+			}
+		}
+		p.suspect = suspect
+		return n
+	}
+	return p.runOnce(ctx)
+}
+
+// runOnce is Run over p's store.
+func (p *Pass) runOnce(ctx context.Context) int {
 	r := &run{p: p, seen: map[string]bool{}, ran: map[string]bool{}}
 	n := 0
 	for _, c := range []struct {
@@ -202,6 +230,8 @@ func (p *Pass) Run(ctx context.Context) int {
 // finding is raised once, whatever became of it.
 func (r *run) raise(ctx context.Context, c candidate) (int, error) {
 	r.seen[c.key] = true
+	// The finding, and what is told of it, are the tenant's of the row it is about.
+	ctx = r.p.inSubjectTenant(ctx, c.subjectKind, c.subjectID)
 	arg := ""
 	if c.fixArg != nil {
 		b, err := json.Marshal(c.fixArg)
@@ -210,7 +240,7 @@ func (r *run) raise(ctx context.Context, c candidate) (int, error) {
 		}
 		arg = string(b)
 	}
-	it, created, err := r.p.Store.AddMuster(ctx, store.MusterItem{
+	it, created, err := store.Scoped(ctx, r.p.Store).AddMuster(ctx, store.MusterItem{
 		Key: c.key, Kind: c.kind, SubjectKind: c.subjectKind, SubjectID: c.subjectID, Repo: c.repo,
 		Reason: redact.String(c.reason), Fix: c.fix, FixArg: arg, Auto: c.auto,
 	})
@@ -263,7 +293,7 @@ func (r *run) clear(ctx context.Context) int {
 }
 
 func (p *Pass) feed(ctx context.Context, format string, a ...any) {
-	if err := p.Store.AddFeed(ctx, store.FeedMuster, redact.String(fmt.Sprintf(format, a...)), 0); err != nil {
+	if err := store.Scoped(ctx, p.Store).AddFeed(ctx, store.FeedMuster, redact.String(fmt.Sprintf(format, a...)), 0); err != nil {
 		p.log().Warn("muster: feed", "err", err)
 	}
 }
@@ -302,6 +332,7 @@ func (p *Pass) Dismiss(ctx context.Context, id int64) (store.MusterItem, error) 
 
 // apply runs the fix, records what it changed, and writes the feed line.
 func (p *Pass) apply(ctx context.Context, it store.MusterItem, undoable bool) error {
+	ctx = p.inSubjectTenant(ctx, it.SubjectKind, it.SubjectID)
 	before, err := p.do(ctx, it)
 	if err != nil {
 		return err
@@ -324,6 +355,22 @@ func (p *Pass) apply(ctx context.Context, it store.MusterItem, undoable bool) er
 	return nil
 }
 
+// subjectTables are the tables muster's subject kinds name rows of.
+var subjectTables = map[string]string{
+	"artifact": "artifacts", "lane": "lanes", "run": "runs", "question": "desk_questions",
+	"decision": "decisions", "next": "next_items",
+}
+
+// inSubjectTenant is ctx in the tenant of a finding's subject: what muster writes about it
+// lands there. A subject kind with no table leaves ctx as it is.
+func (p *Pass) inSubjectTenant(ctx context.Context, kind string, id int64) context.Context {
+	table, ok := subjectTables[kind]
+	if !ok {
+		return ctx
+	}
+	return store.InRowTenant(ctx, p.Store, table, id)
+}
+
 // ErrNotUndoable is why Undo refuses an item.
 var ErrNotUndoable = errors.New("this fix cannot be undone, or its undo window is over")
 
@@ -336,6 +383,7 @@ func (p *Pass) Undo(ctx context.Context, id int64) (store.MusterItem, error) {
 	if it.State != store.MusterApplied || it.UndoUntil == nil || p.now().After(*it.UndoUntil) {
 		return it, ErrNotUndoable
 	}
+	ctx = p.inSubjectTenant(ctx, it.SubjectKind, it.SubjectID)
 	if err := p.undo(ctx, it); err != nil {
 		return it, err
 	}

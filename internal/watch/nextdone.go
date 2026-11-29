@@ -130,7 +130,7 @@ func (w *Watcher) settleClosed(ctx context.Context, f forge.Forge, host, repoPat
 			}
 		}
 		for _, it := range its {
-			w.finishItem(ctx, it, lane, lf)
+			w.finishItem(store.InRowTenant(ctx, w.Store, "next_items", it.ID), it, lane, lf)
 		}
 	}
 }

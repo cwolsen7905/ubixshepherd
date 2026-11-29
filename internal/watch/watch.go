@@ -149,6 +149,8 @@ func (w *Watcher) Check(ctx context.Context) {
 	closedByRepo, linked := w.closedItemLanes(ctx) // once per pass, not per repo
 	w.pruneClosedRead(linked)
 	for _, ws := range wss {
+		// What the pass writes about this workspace's lanes is its tenant's.
+		ctx := store.InRowTenant(ctx, w.Store, "workspaces", ws.ID)
 		repos, err := w.Store.Repos(ctx, ws.ID)
 		if err != nil {
 			continue
@@ -234,7 +236,9 @@ func (w *Watcher) forgeFor(repo store.Repo) (forge.Forge, error) {
 }
 
 func (w *Watcher) feed(ctx context.Context, kind string, ref int64, format string, a ...any) {
-	if err := w.Store.AddFeed(ctx, kind, redact.String(fmt.Sprintf(format, a...)), ref); err != nil {
+	// The pass carries the tenant of the workspace or item it is about (Check): the item is
+	// told there.
+	if err := store.Scoped(ctx, w.Store).AddFeed(ctx, kind, redact.String(fmt.Sprintf(format, a...)), ref); err != nil {
 		w.Log.Error("watch: feed", "err", err)
 	}
 }

@@ -247,6 +247,8 @@ func drivePrompt(it store.NextItem) string {
 // are full or something refuses. One item in a repo per pass, as lanes in a repo would
 // share its scope.
 func (k *KeepGoing) driveOnce(ctx context.Context, ws int64) {
+	// Keep-going reads and writes the workspace's tenant's rows only.
+	ctx = store.InRowTenant(ctx, k.s.db(ctx), "workspaces", ws)
 	start, ready := k.drive.StartRun, k.drive.Ready
 	if start == nil {
 		// The daemon's own start, once it has a runner and a fold to start with.

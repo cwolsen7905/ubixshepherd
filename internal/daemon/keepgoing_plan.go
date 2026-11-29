@@ -142,6 +142,8 @@ func (k *KeepGoing) answerDecision(ctx context.Context, id int64, text string) e
 // autoApprovePlans answers the workspace's open plan decisions that meet the rules. It is
 // called with the mode on; it does nothing when the switch is off.
 func (k *KeepGoing) autoApprovePlans(ctx context.Context, ws int64) {
+	// The workspace's tenant's decisions only.
+	ctx = store.InRowTenant(ctx, k.s.db(ctx), "workspaces", ws)
 	if !k.s.LiveConfig().KeepGoing.PlansAutoApproved() {
 		return
 	}

@@ -75,14 +75,17 @@ func (s *DB) RunUsage(ctx context.Context, runID int64) (store.Usage, error) {
 // so a record whose run is gone is counted with no lane.
 func (s *DB) UsageStats(ctx context.Context, from, to string) (store.UsageStats, error) {
 	cond, args := s.inAs("usage", "u")
+	// The run joined is the tenant's too: a usage row naming another tenant's run shows
+	// no lane or repo of it.
+	runCond, runArgs := s.inAs("runs", "ru")
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+prefixed(usageCols, "u.")+`, COALESCE(l.name, ''), COALESCE(r.name, '')
 		FROM usage u
-		LEFT JOIN runs ru ON ru.id = u.run_id AND u.run_id != 0
+		LEFT JOIN runs ru ON ru.id = u.run_id AND u.run_id != 0`+runCond+`
 		LEFT JOIN lanes l ON l.id = ru.lane_id
 		LEFT JOIN repos r ON r.id = l.repo_id
 		WHERE u.day >= ? AND u.day <= ?`+cond+`
-		ORDER BY u.id`, append([]any{from, to}, args...)...)
+		ORDER BY u.id`, append(append(runArgs, from, to), args...)...)
 	if err != nil {
 		return store.UsageStats{}, err
 	}

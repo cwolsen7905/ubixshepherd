@@ -27,6 +27,7 @@ func (w *Watcher) expireProposals(ctx context.Context) {
 	now := w.now()
 	cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
 	for _, it := range items {
+		ctx := store.InRowTenant(ctx, w.Store, "next_items", it.ID)
 		proposed := it.Source == store.NextByDesk || it.Source == store.NextByAgent
 		if !proposed || it.State != store.NextPlanned || it.Updated.After(cutoff) {
 			continue

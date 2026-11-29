@@ -30,7 +30,7 @@ func (r *Runner) queueFollowUp(ctx context.Context, asked StartRequest, lane sto
 		why = fmt.Sprintf("queued behind run %d", behind)
 		msg = fmt.Sprintf("queued behind run %d in lane %s; it continues the session when that run ends", behind, lane.Name)
 	}
-	if _, err := r.Store.AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: why}); err != nil {
+	if _, err := r.db(ctx).AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: why}); err != nil {
 		return err
 	}
 	// The run may have ended after start looked and before the row was written: its
@@ -163,7 +163,7 @@ func (r *Runner) queueForModel(ctx context.Context, asked StartRequest, lane sto
 		return err
 	}
 	why := modelWhyPrefix(model) + fmt.Sprintf("at its limit of %d)", limit)
-	if _, err := r.Store.AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: why}); err != nil {
+	if _, err := r.db(ctx).AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: why}); err != nil {
 		return err
 	}
 	// A run on the model may have ended after start counted and before the row was

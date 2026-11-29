@@ -419,6 +419,8 @@ func (r *Runner) start(ctx context.Context, req StartRequest, fromQueue bool) (s
 	if err != nil {
 		return store.Run{}, err
 	}
+	// Everything the start writes (its feed items, a held start) is the lane's tenant's.
+	ctx = r.inLaneTenant(ctx, lane.ID)
 	if lane.State != store.LaneOpen {
 		return store.Run{}, refuse("lane %s is %s", lane.Name, lane.State)
 	}
@@ -753,6 +755,9 @@ func powers(prof config.Profile, remote string) Powers {
 // outcome when the agent exits.
 func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out io.Reader, file *os.File) {
 	defer r.wg.Done()
+	// Everything the run writes from here (its gate notes while it runs, then its end's
+	// feed items, spend and usage) is its lane's tenant's.
+	ctx := r.inLaneTenant(context.Background(), lane.ID)
 	logf := NewStampWriter(file, nil) // each line the run writes from here on starts with its time
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
@@ -792,7 +797,7 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 		if out.Show != "" {
 			if !flagged && BypassesHooks(out.Show) {
 				flagged = true
-				r.feed(context.Background(), store.FeedGate, run.ID, "run %d: %s tried to skip git hooks (%s). The push guard is not a boundary: check the lane's branch before approving.", run.ID, lane.Name, clip(strings.TrimSpace(scrub(out.Show, p.token)), 120))
+				r.feed(ctx, store.FeedGate, run.ID, "run %d: %s tried to skip git hooks (%s). The push guard is not a boundary: check the lane's branch before approving.", run.ID, lane.Name, clip(strings.TrimSpace(scrub(out.Show, p.token)), 120))
 			}
 			shown := scrub(out.Show, p.token)
 			fmt.Fprintln(logf, shown)
@@ -806,7 +811,6 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 	// The agent is gone: so is what it could call the daemon with.
 	p.revoke()
 
-	ctx := context.Background()
 	now := time.Now().UTC()
 	run.Ended = &now
 	why := "" // set when Shepherd, not the agent's exit code, made the run fail
@@ -975,7 +979,7 @@ func (r *Runner) recordUsage(ctx context.Context, run store.Run, p *proc) store.
 		u.Model = run.Model
 	}
 	u.CostUSD, u.Credits, u.CostEstimated = run.CostUSD, run.Credits, run.CostEstimated
-	if err := r.Store.AddUsage(ctx, u); err != nil {
+	if err := store.RowStore(ctx, r.Store, "runs", u.RunID).AddUsage(ctx, u); err != nil {
 		r.Log.Error("record run usage", "run", run.ID, "err", err)
 	}
 	return u
@@ -1406,13 +1410,8 @@ func (r *Runner) Shutdown(ctx context.Context) {
 // feed adds a line to the person's thread. A feed that cannot be written is logged, never
 // a reason to fail the work it describes.
 func (r *Runner) feed(ctx context.Context, kind string, ref int64, format string, a ...any) {
-	st := r.Store
-	if act, ok := ActingOf(ctx); ok && act.Tenant > 0 {
-		// Work for a request (an agent's decision or request, a person's answer) is
-		// told in the request's tenant.
-		st = st.ForTenant(act.Tenant)
-	}
-	if err := st.AddFeed(ctx, kind, redact.String(fmt.Sprintf(format, a...)), ref); err != nil {
+	// Work for a request, or for a row (a run's end), is told in its tenant.
+	if err := r.db(ctx).AddFeed(ctx, kind, redact.String(fmt.Sprintf(format, a...)), ref); err != nil {
 		r.Log.Error("write feed", "kind", kind, "err", err)
 	}
 }

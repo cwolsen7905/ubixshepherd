@@ -179,7 +179,7 @@ func (s *Server) ReapOrphans(ctx context.Context) {
 				text += fmt.Sprintf("; its agent was still running, so Shepherd stopped it (pid %d)", run.PID)
 			}
 		}
-		s.postFeed(ctx, store.FeedRunEnded, run.ID, text)
+		s.postFeed(store.InRowTenant(ctx, s.db(ctx), "runs", run.ID), store.FeedRunEnded, run.ID, text)
 	}
 }
 

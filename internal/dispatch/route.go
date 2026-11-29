@@ -187,6 +187,8 @@ func (r *Runner) Route(ctx context.Context) {
 		return
 	}
 	for _, q := range reqs {
+		// What routing writes about the request lands in its asker's tenant.
+		ctx := r.inRunTenant(ctx, q.FromRun)
 		if q.State == store.RequestPending {
 			q = r.dispatchRequest(ctx, q)
 		}
