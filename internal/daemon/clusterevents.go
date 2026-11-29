@@ -39,19 +39,48 @@ var linkEventKinds = map[string]bool{
 	store.FeedLaneOpened: true, store.FeedLaneClosed: true,
 }
 
-// sendEvents is the worker's side: until ctx ends, it sends what is new after the
-// controller's cursor (after; 0 starts from now), and its waiting items and lanes when
-// they change.
-func (s *Server) sendEvents(ctx context.Context, conn *websocket.Conn, after int64) {
+// feedEpochKey is the setting that names this worker's feed epoch (api.LinkFrame).
+const feedEpochKey = "cluster.feed_epoch"
+
+// feedEpoch is this worker's feed epoch, made when its store has none: a new store has a
+// new one.
+func (s *Server) feedEpoch(ctx context.Context) string {
 	st := s.Store.ForTenant(store.DefaultTenantID)
-	if after == 0 {
-		after, _ = st.LastFeed(ctx)
+	if e, err := st.Setting(ctx, feedEpochKey); err == nil && e != "" {
+		return e
+	}
+	return s.newFeedEpoch(ctx)
+}
+
+// newFeedEpoch starts a new feed epoch, for a store whose ids went back.
+func (s *Server) newFeedEpoch(ctx context.Context) string {
+	e := newUUID()
+	if err := s.Store.ForTenant(store.DefaultTenantID).SetSetting(ctx, feedEpochKey, e); err != nil {
+		s.Log.Warn("record this worker's feed epoch", "err", err)
+	}
+	return e
+}
+
+// sendEvents is the worker's side: until ctx ends, it sends what is new after the
+// controller's cursor for its epoch (after: -1 from now, 0 all of it), and its waiting
+// items and lanes when they change. A cursor past this worker's own last feed id means its
+// ids went back (a store restored or replaced): it starts a new epoch and sends all of it,
+// so its new items are not taken for ones the controller has.
+func (s *Server) sendEvents(ctx context.Context, conn *websocket.Conn, after int64, epoch string) {
+	st := s.Store.ForTenant(store.DefaultTenantID)
+	last, _ := st.LastFeed(ctx)
+	switch {
+	case after < 0:
+		after = last
+	case after > last:
+		epoch, after = s.newFeedEpoch(ctx), 0
+		s.Log.Info("the controller has more of this worker's feed than it does: a new feed epoch", "epoch", epoch)
 	}
 	var sent []byte
 	t := time.NewTicker(linkEventsEvery)
 	defer t.Stop()
 	for {
-		next, ok := s.sendFeed(ctx, conn, st, after)
+		next, ok := s.sendFeed(ctx, conn, st, after, epoch)
 		if !ok {
 			return
 		}
@@ -72,34 +101,64 @@ func (s *Server) sendEvents(ctx context.Context, conn *websocket.Conn, after int
 	}
 }
 
-// sendFeed sends the feed items after after, in frames of api.MaxEventItems, and returns
+// sendFeed sends the feed items after after, in events frames of the epoch, and returns
 // the id it got to. ok is false when the link failed.
-func (s *Server) sendFeed(ctx context.Context, conn *websocket.Conn, st store.Store, after int64) (int64, bool) {
+func (s *Server) sendFeed(ctx context.Context, conn *websocket.Conn, st store.Store, after int64, epoch string) (int64, bool) {
 	for {
 		items, err := st.Feed(ctx, after, 200)
 		if err != nil || len(items) == 0 {
 			return after, ctx.Err() == nil
 		}
-		var batch []api.LinkFeedItem
-		last := after
-		for _, it := range items {
-			if linkEventKinds[it.Kind] {
-				text := cut(it.Text, api.MaxEventText)
-				batch = append(batch, api.LinkFeedItem{ID: it.ID, Kind: it.Kind, Text: text, Created: it.Created})
-			}
-			last = it.ID
-			if len(batch) == api.MaxEventItems {
-				break
-			}
-		}
-		if len(batch) > 0 {
-			if writeFrame(ctx, conn, api.LinkFrame{Type: api.FrameEvents, Feed: batch}) != nil {
+		f, last, full := eventsFrame(items, after, epoch)
+		if len(f.Feed) > 0 {
+			if writeFrame(ctx, conn, f) != nil {
 				return after, false
 			}
 		}
 		after = last
-		if len(items) < 200 && len(batch) < api.MaxEventItems {
+		if len(items) < 200 && !full {
 			return after, true
+		}
+	}
+}
+
+// eventsFrame is the events frame for feed items read after after: the kinds that go up,
+// as many as fit (api.MaxEventItems, api.MaxEventFrame), and the id it got to, so the
+// rest go in the next frame. full says it stopped for room.
+func eventsFrame(items []store.FeedItem, after int64, epoch string) (f api.LinkFrame, last int64, full bool) {
+	f = api.LinkFrame{Type: api.FrameEvents, FeedEpoch: epoch}
+	last = after
+	for _, it := range items {
+		if linkEventKinds[it.Kind] {
+			if len(f.Feed) == api.MaxEventItems {
+				return f, last, true
+			}
+			f.Feed = append(f.Feed, api.LinkFeedItem{ID: it.ID, Kind: cut(it.Kind, 64), Text: cut(it.Text, api.MaxEventText), Created: it.Created})
+			if frameSize(f) > api.MaxEventFrame {
+				f.Feed = f.Feed[:len(f.Feed)-1]
+				return f, last, true
+			}
+		}
+		last = it.ID
+	}
+	return f, last, false
+}
+
+func frameSize(f api.LinkFrame) int {
+	b, _ := json.Marshal(f)
+	return len(b)
+}
+
+// fitWaiting cuts a waiting frame to api.MaxEventFrame, leaving out trailing lanes and
+// items, from whichever list is longer, and counting them.
+func fitWaiting(f *api.LinkFrame) {
+	for frameSize(*f) > api.MaxEventFrame && (len(f.Lanes) > 0 || len(f.WaitingItems) > 0) {
+		if len(f.Lanes) >= len(f.WaitingItems) {
+			f.Lanes = f.Lanes[:len(f.Lanes)-1]
+			f.LanesTruncated++
+		} else {
+			f.WaitingItems = f.WaitingItems[:len(f.WaitingItems)-1]
+			f.WaitingTruncated++
 		}
 	}
 }
@@ -113,11 +172,14 @@ func (s *Server) waitingFrame(ctx context.Context, st store.Store) (api.LinkFram
 		return f, err
 	}
 	for _, it := range w.Items {
-		if (it.Kind == api.WaitingDecision || it.Kind == api.WaitingRequest) && len(f.WaitingItems) < api.MaxWaitingItems {
-			it.Title = cut(it.Title, api.MaxEventText)
-			it.Detail = cut(it.Detail, api.MaxEventText)
-			f.WaitingItems = append(f.WaitingItems, it)
+		if it.Kind != api.WaitingDecision && it.Kind != api.WaitingRequest {
+			continue
 		}
+		if len(f.WaitingItems) == api.MaxWaitingItems {
+			f.WaitingTruncated++
+			continue
+		}
+		f.WaitingItems = append(f.WaitingItems, cutItem(it))
 	}
 	wss, err := st.Workspaces(ctx)
 	if err != nil {
@@ -134,13 +196,26 @@ func (s *Server) waitingFrame(ctx context.Context, st store.Store) (api.LinkFram
 				return f, err
 			}
 			for _, l := range ls {
-				if l.State == store.LaneOpen && len(f.Lanes) < api.MaxLinkLanes {
-					f.Lanes = append(f.Lanes, api.LinkLane{ID: l.ID, Name: l.Name, Origin: workspace.NormalizeRemote(r.Remote)})
+				switch {
+				case l.State != store.LaneOpen:
+				case len(f.Lanes) == api.MaxLinkLanes:
+					f.LanesTruncated++
+				default:
+					f.Lanes = append(f.Lanes, api.LinkLane{ID: l.ID, Name: cut(l.Name, api.MaxLaneText), Origin: cut(workspace.NormalizeRemote(r.Remote), api.MaxLaneText)})
 				}
 			}
 		}
 	}
+	fitWaiting(&f)
 	return f, nil
+}
+
+// cutItem is a waiting item with every text cut to api.MaxEventText.
+func cutItem(it api.WaitingItem) api.WaitingItem {
+	for _, p := range []*string{&it.Title, &it.Detail, &it.Repo, &it.Lane, &it.Kind, &it.Action} {
+		*p = cut(*p, api.MaxEventText)
+	}
+	return it
 }
 
 func cut(s string, n int) string {
@@ -172,7 +247,10 @@ func (s *Server) takeEvents(ctx context.Context, ms store.WorkerStore, name stri
 			}
 			items = append(items, store.WorkerFeedItem{Seq: it.ID, Kind: it.Kind, Text: "on " + name + ": " + cut(it.Text, api.MaxEventText), Created: it.Created})
 		}
-		if _, err := ms.FileWorkerFeed(ctx, name, tenant, items); err != nil {
+		if f.FeedEpoch == "" {
+			return
+		}
+		if _, err := ms.FileWorkerFeed(ctx, name, feedSource(l.daemonID, f.FeedEpoch), tenant, items); err != nil {
 			s.Log.Error("file a worker's events", "worker", name, "err", err)
 		}
 	case api.FrameWaiting:
@@ -189,6 +267,8 @@ func (s *Server) takeEvents(ctx context.Context, ms store.WorkerStore, name stri
 		lanes := f.Lanes[:min(len(f.Lanes), api.MaxLinkLanes)]
 		s.cluster.mu.Lock()
 		l.items = items
+		l.itemsTrunc = f.WaitingTruncated + max(len(f.WaitingItems)-api.MaxWaitingItems, 0)
+		l.lanesTrunc = f.LanesTruncated + max(len(f.Lanes)-api.MaxLinkLanes, 0)
 		s.cluster.mu.Unlock()
 		ws := make([]store.WorkerLane, 0, len(lanes))
 		for _, ln := range lanes {
@@ -200,11 +280,19 @@ func (s *Server) takeEvents(ctx context.Context, ms store.WorkerStore, name stri
 	}
 }
 
-// feedAfter is the controller's cursor for a worker, for its hello.
-func (s *Server) feedAfter(ctx context.Context, ms store.WorkerStore, name string) int64 {
-	after, err := ms.WorkerFeedAfter(ctx, name)
+// feedSource is what a worker's feed ids are counted in: its daemon id and feed epoch.
+// A reinstalled worker (a new daemon id) or a new store (a new epoch) is a new source.
+func feedSource(daemonID, epoch string) string { return daemonID + "/" + epoch }
+
+// feedAfter is the controller's cursor for a worker's daemon id and feed epoch, for its
+// hello: -1 when nothing was ever filed from the worker, so it starts from now.
+func (s *Server) feedAfter(ctx context.Context, ms store.WorkerStore, name, daemonID, epoch string) int64 {
+	after, known, err := ms.WorkerFeedAfter(ctx, name, feedSource(daemonID, epoch))
 	if err != nil {
 		s.Log.Warn("read a worker's event cursor", "worker", name, "err", err)
+	}
+	if !known {
+		return -1
 	}
 	return after
 }

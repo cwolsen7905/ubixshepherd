@@ -2,11 +2,13 @@ package daemon
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -252,7 +254,7 @@ func TestReconnectFilesNothingTwice(t *testing.T) {
 	h.s.cluster.mu.Lock()
 	l := h.s.cluster.links["work"]
 	h.s.cluster.mu.Unlock()
-	h.s.takeEvents(context.Background(), h.s.workerStore(), "work", l, api.LinkFrame{Type: api.FrameEvents, Feed: again})
+	h.s.takeEvents(context.Background(), h.s.workerStore(), "work", l, api.LinkFrame{Type: api.FrameEvents, Feed: again, FeedEpoch: w.s.feedEpoch(context.Background())})
 	if n := len(h.workerFeed("")); n != before+1 {
 		t.Fatalf("%d items after a frame sent again, want %d", n, before+1)
 	}
@@ -355,4 +357,98 @@ func TestOlderWorkerSendsNoEvents(t *testing.T) {
 	if mb, _ := workerOf(h.cluster(), "work"); len(mb.Lanes) != 0 {
 		t.Fatalf("an old worker's lanes: %+v", mb.Lanes)
 	}
+}
+
+// Every events and waiting frame fits the smaller of the two read limits, whatever its
+// fields hold: events frames split the rest into the next, losing none; a waiting frame
+// leaves out trailing items and lanes, and counts them.
+func TestEventFramesFit(t *testing.T) {
+	// "<" is the longest a byte marshals to (<), so these are the biggest fields.
+	big := strings.Repeat("<", 5*api.MaxEventText)
+	var items []store.FeedItem
+	for i := range 200 {
+		items = append(items, store.FeedItem{ID: int64(i + 1), Kind: store.FeedDecision, Text: big, Created: time.Now()})
+	}
+	seen, after := map[int64]int{}, int64(0)
+	for rest := items; len(rest) > 0; {
+		f, last, _ := eventsFrame(rest, after, strings.Repeat("e", 36))
+		if n := frameSize(f); n > api.MaxEventFrame || n > api.LinkReadLimit || n > api.LinkReplyLimit {
+			t.Fatalf("an events frame of %d bytes", n)
+		}
+		if len(f.Feed) == 0 {
+			t.Fatal("an events frame with room for nothing")
+		}
+		for _, it := range f.Feed {
+			seen[it.ID]++
+		}
+		for len(rest) > 0 && rest[0].ID <= last {
+			rest = rest[1:]
+		}
+		after = last
+	}
+	for _, it := range items {
+		if seen[it.ID] != 1 {
+			t.Fatalf("item %d sent %d times", it.ID, seen[it.ID])
+		}
+	}
+
+	f := api.LinkFrame{Type: api.FrameWaiting}
+	for i := range api.MaxWaitingItems {
+		f.WaitingItems = append(f.WaitingItems, cutItem(api.WaitingItem{Kind: api.WaitingDecision, Action: big, DecisionID: int64(i + 1), Repo: big, Lane: big, Title: big, Detail: big, Since: time.Now()}))
+	}
+	for i := range api.MaxLinkLanes {
+		f.Lanes = append(f.Lanes, api.LinkLane{ID: int64(i + 1), Name: cut(big, api.MaxLaneText), Origin: cut(big, api.MaxLaneText)})
+	}
+	fitWaiting(&f)
+	if n := frameSize(f); n > api.MaxEventFrame || n > api.LinkReadLimit {
+		t.Fatalf("a waiting frame of %d bytes", n)
+	}
+	if f.WaitingTruncated+len(f.WaitingItems) != api.MaxWaitingItems || f.LanesTruncated+len(f.Lanes) != api.MaxLinkLanes || f.WaitingTruncated == 0 {
+		t.Fatalf("kept %d items (%d left out) and %d lanes (%d left out)", len(f.WaitingItems), f.WaitingTruncated, len(f.Lanes), f.LanesTruncated)
+	}
+}
+
+// A worker whose feed ids went back (its store restored or replaced) has its new events
+// filed, not taken for ones filed before.
+func TestReplacedStoreIsFiledAgain(t *testing.T) {
+	fastLink(t)
+	h := newControllerRig(t)
+	w := newActingWorker(t, h, nil)
+	stop := linkAs(t, h, w.node, "work")
+	_, run := startOne(t, h, w)
+	w.ask(t, run.ID, "before")
+	filed := func(text string) func() bool {
+		return func() bool {
+			for _, it := range h.workerFeed("") {
+				if strings.Contains(it.Text, text) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	eventually(t, "the first decision filed", filed("before"))
+
+	raw, err := sql.Open("sqlite", filepath.Join(w.home, "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	for i, wipe := range [][]string{
+		{`DELETE FROM feed`}, // its ids went back, as a restore does
+		{`DELETE FROM feed`, `DELETE FROM settings WHERE key = '` + feedEpochKey + `'`}, // a new store
+	} {
+		stop()
+		eventually(t, "offline", func() bool { mb, _ := workerOf(h.cluster(), "work"); return !mb.Online })
+		for _, q := range wipe {
+			if _, err := raw.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		text := fmt.Sprintf("after wipe %d", i)
+		w.ask(t, run.ID, text)
+		stop = w.s.StartCluster(context.Background())
+		eventually(t, text+" filed", filed(text))
+	}
+	stop()
 }

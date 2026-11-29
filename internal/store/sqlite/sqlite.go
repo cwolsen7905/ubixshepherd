@@ -711,14 +711,16 @@ var migrations = []string{
 	// worker first. 0 is nobody's. No REFERENCES clause, as for runs.started_by.
 	`ALTER TABLE cluster_members ADD COLUMN owner INTEGER NOT NULL DEFAULT 0;`,
 	// What a controller keeps of its workers' events: which of each worker's feed items it
-	// has filed in the tenant's feed (by the worker's own id, so a repeat files nothing),
-	// and which lanes live on which worker. Both are the worker's tenant's.
+	// has filed in the tenant's feed (by the worker, the source of its ids, its daemon id
+	// and feed epoch, and the item's own id, so a repeat files nothing), and which lanes
+	// live on which worker. Both are the worker's tenant's.
 	`CREATE TABLE worker_feed (
 		worker    TEXT NOT NULL,
+		source    TEXT NOT NULL,
 		seq       INTEGER NOT NULL,
 		tenant_id INTEGER NOT NULL DEFAULT 1,
 		filed     TEXT NOT NULL,
-		PRIMARY KEY (worker, seq)
+		PRIMARY KEY (worker, source, seq)
 	);
 	CREATE INDEX worker_feed_tenant ON worker_feed (tenant_id);
 	CREATE TABLE worker_lanes (

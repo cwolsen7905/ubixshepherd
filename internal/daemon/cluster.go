@@ -107,6 +107,8 @@ type liveLink struct {
 	conn    *websocket.Conn
 	done    <-chan struct{}
 	pending map[string]chan api.LinkFrame
+	// itemsTrunc and lanesTrunc are how many items and lanes it left out to fit.
+	itemsTrunc, lanesTrunc int
 	// items are the worker's open decisions and requests, from its last waiting frame,
 	// each naming the worker (clusterevents.go).
 	items []api.WaitingItem
@@ -263,6 +265,7 @@ func (s *Server) workerView(m store.Worker) api.ClusterWorker {
 		v.Online, v.Since, v.RunsGoing, v.Waiting = true, l.since, l.runs, l.waiting
 		v.DaemonID = l.daemonID
 		v.Repos, v.Agents, v.ReposTruncated = slices.Clone(l.repos), slices.Clone(l.agents), l.truncated
+		v.WaitingTruncated, v.LanesTruncated = l.itemsTrunc, l.lanesTrunc
 	}
 	s.cluster.mu.Unlock()
 	return v
@@ -515,7 +518,7 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	err = writeFrame(ctx, conn, api.LinkFrame{
 		Type: api.FrameHello, DaemonID: s.DaemonID(), Version: version.Version, APILevel: api.ClusterAPILevel,
 		Capabilities: []string{api.CapStatus, api.CapEvents}, Tenant: s.tenantSlugs(ctx)[s.workerTenant(ctx, m.Name)],
-		FeedAfter: s.feedAfter(ctx, ms, m.Name),
+		FeedAfter: s.feedAfter(ctx, ms, m.Name, hello.DaemonID, hello.FeedEpoch),
 	})
 	if err != nil {
 		return "could not answer the hello"

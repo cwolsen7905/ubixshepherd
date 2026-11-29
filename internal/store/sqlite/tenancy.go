@@ -51,7 +51,7 @@ var tableTenancy = map[string]tableTenure{
 	"cluster_members": {kind: rootTable, sharedKeys: []string{"name"}},
 	// A controller's record of its workers' events and lanes, by the worker's own ids:
 	// a worker is in one tenant, and so are these.
-	"worker_feed":  {kind: rootTable, sharedKeys: []string{"worker, seq"}},
+	"worker_feed":  {kind: rootTable, sharedKeys: []string{"worker, source, seq"}},
 	"worker_lanes": {kind: rootTable, sharedKeys: []string{"worker, lane"}},
 
 	"repos":              {kind: childTable, parent: "workspaces", via: "workspace_id"},

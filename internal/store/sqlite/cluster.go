@@ -161,7 +161,7 @@ func (m workerStore) SetOwner(ctx context.Context, name string, user int64) erro
 	return nil
 }
 
-func (m workerStore) FileWorkerFeed(ctx context.Context, worker string, tenant int64, items []store.WorkerFeedItem) (int, error) {
+func (m workerStore) FileWorkerFeed(ctx context.Context, worker, source string, tenant int64, items []store.WorkerFeedItem) (int, error) {
 	tx, err := m.s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -169,7 +169,7 @@ func (m workerStore) FileWorkerFeed(ctx context.Context, worker string, tenant i
 	defer tx.Rollback()
 	n := 0
 	for _, it := range items {
-		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO worker_feed (worker, seq, tenant_id, filed) VALUES (?, ?, ?, ?)`, worker, it.Seq, tenant, now())
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO worker_feed (worker, source, seq, tenant_id, filed) VALUES (?, ?, ?, ?, ?)`, worker, source, it.Seq, tenant, now())
 		if err != nil {
 			return 0, err
 		}
@@ -188,10 +188,12 @@ func (m workerStore) FileWorkerFeed(ctx context.Context, worker string, tenant i
 	return n, tx.Commit()
 }
 
-func (m workerStore) WorkerFeedAfter(ctx context.Context, worker string) (int64, error) {
+func (m workerStore) WorkerFeedAfter(ctx context.Context, worker, source string) (int64, bool, error) {
 	var seq sql.NullInt64
-	err := m.s.db.QueryRowContext(ctx, `SELECT MAX(seq) FROM worker_feed WHERE worker = ?`, worker).Scan(&seq)
-	return seq.Int64, err
+	var any int
+	err := m.s.db.QueryRowContext(ctx, `SELECT (SELECT MAX(seq) FROM worker_feed WHERE worker = ? AND source = ?),
+		EXISTS (SELECT 1 FROM worker_feed WHERE worker = ?)`, worker, source, worker).Scan(&seq, &any)
+	return seq.Int64, any == 1, err
 }
 
 func (m workerStore) PutWorkerLanes(ctx context.Context, worker string, tenant int64, lanes []store.WorkerLane) error {

@@ -100,6 +100,10 @@ type ClusterWorker struct {
 	// and the lanes opened through it: which lanes live on this worker. They stay while
 	// it is offline.
 	Lanes []LinkLane `json:"lanes,omitempty"`
+	// WaitingTruncated and LanesTruncated are how many of its waiting items and lanes the
+	// worker's last waiting frame left out to fit.
+	WaitingTruncated int `json:"waiting_truncated,omitempty"`
+	LanesTruncated   int `json:"lanes_truncated,omitempty"`
 	// Owner is the user whose own worker this is, by name: the user who added it, or the
 	// one named when it was added. A new lane in a repo goes to its owner's worker first.
 	Owner string `json:"owner,omitempty"`
@@ -241,9 +245,13 @@ type LinkFrame struct {
 	User  string `json:"user,omitempty"`
 	Role  string `json:"role,omitempty"`
 	Actor string `json:"actor,omitempty"`
-	// FeedAfter, on a controller's hello that names CapEvents, is the last of the
-	// worker's feed ids it has filed: the worker sends what came after (0: from now).
-	FeedAfter int64 `json:"feed_after,omitempty"`
+	// FeedEpoch, on a worker's hello and its events frames, names the run of feed ids its
+	// store gives: a new store, or one whose ids went back, has a new epoch. FeedAfter, on
+	// a controller's hello that names CapEvents, is the last of the worker's feed ids it
+	// has filed from that daemon id and epoch: the worker sends what came after, all of
+	// it when that is 0, and from now when it is -1 (nothing was ever filed from it).
+	FeedEpoch string `json:"feed_epoch,omitempty"`
+	FeedAfter int64  `json:"feed_after,omitempty"`
 	// Feed, on an events frame, is feed items of the worker's, oldest first, by the
 	// worker's own ids.
 	Feed []LinkFeedItem `json:"feed,omitempty"`
@@ -252,6 +260,10 @@ type LinkFrame struct {
 	// lanes: the whole of each, replacing the last frame's.
 	WaitingItems []WaitingItem `json:"waiting_items,omitempty"`
 	Lanes        []LinkLane    `json:"lanes,omitempty"`
+	// WaitingTruncated and LanesTruncated count the items and lanes left out to keep the
+	// waiting frame within MaxEventFrame.
+	WaitingTruncated int `json:"waiting_truncated,omitempty"`
+	LanesTruncated   int `json:"lanes_truncated,omitempty"`
 }
 
 // LinkFeedItem is one of a worker's feed items, by the worker's own id.
@@ -270,14 +282,19 @@ type LinkLane struct {
 	Origin string `json:"origin,omitempty"`
 }
 
-// A worker's events are capped so a frame always fits LinkReadLimit: at most
-// MaxEventItems feed items, each text at most MaxEventText bytes, and at most
-// MaxWaitingItems items and MaxLinkLanes lanes in a waiting frame.
+// A worker's events are capped so a frame always fits either side's read limit: every
+// events and waiting frame is at most MaxEventFrame bytes as JSON, well under
+// LinkReadLimit, the smaller of the two. Within it, at most MaxEventItems feed items and
+// MaxWaitingItems items and MaxLinkLanes lanes, each text at most MaxEventText bytes and
+// each lane's name and origin at most MaxLaneText. What does not fit waits for the next
+// events frame, or is counted in a waiting frame's truncated counts.
 const (
+	MaxEventFrame   = 48 << 10
 	MaxEventItems   = 50
 	MaxEventText    = 600
 	MaxWaitingItems = 100
 	MaxLinkLanes    = 300
+	MaxLaneText     = 200
 )
 
 // LinkReadLimit is the largest frame either side reads; a bigger one closes the link. A

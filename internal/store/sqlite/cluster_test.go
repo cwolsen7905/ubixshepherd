@@ -117,16 +117,27 @@ func TestWorkerEventsAndLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := []store.WorkerFeedItem{{Seq: 4, Kind: store.FeedDecision, Text: "on work: asks"}, {Seq: 5, Kind: store.FeedRunPassed, Text: "on work: passed"}}
-	if n, err := m.FileWorkerFeed(ctx, "work", 2, items); err != nil || n != 2 {
+	if n, err := m.FileWorkerFeed(ctx, "work", "d1/e1", 2, items); err != nil || n != 2 {
 		t.Fatalf("file: %d %v", n, err)
 	}
-	if n, err := m.FileWorkerFeed(ctx, "work", 2, append(items, store.WorkerFeedItem{Seq: 6, Kind: store.FeedRunFailed, Text: "on work: failed"})); err != nil || n != 1 {
+	if n, err := m.FileWorkerFeed(ctx, "work", "d1/e1", 2, append(items, store.WorkerFeedItem{Seq: 6, Kind: store.FeedRunFailed, Text: "on work: failed"})); err != nil || n != 1 {
 		t.Fatalf("file again: %d %v", n, err)
 	}
-	if after, _ := m.WorkerFeedAfter(ctx, "work"); after != 6 {
-		t.Fatalf("after: %d", after)
+	if after, known, _ := m.WorkerFeedAfter(ctx, "work", "d1/e1"); after != 6 || !known {
+		t.Fatalf("after: %d %v", after, known)
 	}
-	if mine, _ := db.ForTenant(2).Feed(ctx, 0, 10); len(mine) != 3 || mine[0].Ref != 0 {
+	// Another source (a replaced store, its ids starting again) is filed, and has its own
+	// cursor.
+	if after, known, _ := m.WorkerFeedAfter(ctx, "work", "d1/e2"); after != 0 || !known {
+		t.Fatalf("a new source's cursor: %d %v", after, known)
+	}
+	if n, err := m.FileWorkerFeed(ctx, "work", "d1/e2", 2, items[:1]); err != nil || n != 1 {
+		t.Fatalf("a new source's first item: %d %v", n, err)
+	}
+	if _, known, _ := m.WorkerFeedAfter(ctx, "home", "d9/e1"); known {
+		t.Fatal("a worker that filed nothing is known")
+	}
+	if mine, _ := db.ForTenant(2).Feed(ctx, 0, 10); len(mine) != 4 || mine[0].Ref != 0 {
 		t.Fatalf("the tenant's feed: %+v", mine)
 	}
 	if other, _ := db.ForTenant(store.DefaultTenantID).Feed(ctx, 0, 10); len(other) != 0 {
@@ -159,7 +170,7 @@ func TestWorkerEventsAndLanes(t *testing.T) {
 	if ls, _ := m.WorkerLanes(ctx, 2); len(ls) != 0 {
 		t.Fatalf("a removed worker's lanes: %+v", ls)
 	}
-	if after, _ := m.WorkerFeedAfter(ctx, "work"); after != 0 {
-		t.Fatalf("a removed worker's cursor: %d", after)
+	if after, known, _ := m.WorkerFeedAfter(ctx, "work", "d1/e1"); after != 0 || known {
+		t.Fatalf("a removed worker's cursor: %d %v", after, known)
 	}
 }
