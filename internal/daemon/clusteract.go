@@ -56,16 +56,16 @@ type actEntry struct {
 	reply api.LinkFrame
 }
 
-// claim returns the entry for key and whether this call is the first with it. A first
-// call fills the entry's reply and closes done.
-func (k *actKeys) claim(key, fp string, now time.Time) (*actEntry, bool) {
+// claim returns the entry for key, whether this call is the first with it, and whether
+// the claim fit in the key cache. A first call fills the entry's reply and closes done.
+func (k *actKeys) claim(key, fp string, now time.Time) (*actEntry, bool, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.by == nil {
 		k.by = map[string]*actEntry{}
 	}
 	if e, ok := k.by[key]; ok && now.Sub(e.at) < actKeyTTL {
-		return e, false
+		return e, false, true
 	}
 	for id, e := range k.by {
 		if now.Sub(e.at) >= actKeyTTL {
@@ -75,15 +75,23 @@ func (k *actKeys) claim(key, fp string, now time.Time) (*actEntry, bool) {
 	if len(k.by) >= actKeysMax {
 		oldest, at := "", now
 		for id, e := range k.by {
-			if e.at.Before(at) {
+			select {
+			case <-e.done:
+			default:
+				continue
+			}
+			if oldest == "" || e.at.Before(at) {
 				oldest, at = id, e.at
 			}
+		}
+		if oldest == "" {
+			return nil, false, false
 		}
 		delete(k.by, oldest)
 	}
 	e := &actEntry{fp: fp, at: now, done: make(chan struct{})}
 	k.by[key] = e
-	return e, true
+	return e, true, true
 }
 
 // actRole is the role an action is taken with on the worker: the person's role at the
@@ -113,7 +121,10 @@ func (s *Server) serveAct(ctx context.Context, f api.LinkFrame) (api.LinkFrame, 
 	}
 	sum := sha256.Sum256(f.Body)
 	fp := strings.Join([]string{f.Method, f.Path, hex.EncodeToString(sum[:]), f.User, f.Role, f.Actor}, "\x00")
-	e, first := s.cluster.acts.claim(f.Key, fp, time.Now())
+	e, first, ok := s.cluster.acts.claim(f.Key, fp, time.Now())
+	if !ok {
+		return callReply(f.CallID, http.StatusServiceUnavailable, "too many recent actions are still running; retry later"), true
+	}
 	if !first {
 		if e.fp != fp {
 			return callReply(f.CallID, http.StatusConflict, "that idempotency key was used for another action"), true

@@ -309,6 +309,9 @@ func (s *Server) workerAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := ms.SetOwner(r.Context(), req.Name, owner); err != nil {
+		if rmErr := ms.RemoveWorker(context.Background(), req.Name); rmErr != nil {
+			s.Log.Error("remove worker after owner assignment failed", "worker", req.Name, "err", rmErr)
+		}
 		s.fail(w, err)
 		return
 	}
