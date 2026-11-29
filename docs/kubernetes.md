@@ -37,6 +37,27 @@ The pod starts on loopback only; the public listener, and so readiness, comes up
 | `backup.*` | | The nightly store backup, and an optional VolumeSnapshot after it |
 | `mode`, `seed.controllerUrl` | | `worker` for a worker pod, and the controller it links to: see [Worker pods](#worker-pods) |
 
+### Following main automatically
+
+A hosted controller can follow the project's `main` branch: after a green `dev` is promoted,
+the `deploy-hosted` CI job runs `bin/deploy-hosted.sh`, which moves the Helm release to that
+pipeline's development image (its short-sha tag) with `helm upgrade
+--reset-then-reuse-values` (Helm 3.14 or newer), changing nothing else, and waits for the
+pod. It deploys only the commit at `main`'s tip, so a pipeline that runs late, or is run
+again, never moves the controller back to an older build. Set these CI variables on the project to turn it on:
+
+| Variable | Required | What it sets |
+|---|---|---|
+| `HOSTED_DEPLOY_NAMESPACE` | yes | The release's namespace; without it the job does not run |
+| `HOSTED_DEPLOY_RELEASE` | | The Helm release (default `shepherd`) |
+| `HOSTED_DEPLOY_KUBECONFIG` | | A kubeconfig path on the runner (default: `kubectl`'s own) |
+
+The runner needs `helm` and `kubectl`, with rights to upgrade the release in that namespace.
+A StatefulSet does not replace a pod that is not ready, such as one still waiting for its
+owner account; the job then fails and says to delete the old pod. A later `helm upgrade` by
+hand with a values file sets `image.tag` from that file, so keep the file's tag current or
+pass `--reuse-values`.
+
 The `seed` values are read only when the home has no `config.yaml`. After the first start,
 change `daemon.public` in Settings or in the home's `config.yaml`.
 

@@ -180,6 +180,23 @@ promote-to-main:
   script:
     - bash bin/promote.sh
 
+# A hosted Shepherd follows main: once a green dev has been promoted, its Helm release moves
+# to the image this pipeline built (bin/deploy-hosted.sh, which changes only image.tag,
+# deploys only main's tip so a late pipeline never downgrades it, and waits for the pod). It runs only when the project sets HOSTED_DEPLOY_NAMESPACE, so a fork
+# or a mirror never deploys; HOSTED_DEPLOY_RELEASE and HOSTED_DEPLOY_KUBECONFIG are
+# optional. Needs helm and kubectl on the runner, with rights on that namespace.
+deploy-hosted:
+  stage: promote
+  tags: [shell]
+  needs: [image-dev, promote-to-main]
+  resource_group: deploy-hosted  # one rollout at a time; the script deploys only main's tip
+  interruptible: false
+  environment: { name: hosted }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "push" && $HOSTED_DEPLOY_NAMESPACE'
+  script:
+    - bash bin/deploy-hosted.sh
+
 # Every merge needs a human sign-off: an Approve or a thumbs-up on the MR
 # (bin/ci/require-approval.sh). Agents may arm merge-when-pipeline-succeeds on their own
 # lane, and dev is promoted to main and mirrored in public, so with "Pipelines must
