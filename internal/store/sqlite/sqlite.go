@@ -707,6 +707,9 @@ var migrations = []string{
 	// verdicts keep the id, as the log of who did what.
 	`ALTER TABLE runs ADD COLUMN started_by INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE crook_verdicts ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0;`,
+	// Whose own worker each is, by user id: a new lane in a repo goes to the person's own
+	// worker first. 0 is nobody's. No REFERENCES clause, as for runs.started_by.
+	`ALTER TABLE cluster_members ADD COLUMN owner INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // DB is a SQLite-backed store.Store.

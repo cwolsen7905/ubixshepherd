@@ -22,6 +22,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
+	"github.com/ubixsys/ubixshepherd/internal/auth"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 	"github.com/ubixsys/ubixshepherd/internal/version"
 	"github.com/ubixsys/ubixshepherd/internal/waiting"
@@ -79,8 +80,10 @@ type clusterState struct {
 	links map[string]*liveLink
 	idMu  sync.Mutex
 	id    string
-	// reads are the controller's last answers from each worker (clustercall.go).
+	// reads are the controller's last answers from each worker (clustercall.go); acts are
+	// the actions a worker has taken by idempotency key (clusteract.go).
 	reads readCache
+	acts  actKeys
 	// worker side (clusterlink.go)
 	link linkState
 }
@@ -226,6 +229,9 @@ func (s *Server) clusterGet(w http.ResponseWriter, r *http.Request) {
 		for _, m := range list {
 			v := s.workerView(m)
 			v.Tenant = slugs[s.workerTenant(r.Context(), m.Name)]
+			if m.Owner != 0 {
+				v.Owner = s.userName(r.Context(), m.Owner)
+			}
 			out.Workers = append(out.Workers, v)
 		}
 	case cfg.Controller != "" || s.hasLinkFile():
@@ -278,6 +284,21 @@ func (s *Server) workerAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// Whose own worker it is: the user named, or the user adding it.
+	owner := principalOf(r.Context()).actingUser()
+	if req.Owner != "" {
+		dir := s.users()
+		if dir == nil {
+			writeError(w, http.StatusBadRequest, errors.New("this daemon keeps no users to own a worker"))
+			return
+		}
+		u, err := dir.UserByAlias(r.Context(), auth.AliasLocal, req.Owner)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("no user %s to own the worker", req.Owner))
+			return
+		}
+		owner = u.ID
+	}
 	until := time.Now().Add(enrolTTL)
 	switch err := ms.AddWorker(r.Context(), req.Name, hashOf(code), until); {
 	case errors.Is(err, store.ErrConflict):
@@ -287,7 +308,14 @@ func (s *Server) workerAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.Log.Info("worker enrolment code issued", "worker", req.Name, "expires", until.UTC().Format(time.RFC3339))
+	if err := ms.SetOwner(r.Context(), req.Name, owner); err != nil {
+		if rmErr := ms.RemoveWorker(context.Background(), req.Name); rmErr != nil {
+			s.Log.Error("remove worker after owner assignment failed", "worker", req.Name, "err", rmErr)
+		}
+		s.fail(w, err)
+		return
+	}
+	s.Log.Info("worker enrolment code issued", "worker", req.Name, "owner", owner, "expires", until.UTC().Format(time.RFC3339))
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, api.WorkerCode{Name: req.Name, Code: code, Expires: until.UTC()})
 }

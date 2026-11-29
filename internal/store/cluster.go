@@ -25,6 +25,9 @@ type Worker struct {
 	Created      time.Time
 	// LastSeen is when the worker's link last ended or was last heard from.
 	LastSeen time.Time
+	// Owner is the user whose own worker it is, by id; 0 is nobody's (the operator added
+	// it, or it was added before workers had owners).
+	Owner int64
 }
 
 // WorkerStore keeps the controller's workers and their link credentials. It is a
@@ -54,4 +57,6 @@ type WorkerStore interface {
 	RevokeWorker(ctx context.Context, name string) error
 	// RemoveWorker deletes the worker and its credentials.
 	RemoveWorker(ctx context.Context, name string) error
+	// SetOwner records whose own worker it is (0: nobody's); ErrNotFound for no worker.
+	SetOwner(ctx context.Context, name string, user int64) error
 }

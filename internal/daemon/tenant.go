@@ -125,6 +125,13 @@ func (s *Server) resolveTenant(r *http.Request, p principal) (principal, int, er
 			return p, http.StatusForbidden, errNoTenant
 		}
 		return set(def, linkCallRole), 0, nil
+	case RoleLinkAct:
+		// An action from this worker's controller: in the default tenant, with the asking
+		// person's role there capped at member (actRole).
+		if want != "" && want != def.Slug {
+			return p, http.StatusForbidden, errNoTenant
+		}
+		return set(def, p.linkRole), 0, nil
 	case RoleWeb:
 	default:
 		// The operator, on loopback: the system principal.
@@ -372,6 +379,7 @@ func (s *Server) owned(pattern string, h http.HandlerFunc) http.HandlerFunc {
 // caller to its own tenant's workers itself (workerRead).
 var foreignIDs = map[string]bool{
 	"GET " + api.PathClusterWorkers + "/{name}" + api.WorkerReadSuffix + "{path...}": true,
+	"POST " + api.PathClusterWorkers + "/{name}" + api.WorkerActSuffix + "{path...}": true,
 }
 
 // ownedFields are the query and body fields that name a tenant's row by id, and what

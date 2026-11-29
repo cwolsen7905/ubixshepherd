@@ -16,9 +16,24 @@ func (c *Client) Cluster(ctx context.Context) (api.Cluster, error) {
 }
 
 // WorkerAdd names a worker on a controller and returns its one-time enrolment code.
-func (c *Client) WorkerAdd(ctx context.Context, name string) (api.WorkerCode, error) {
+func (c *Client) WorkerAdd(ctx context.Context, req api.WorkerAdd) (api.WorkerCode, error) {
 	var out api.WorkerCode
-	return out, c.do(ctx, http.MethodPost, api.PathClusterWorkers, api.WorkerAdd{Name: name}, &out)
+	return out, c.do(ctx, http.MethodPost, api.PathClusterWorkers, req, &out)
+}
+
+// RouteWorker asks a controller which worker serves the repo with this origin for the
+// caller (GET /v1/cluster/route): pinned names a lane's own worker, agent the agent the
+// run needs; either may be empty.
+func (c *Client) RouteWorker(ctx context.Context, origin, agent, pinned string) (api.WorkerRoute, error) {
+	q := url.Values{"origin": {origin}}
+	if agent != "" {
+		q.Set("agent", agent)
+	}
+	if pinned != "" {
+		q.Set("worker", pinned)
+	}
+	var out api.WorkerRoute
+	return out, c.do(ctx, http.MethodGet, api.PathClusterRoute+"?"+q.Encode(), nil, &out)
 }
 
 // WorkerAct revokes, removes or confirms a worker (act is "revoke", "remove" or "confirm").

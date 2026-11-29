@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 )
 
 // ReadWorker calls the controller's read route with the worker's path and query, and an
@@ -32,5 +34,83 @@ func TestReadWorkerCallsTheReadRoute(t *testing.T) {
 	var se *StatusError
 	if !errors.As(err, &se) || se.Code != http.StatusServiceUnavailable || !strings.Contains(err.Error(), "offline since") {
 		t.Fatalf("offline: %v", err)
+	}
+}
+
+// With Worker set, a read goes to the controller's read route and an action to its act
+// route, and the worker's own answer comes back; a worker that takes no actions is an
+// error that says so; the cluster's own routes stay the controller's.
+func TestClientThroughAWorker(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.RequestURI())
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/v1/cluster/workers/work/read/"):
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":[{"id":4,"state":"succeeded"}]}`))
+		case strings.HasPrefix(r.URL.Path, "/v1/cluster/workers/work/act/"):
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":{"id":9}}`))
+		case strings.HasPrefix(r.URL.Path, "/v1/cluster/workers/old/"):
+			w.WriteHeader(http.StatusNotImplemented)
+			w.Write([]byte(`{"worker":"old","online":true,"unsupported":true,"note":"old runs 0.9.0","error":"old runs 0.9.0"}`))
+		default:
+			w.Write([]byte(`{"role":"controller"}`))
+		}
+	}))
+	defer srv.Close()
+	c := &Client{base: srv.URL, http: srv.Client(), Worker: "work"}
+	ctx := context.Background()
+	runs, err := c.Runs(ctx, 3, "", 20)
+	if err != nil || len(runs) != 1 || runs[0].ID != 4 {
+		t.Fatalf("runs through the worker: %+v %v", runs, err)
+	}
+	if err := c.StopRun(ctx, 9); err != nil {
+		t.Fatalf("stop through the worker: %v", err)
+	}
+	if cl, err := c.Cluster(ctx); err != nil || cl.Role != "controller" {
+		t.Fatalf("the cluster read: %+v %v", cl, err)
+	}
+	want := []string{"GET /v1/cluster/workers/work/read/runs?lane_id=3&state=&limit=20", "POST /v1/cluster/workers/work/act/runs/9/stop", "GET /v1/cluster"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls:\n%s", strings.Join(got, "\n"))
+	}
+	c.Worker = "old"
+	if err := c.StopRun(ctx, 9); err == nil || !strings.Contains(err.Error(), "0.9.0") {
+		t.Fatalf("an old worker: %v", err)
+	}
+}
+
+// Through a worker, each action carries a key of the command line's ActKey and its
+// number, a read none, and an action that times out says how to run it again with the
+// same keys.
+func TestActionsThroughAWorkerCarryKeys(t *testing.T) {
+	var keys []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Method+" "+r.Header.Get("Idempotency-Key"))
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/act/runs"):
+			w.WriteHeader(http.StatusGatewayTimeout)
+			w.Write([]byte(`{"worker":"work","online":true,"error":"work did not answer within 10s"}`))
+		case strings.Contains(r.URL.Path, "/act/"):
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":{}}`))
+		default:
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":[]}`))
+		}
+	}))
+	defer srv.Close()
+	hint := "shepherd --idempotency-key k1 --worker work lane run feat-x --agent claude 'the task'"
+	c := &Client{base: srv.URL, http: srv.Client(), Worker: "work", ActKey: "k1", RetryHint: hint}
+	ctx := context.Background()
+	if err := c.StopRun(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Decisions(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.StartRun(ctx, dispatch.StartRequest{LaneID: 1, Agent: "claude", Prompt: "the task"})
+	if err == nil || !strings.Contains(err.Error(), "key k1.2") || !strings.Contains(err.Error(), hint) || !strings.Contains(err.Error(), "at most once") {
+		t.Fatalf("a timed-out action: %v", err)
+	}
+	if want := "POST k1.1\nGET \nPOST k1.2"; strings.Join(keys, "\n") != want {
+		t.Fatalf("keys sent:\n%s", strings.Join(keys, "\n"))
 	}
 }

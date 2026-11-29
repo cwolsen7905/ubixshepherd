@@ -56,6 +56,10 @@ type principal struct {
 	user int64
 	// member is the cluster member a RoleLink credential belongs to.
 	member string
+	// linkUser and linkRole are, for a RoleLinkAct principal, the person at the
+	// controller who asked and the role the action is taken with here (clusteract.go).
+	linkUser string
+	linkRole auth.Role
 	// tenant is the tenant the request acts in, and tenantSlug its slug (tenant.go);
 	// 0 before auth resolves it. role is a user's role there; "" is the system
 	// principal (the operator, a desk or a worker), which no role rule holds.
@@ -78,6 +82,11 @@ func (p principal) actor() crook.Actor {
 		return crook.ActorWorker
 	case RoleLinkCall:
 		return crook.ActorDaemon
+	case RoleLinkAct:
+		// The controller says whether a person asked: it is the person's login.
+		if !p.Human {
+			return crook.ActorDesk
+		}
 	case RoleDesk:
 		if !p.Human {
 			return crook.ActorDesk
@@ -342,7 +351,7 @@ func routeVerdict(pattern string, a access, r *http.Request) (crook.Verdict, boo
 	rf := crook.RouteFacts{}
 	switch p.Role {
 	case RoleOperator:
-	case RoleDesk, RoleLinkCall:
+	case RoleDesk, RoleLinkCall, RoleLinkAct:
 		// A call from the controller may ask only what the worker's API offers its desk
 		// (and, before that, only what its allow list holds: clustercall.go).
 		if a&forDesk == 0 {

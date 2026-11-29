@@ -26,7 +26,20 @@ const (
 	// its link: GET /v1/cluster/workers/{name}/read/lanes?... is the worker's own
 	// GET /v1/lanes?..., answered as a WorkerRead.
 	WorkerReadSuffix = "/read/"
+	// WorkerActSuffix is the same for an action: POST /v1/cluster/workers/{name}/act/runs
+	// is the worker's own POST /v1/runs, done as the person who asked.
+	WorkerActSuffix = "/act/"
+	// PathClusterRoute answers which worker serves a repo (GET, ?origin=&agent=&worker=).
+	PathClusterRoute = "/v1/cluster/route"
 )
+
+// IdempotencyHeader names an action through a worker's link: a repeated action with the
+// same key is done once, and answered with the first answer.
+const IdempotencyHeader = "Idempotency-Key"
+
+// MaxCallBody is the largest request body an action carries down the link, so a call
+// frame always fits the worker's LinkReadLimit.
+const MaxCallBody = 48 << 10
 
 // ClusterAPILevel is what this build tells a controller or worker about the link's own
 // wire: it moves when a frame changes in a way an older peer cannot read.
@@ -83,6 +96,9 @@ type ClusterWorker struct {
 	Waiting   int `json:"waiting"`
 	// Tenant is the slug of the tenant the worker's credential belongs to.
 	Tenant string `json:"tenant,omitempty"`
+	// Owner is the user whose own worker this is, by name: the user who added it, or the
+	// one named when it was added. A new lane in a repo goes to its owner's worker first.
+	Owner string `json:"owner,omitempty"`
 	// Repos and Agents are what the worker reported over its link: its repos by origin
 	// and the agent CLIs it has. They are live, kept with the link and empty while it is
 	// offline, and empty for a worker without the CapRepos capability, which predates the
@@ -118,6 +134,8 @@ type ClusterLink struct {
 // WorkerAdd is POST /v1/cluster/workers.
 type WorkerAdd struct {
 	Name string `json:"name"`
+	// Owner names the user whose worker it is; empty is the user adding it.
+	Owner string `json:"owner,omitempty"`
 }
 
 // WorkerCode is the one-time enrolment code a controller shows once.
@@ -212,6 +230,13 @@ type LinkFrame struct {
 	Path       string          `json:"path,omitempty"`
 	Status     int             `json:"status,omitempty"`
 	Body       json.RawMessage `json:"body,omitempty"`
+	// An action (a call the worker allows under CapAct) also carries who asked: User is
+	// the person's name at the controller ("" for the operator), Role their role in the
+	// tenant there ("" for the operator), and Actor "person" when a person asked and
+	// "desk" when the controller's desk did on its own. Body is then the request's body.
+	User  string `json:"user,omitempty"`
+	Role  string `json:"role,omitempty"`
+	Actor string `json:"actor,omitempty"`
 }
 
 // LinkReadLimit is the largest frame either side reads; a bigger one closes the link. A
@@ -257,9 +282,28 @@ const (
 	// CapRead says a worker serves calls that read its lanes, runs, decisions and
 	// requests (the paths it lists for it). A worker without it is never sent a call.
 	CapRead = "read"
+	// CapAct says a worker takes actions through the link: open a lane, start, continue
+	// and stop a run, answer a decision or a question, close a request.
+	CapAct = "act"
 )
 
-// WorkerRead is a read through a worker's link: GET
+// Actors an action names.
+const (
+	ActorPerson = "person"
+	ActorDesk   = "desk"
+)
+
+// WorkerRoute is GET /v1/cluster/route: the worker that serves a repo for the caller,
+// and why it was chosen.
+type WorkerRoute struct {
+	Worker string `json:"worker"`
+	Why    string `json:"why"`
+	// Others are the other online workers in the tenant that could serve it.
+	Others []string `json:"others,omitempty"`
+}
+
+// WorkerRead is a read through a worker's link, and the answer to an action through it
+// (POST /v1/cluster/workers/{name}/act/{path}, which is never stale): GET
 // /v1/cluster/workers/{name}/read/{path}. Body is the worker's own answer to GET
 // /v1/{path}, as it gave it, and Status its code, which the controller answers with.
 //

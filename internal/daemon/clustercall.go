@@ -1,11 +1,13 @@
 package daemon
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -36,21 +38,33 @@ const RoleLinkCall = "link-call"
 
 // linkCallPaths are the requests a worker serves over its link, by the capability that
 // allows them. Only these are served: a call for anything else is refused by the worker,
-// whatever the controller sends. Reads are the one capability granted so far.
+// whatever the controller sends. Reads include resolving a path and a run's log, so the
+// CLI's own commands work through a worker (--worker); actions are the six a person takes
+// on a lane's work (clusteract.go).
 var linkCallPaths = map[string][]string{
 	api.CapRead: {
 		"GET " + api.PathWorkspaces,
 		"GET " + api.PathRepos,
+		"GET " + api.PathResolve,
 		"GET " + api.PathLanes,
 		"GET " + api.PathRuns,
 		"GET " + api.PathRuns + "/{id}",
+		"GET " + api.PathRuns + "/{id}/log",
 		"GET " + api.PathDecisions,
 		"GET " + api.PathRequests,
+	},
+	api.CapAct: {
+		"POST " + api.PathLanes,
+		"POST " + api.PathRuns,
+		"POST " + api.PathRuns + "/{id}/stop",
+		"POST " + api.PathDecisions + "/{id}/answer",
+		"POST " + api.PathQuestions + "/{id}/answer",
+		"POST " + api.PathRequests + "/{id}/close",
 	},
 }
 
 // linkGrants are the capabilities this worker serves calls for, as its hello names them.
-var linkGrants = []string{api.CapRead}
+var linkGrants = []string{api.CapRead, api.CapAct}
 
 var (
 	// linkCallTimeout is how long the controller waits for a worker's answer.
@@ -124,32 +138,54 @@ func (s *Server) serveCall(ctx context.Context, f api.LinkFrame) (reply api.Link
 	wait = min(wait, linkCallMaxWait)
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	if c, _ := allowedCall(f.Method, f.Path); c == "" {
+	switch c, _ := allowedCall(f.Method, f.Path); c {
+	case api.CapRead:
+		if f.Body != nil {
+			return callReply(f.CallID, http.StatusBadRequest, "a read carries no body"), true
+		}
+	case api.CapAct:
+		return s.serveAct(ctx, f)
+	default:
 		s.Log.Warn("refused a call from the controller", "method", f.Method, "path", f.Path)
 		return callReply(f.CallID, http.StatusForbidden, fmt.Sprintf("this worker does not serve %s %s over its link", f.Method, f.Path)), true
 	}
-	hp := s.apiHandler.Load()
-	if hp == nil {
-		return callReply(f.CallID, http.StatusServiceUnavailable, "this worker's API is not up yet"), true
-	}
-	tok, err := s.tokens.mint(principal{Role: RoleLinkCall})
-	if err != nil {
-		return callReply(f.CallID, http.StatusInternalServerError, "could not make the call's token"), true
-	}
-	defer s.RevokeToken(tok)
-	r, err := http.NewRequestWithContext(ctx, f.Method, "http://127.0.0.1"+f.Path, nil)
-	if err != nil {
-		return callReply(f.CallID, http.StatusBadRequest, "the call's path is not a request"), true
-	}
-	r.Header.Set("Authorization", "Bearer "+tok)
-	r.Header.Set(api.ClientHeader, "shepherd-link/"+version.Version)
-	r.RemoteAddr = "127.0.0.1:0"
-	rec := &callRecorder{h: http.Header{}, code: http.StatusOK}
-	(*hp).ServeHTTP(rec, r)
+	reply, _ = s.serveLocal(ctx, principal{Role: RoleLinkCall}, f)
 	if ctx.Err() != nil {
 		s.Log.Info("abandoned a call past its deadline", "path", f.Path, "deadline", wait.String())
 		return api.LinkFrame{}, false
 	}
+	return reply, true
+}
+
+// serveLocal serves a call's request on this daemon's own API as the principal, with a
+// token minted for it alone, and returns the answer as a reply. ran says the request
+// reached the API's handler: an answer without it is the link's own, and nothing was done.
+func (s *Server) serveLocal(ctx context.Context, p principal, f api.LinkFrame) (reply api.LinkFrame, ran bool) {
+	hp := s.apiHandler.Load()
+	if hp == nil {
+		return callReply(f.CallID, http.StatusServiceUnavailable, "this worker's API is not up yet"), false
+	}
+	tok, err := s.tokens.mint(p)
+	if err != nil {
+		return callReply(f.CallID, http.StatusInternalServerError, "could not make the call's token"), false
+	}
+	defer s.RevokeToken(tok)
+	var rd io.Reader
+	if f.Body != nil {
+		rd = bytes.NewReader(f.Body)
+	}
+	r, err := http.NewRequestWithContext(ctx, f.Method, "http://127.0.0.1"+f.Path, rd)
+	if err != nil {
+		return callReply(f.CallID, http.StatusBadRequest, "the call's path is not a request"), false
+	}
+	r.Header.Set("Authorization", "Bearer "+tok)
+	r.Header.Set(api.ClientHeader, "shepherd-link/"+version.Version)
+	if f.Body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	r.RemoteAddr = "127.0.0.1:0"
+	rec := &callRecorder{h: http.Header{}, code: http.StatusOK}
+	(*hp).ServeHTTP(rec, r)
 	if rec.over {
 		return callReply(f.CallID, http.StatusBadGateway, fmt.Sprintf("the answer is over %d KiB: read less at once", api.MaxReplyBody>>10)), true
 	}
@@ -247,7 +283,7 @@ var errNoCapability = errors.New("the worker does not serve this capability")
 // callWorker sends one call down a worker's link and waits for its reply, until the
 // deadline, the caller giving up, or the link ending. A worker that is offline, or that
 // did not name the capability, is not sent anything.
-func (s *Server) callWorker(ctx context.Context, name, capability, method, p string) (api.LinkFrame, error) {
+func (s *Server) callWorker(ctx context.Context, name, capability string, call api.LinkFrame) (api.LinkFrame, error) {
 	s.cluster.mu.Lock()
 	l := s.cluster.links[name]
 	if l == nil {
@@ -273,9 +309,11 @@ func (s *Server) callWorker(ctx context.Context, name, capability, method, p str
 	}()
 	ctx, cancel := context.WithTimeout(ctx, linkCallTimeout)
 	defer cancel()
-	err := writeFrame(ctx, conn, api.LinkFrame{
-		Type: api.FrameCall, CallID: id, DeadlineMS: linkCallTimeout.Milliseconds(), Key: newUUID(), Method: method, Path: p,
-	})
+	call.Type, call.CallID, call.DeadlineMS = api.FrameCall, id, linkCallTimeout.Milliseconds()
+	if call.Key == "" {
+		call.Key = newUUID()
+	}
+	err := writeFrame(ctx, conn, call)
 	if err != nil {
 		return api.LinkFrame{}, fmt.Errorf("could not send the call to %s: %w", name, err)
 	}
@@ -395,7 +433,7 @@ func (s *Server) workerRead(w http.ResponseWriter, r *http.Request) {
 	}
 	key := fmt.Sprintf("%d %s", tenantOrDefault(p.tenant), wp)
 	out := api.WorkerRead{Worker: name}
-	f, err := s.callWorker(ctx, name, api.CapRead, http.MethodGet, wp)
+	f, err := s.callWorker(ctx, name, api.CapRead, api.LinkFrame{Method: http.MethodGet, Path: wp})
 	var off errOffline
 	switch {
 	case errors.As(err, &off):

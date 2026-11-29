@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"github.com/ubixsys/ubixshepherd/internal/api"
 	"strings"
 	"time"
 )
@@ -36,6 +37,7 @@ func runWorkerNode(ctx context.Context, env Env, args []string) error {
 	sub, args := args[0], args[1:]
 	fs := flags("worker "+sub, env)
 	asJSON := fs.Bool("json", false, "list: print JSON")
+	owner := fs.String("owner", "", "add: the user whose own worker it is (default: you)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -64,7 +66,7 @@ func runWorkerNode(ctx context.Context, env Env, args []string) error {
 		if len(pos) != 1 {
 			return errUsage
 		}
-		code, err := c.WorkerAdd(ctx, pos[0])
+		code, err := c.WorkerAdd(ctx, api.WorkerAdd{Name: pos[0], Owner: *owner})
 		if err != nil {
 			return err
 		}

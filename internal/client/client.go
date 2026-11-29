@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
@@ -33,10 +34,20 @@ type Client struct {
 	// Tenant, when set, is the slug of the tenant every request acts in (sent as
 	// api.TenantHeader); empty leaves the choice to the daemon.
 	Tenant string
-	mu     sync.RWMutex
-	base   string
-	token  string
-	http   *http.Client
+	// Worker, when set, sends every request through that worker of the controller this
+	// client calls: a read to /v1/cluster/workers/{Worker}/read/..., anything else to
+	// .../act/..., with the worker's own answer handed back (throughWorker).
+	Worker string
+	// ActKey, with Worker, names this client's actions: the nth action it sends carries
+	// the Idempotency-Key ActKey.n, so the same command run again with the same ActKey
+	// sends the same keys and the worker does each action once. RetryHint is the command
+	// that does so, said when an action times out.
+	ActKey, RetryHint string
+	acts              atomic.Int64
+	mu                sync.RWMutex
+	base              string
+	token             string
+	http              *http.Client
 	// runtime is the daemon.json path FromRuntime remembered, so Redial can pick up a
 	// new address after the daemon restarts.
 	runtime string
@@ -630,6 +641,14 @@ func (c *Client) send(ctx context.Context, method, path string, body any) (*http
 		}
 		rd = bytes.NewReader(b)
 	}
+	viaWorker := c.Worker != "" && strings.HasPrefix(path, "/v1/") && !strings.HasPrefix(path, api.PathCluster)
+	if viaWorker {
+		suffix := api.WorkerActSuffix
+		if method == http.MethodGet {
+			suffix = api.WorkerReadSuffix
+		}
+		path = api.PathClusterWorkers + "/" + url.PathEscape(c.Worker) + suffix + strings.TrimPrefix(path, "/v1/")
+	}
 	req, err := http.NewRequestWithContext(ctx, method, base+path, rd)
 	if err != nil {
 		return nil, err
@@ -640,6 +659,11 @@ func (c *Client) send(ctx context.Context, method, path string, body any) (*http
 	}
 	if c.Tenant != "" {
 		req.Header.Set(api.TenantHeader, c.Tenant)
+	}
+	key := ""
+	if viaWorker && method != http.MethodGet && c.ActKey != "" {
+		key = fmt.Sprintf("%s.%d", c.ActKey, c.acts.Add(1))
+		req.Header.Set(api.IdempotencyHeader, key)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -666,11 +690,35 @@ func (c *Client) send(ctx context.Context, method, path string, body any) (*http
 		defer resp.Body.Close()
 		var e api.Error
 		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
-			return nil, &StatusError{Code: resp.StatusCode, msg: "daemon: " + e.Error}
+			msg := "daemon: " + e.Error
+			if viaWorker && resp.StatusCode == http.StatusGatewayTimeout && c.RetryHint != "" {
+				msg = fmt.Sprintf("daemon: %s did not answer in time, and may have done it (key %s). Run it again with the same key, which does it at most once:\n  %s", c.Worker, key, c.RetryHint)
+			}
+			return nil, &StatusError{Code: resp.StatusCode, msg: msg}
 		}
 		return nil, &StatusError{Code: resp.StatusCode, msg: "daemon: " + resp.Status}
 	}
+	if viaWorker {
+		return throughWorker(resp, c.Worker)
+	}
 	return resp, nil
+}
+
+// throughWorker unwraps a controller's answer from a worker (api.WorkerRead) into the
+// worker's own answer, so the caller reads it as if it had asked the worker. A worker
+// that does not serve it is an error that says so.
+func throughWorker(resp *http.Response, worker string) (*http.Response, error) {
+	defer resp.Body.Close()
+	var wr api.WorkerRead
+	if err := json.NewDecoder(resp.Body).Decode(&wr); err != nil {
+		return nil, fmt.Errorf("the controller's answer from %s: %w", worker, err)
+	}
+	if wr.Unsupported {
+		return nil, &StatusError{Code: http.StatusNotImplemented, msg: "daemon: " + wr.Note}
+	}
+	out := *resp
+	out.Body = io.NopCloser(bytes.NewReader(wr.Body))
+	return &out, nil
 }
 
 // StatusError is a daemon's non-2xx answer, with the HTTP status it came with.

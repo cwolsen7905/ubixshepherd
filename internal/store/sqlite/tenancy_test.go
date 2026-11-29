@@ -194,10 +194,11 @@ func undoUsers(t *testing.T, db *DB) {
 }
 
 // undoActedBy takes out the columns that record who acted (runs.started_by and
-// crook_verdicts.user_id), for tests that step the schema back over them.
+// crook_verdicts.user_id) and the worker owner after them (cluster_members.owner), for
+// tests that step the schema back over them.
 func undoActedBy(t *testing.T, db *DB) {
 	t.Helper()
-	for _, q := range []string{`ALTER TABLE runs DROP COLUMN started_by`, `ALTER TABLE crook_verdicts DROP COLUMN user_id`} {
+	for _, q := range []string{`ALTER TABLE cluster_members DROP COLUMN owner`, `ALTER TABLE runs DROP COLUMN started_by`, `ALTER TABLE crook_verdicts DROP COLUMN user_id`} {
 		if _, err := db.db.ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}

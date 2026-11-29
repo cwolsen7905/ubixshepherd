@@ -188,6 +188,10 @@ func (s *Server) answerQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalOf(ctx)
+	if p.Role == RoleLinkAct && !p.Human {
+		writeError(w, http.StatusForbidden, errQuestionNotPersons)
+		return
+	}
 	if p.Role == RoleDesk {
 		if !p.Human {
 			writeError(w, http.StatusForbidden, errQuestionNotPersons)

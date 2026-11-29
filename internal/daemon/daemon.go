@@ -207,6 +207,10 @@ func (s *Server) Handler() http.Handler {
 	// Reading a worker's lanes, runs, decisions and requests through its link: the
 	// desk's and the browser's, in the caller's tenant (clustercall.go).
 	handle("GET "+api.PathClusterWorkers+"/{name}"+api.WorkerReadSuffix+"{path...}", desk, s.workerRead)
+	// Acting on a worker through its link, as the person asking; which worker serves a
+	// repo (clusteract.go).
+	handle("POST "+api.PathClusterWorkers+"/{name}"+api.WorkerActSuffix+"{path...}", desk, s.workerActCall)
+	handle("GET "+api.PathClusterRoute, desk, s.clusterRoute)
 	handle("POST "+api.PathClusterJoin, operatorOnly, s.clusterJoin)
 	mux.HandleFunc("POST "+api.PathClusterEnrol, s.clusterEnrol)
 	mux.HandleFunc("GET "+api.PathClusterLink, s.clusterLink)
@@ -995,6 +999,11 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		if prev, err := s.db(r.Context()).Run(r.Context(), req.Continue); err == nil {
 			laneID = prev.LaneID
 		}
+	}
+	// A controller runs no agent for a repo one of its workers serves (clusteract.go).
+	if why := s.localStartRefused(r.Context(), laneID); why != "" {
+		writeError(w, http.StatusConflict, errors.New(why))
+		return
 	}
 	ws, _ := s.workspaceOfLane(r.Context(), laneID)
 	if !s.gate(w, r, ws, KeepContinue, laneID) {

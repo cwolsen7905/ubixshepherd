@@ -43,6 +43,15 @@ type Env struct {
 	// Tenant is --tenant: the slug of the tenant the daemon acts in for this command
 	// line, sent with every request; empty leaves the choice to the daemon.
 	Tenant string
+	// Worker is --worker: the worker of the controller (the daemon this command line
+	// calls) that every request goes through, so the command reads and acts on that
+	// worker's lanes and runs; workerScope are --workspace and --repo, which stand for a
+	// current directory the worker has.
+	Worker      string
+	workerScope [2]string
+	// actKey names this command line's actions through the worker, and retry is the
+	// command that runs it again with the same key (retryCommand).
+	actKey, retry string
 	// selected says Run has already applied the global options to this Env.
 	selected bool
 }
@@ -198,6 +207,11 @@ func Run(ctx context.Context, env Env, args []string) int {
 			return 2
 		}
 		args, env.selected, env.Tenant = rest, true, g.tenant
+		if g.worker != "" {
+			env.Worker, env.workerScope, env.Cwd = g.worker, [2]string{g.workspace, g.repo}, client.RemoteCwd
+			env.actKey = actKey(g)
+			env.retry = retryCommand(env.actKey, args)
+		}
 		if env.Remote != nil {
 			// Whatever ends this call, a panic included, ends the tunnel with it.
 			defer env.Remote.Close()
@@ -266,6 +280,8 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "  --workspace NAME  --repo NAME         what a current directory would pick (or $%s, $%s)\n", WorkspaceEnv, RepoEnv)
 	fmt.Fprintln(w, "  --local                               ignore a default host")
 	fmt.Fprintln(w, "  --tenant SLUG                         the tenant to act in, for a user in several")
+	fmt.Fprintln(w, "  --worker NAME                         on a controller: read and act on that worker's lanes and runs")
+	fmt.Fprintf(w, "  --idempotency-key K                   with --worker: name its actions, to retry them at most once (or $%s)\n", IdempotencyKeyEnv)
 }
 
 // flags returns a FlagSet that reports errors instead of exiting, and parses
@@ -304,6 +320,12 @@ func dial(ctx context.Context, env Env) (*client.Client, error) {
 	c, err := dialAny(ctx, env)
 	if c != nil {
 		c.Tenant = env.Tenant
+		if env.Worker != "" {
+			c.Worker, c.ActKey, c.RetryHint = env.Worker, env.actKey, env.retry
+			if env.Remote == nil {
+				c.SetScope(env.workerScope[0], env.workerScope[1])
+			}
+		}
 	}
 	return c, err
 }
