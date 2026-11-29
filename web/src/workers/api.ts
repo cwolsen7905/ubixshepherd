@@ -134,9 +134,13 @@ export interface WorkerRoute {
   others?: string[]
 }
 
-/** Which worker serves the repo at `origin`; with `worker`, that lane's own worker must (409 otherwise). */
-export async function routeWorker(origin: string, agent: string, worker = ''): Promise<WorkerRoute> {
-  const q = new URLSearchParams({ origin, ...(agent ? { agent } : {}), ...(worker ? { worker } : {}) })
+/**
+ * Which worker serves the repo at `origin`. With `lane`, the worker the controller stored
+ * that lane on (404 when none has it, 409 when several do or it is offline); with
+ * `worker`, that lane's own worker must still serve it (409 otherwise).
+ */
+export async function routeWorker(origin: string, agent: string, worker = '', lane = ''): Promise<WorkerRoute> {
+  const q = new URLSearchParams({ origin, ...(agent ? { agent } : {}), ...(worker ? { worker } : {}), ...(lane ? { lane } : {}) })
   try {
     return await send<WorkerRoute>(`/v1/cluster/route?${q}`, { timeout: WORKER_TIMEOUT })
   } catch (e) {

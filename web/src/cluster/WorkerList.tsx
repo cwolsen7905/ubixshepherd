@@ -94,9 +94,15 @@ export function WorkerList({ ops = live, now = () => Date.now(), controller = de
                 Remove
               </Button>
               {m.online && <WorkerReport m={m} />}
-              {(m.lanes?.length ?? 0) > 0 && (
+              {((m.lanes?.length ?? 0) > 0 || (m.lanes_truncated ?? 0) > 0) && (
                 <div className="sh-row-sub">
                   Lanes{m.online ? '' : ', as last known'}: {m.lanes?.map((l) => l.name).join(', ')}
+                  {(m.lanes_truncated ?? 0) > 0 && `, and ${m.lanes_truncated} more not shown: the list was cut to fit the link`}
+                </div>
+              )}
+              {(m.waiting_truncated ?? 0) > 0 && (
+                <div className="sh-row-sub">
+                  {m.waiting_truncated} more {m.waiting_truncated === 1 ? 'item' : 'items'} waiting on you on {m.name} not shown: the list was cut to fit the link. Open the worker&apos;s lanes to see them.
                 </div>
               )}
             </li>
@@ -223,8 +229,9 @@ function WorkerReport({ m }: { m: Worker }) {
 }
 
 function WorkerState({ m: raw, now }: { m: Worker; now: number }) {
-  // The daemon sends the zero time for a worker that never linked.
-  const m = raw.since?.startsWith('0001-') ? { ...raw, since: undefined } : raw
+  // The daemon sends the zero time for a worker that never linked, and for a code that is spent or ended.
+  const zero = (t?: string) => (t?.startsWith('0001-') ? undefined : t)
+  const m = { ...raw, since: zero(raw.since), code_expires: zero(raw.code_expires) }
   if (m.pending_id) return <span><StatusGlyph glyph="✗" tone="bad" /> refused: its daemon id changed</span>
   if (m.online) return <span><StatusGlyph glyph="●" tone="live" /> online{m.since ? ` since ${since(m.since, now)} ago` : ''}</span>
   if (!m.enrolled) return <span><StatusGlyph glyph="○" /> {m.code_expires ? 'waiting to enrol' : 'not enrolled'}</span>

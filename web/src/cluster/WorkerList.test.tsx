@@ -84,6 +84,18 @@ describe('WorkerList', () => {
     expect(within(box).getByText(/in 5 minutes/)).toBeTruthy()
   })
 
+  it("lists a worker's lanes, kept while it is offline, and says when the link cut its lists", async () => {
+    render(<WorkerList ops={ops([wk({ online: false, lanes: [{ id: 4, name: 'fix-login', origin: 'gitlab.example.com/g/app' }], lanes_truncated: 3, waiting_truncated: 12 })])} now={now} />)
+    expect(await screen.findByText(/Lanes, as last known: fix-login, and 3 more not shown/)).toBeTruthy()
+    expect(screen.getByText(/12 more items waiting on you on work not shown/)).toBeTruthy()
+  })
+
+  it('reads the zero time as never linked and no live code', async () => {
+    render(<WorkerList ops={ops([wk({ name: 'fresh', enrolled: false, online: false, since: '0001-01-01T00:00:00Z', code_expires: '0001-01-01T00:00:00Z' })])} now={now} />)
+    expect(await screen.findByText(/not enrolled/)).toBeTruthy()
+    expect(screen.queryByText(/waiting to enrol/)).toBeNull()
+  })
+
   it('revokes only after a confirm', async () => {
     const revoke = vi.fn(async () => undefined)
     render(<WorkerList ops={ops([wk()], { revoke })} now={now} />)

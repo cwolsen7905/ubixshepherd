@@ -7,7 +7,7 @@ import { since } from '../format'
 import { useNow } from '../hooks'
 import { href } from '../router'
 import { Button, Confirm, GroupHeader } from '../ui'
-import { actOnWorker, routeWorker } from './api'
+import { actOnWorker, routeWorker, WorkerError } from './api'
 import { WorkerDecisionAnswer, WorkerRequestClose } from './answer'
 import { WorkerRunRow } from './lists'
 import { WorkerAnswer, WorkerChip } from './parts'
@@ -97,7 +97,7 @@ export function WorkerLaneView({ worker, id, full = false }: { worker: string; i
 
       <section className="sh-worker-section" aria-label="Run">
         <GroupHeader label="Run" />
-        <RunActions found={found} agents={w?.info.agents ?? []} latest={latest} onDone={runsRead.reload} />
+        <RunActions found={found} agents={w?.info.agents ?? []} stored={(w?.info.lanes ?? []).some((l) => l.id === id)} latest={latest} onDone={runsRead.reload} />
       </section>
 
       <section className="sh-worker-section" aria-label="Runs">
@@ -128,7 +128,7 @@ export function WorkerLaneView({ worker, id, full = false }: { worker: string; i
  * and continuing ask the controller first whether the lane's worker still serves its repo
  * with that agent; stopping goes straight to it.
  */
-function RunActions({ found, agents, latest, onDone }: { found: WorkerLane; agents: string[]; latest?: RunView; onDone: () => void }) {
+function RunActions({ found, agents, stored, latest, onDone }: { found: WorkerLane; agents: string[]; stored: boolean; latest?: RunView; onDone: () => void }) {
   const { worker, lane, origin } = found
   const [agent, setAgent] = useState(agents[0] ?? '')
   const [prompt, setPrompt] = useState('')
@@ -145,7 +145,12 @@ function RunActions({ found, agents, latest, onDone }: { found: WorkerLane; agen
     void start
       .run(async (key) => {
         // A lane stays on its worker: the route says 409 when that worker is offline or lost the repo.
-        if (origin) await routeWorker(origin, mode === 'start' ? chosen : '', worker)
+        // A lane the controller has stored is routed by its name; one it has not yet by its worker.
+        if (origin) {
+          const ag = mode === 'start' ? chosen : ''
+          const r = stored ? await routeWorker(origin, ag, '', lane.name) : await routeWorker(origin, ag, worker)
+          if (r.worker !== worker) throw new WorkerError(worker, 409, 'conflict', `the controller has lane ${lane.name} on ${r.worker}, not ${worker}`)
+        }
         const body = mode === 'continue' && latest ? { continue: latest.id, prompt: text } : { lane_id: lane.id, agent: chosen, prompt: text }
         return actOnWorker<Started>(worker, 'runs', body, key)
       })

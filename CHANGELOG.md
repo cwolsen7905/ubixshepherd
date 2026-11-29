@@ -11,19 +11,36 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **A worker's events reach the controller.** While linked, a worker sends its run
+  outcomes, decisions and their answers, requests, gate results and lane changes up the link.
+  The controller files each once in the worker's tenant's feed ("on work: ..."), by the
+  worker's daemon id, feed epoch and own id. A reconnect files nothing twice and files what
+  was made while the link was down. A worker whose store was restored or replaced starts a
+  new epoch, so its new events are filed. The worker's open decisions and requests show in
+  the controller's Waiting on you, with `worker` set and ids like `work:D12`, and are
+  answered through `/act/`. The controller stores which lanes live on which worker:
+  `GET /v1/cluster/route?lane=` answers a lane's worker, `GET /v1/cluster` lists each
+  worker's `lanes`, and the controller runs no agent of its own in a repo a stored lane
+  names, even while its worker is offline. Every events and waiting frame is kept under
+  48 KiB, and what a waiting frame leaves out is counted. Another tenant sees none of it.
+  Interface changes: link capability `events`; frame types `events` (`feed`, `feed_epoch`)
+  and `waiting` (`waiting_items`, `lanes`, `waiting_truncated`, `lanes_truncated`);
+  `feed_epoch` on the worker's hello and `feed_after` on the controller's; HTTP `worker` on
+  Waiting on you items and worker-prefixed stable ids, `lane` on `GET /v1/cluster/route`,
+  and `lanes`, `waiting_truncated` and `lanes_truncated` on each worker in
+  `GET /v1/cluster`; tables `worker_feed` and `worker_lanes`; `api_level` stays 1. See
+  "A worker's events at the controller" in [docs/cluster.md](docs/cluster.md).
 - **The web UI works through workers.** On a controller, the Board, Projects and Runs show
   each online or recently seen worker's lanes, repos and runs, read through the link, and
   the Inbox lists a worker's decisions and requests as the controller's list carries them,
   each with a chip naming its worker and, for an offline worker's last answer, when it was
-  last seen. A worker's items keep its own
-  ids (`open=lane:4@work`, `#/workers/work/lanes/4`), so they never mix with the
-  controller's. From the page a person opens a lane (routed by the repo's origin to their
+  last seen. A worker's items keep its own ids (`open=lane:4@work`,
+  `#/workers/work/lanes/4`), so they never mix with the controller's. From the page a person opens a lane (routed by the repo's origin to their
   own worker first), starts, continues and stops a run, answers a decision and closes a
   request, each with an idempotency key that a **Try again** after a timeout reuses; an
   offline, older or refusing worker's answer is shown in words. Settings shows each
-  worker's owner and open lanes, takes an owner when adding one, and shows the new code
-  with the whole join command to copy.
-
+  worker's owner and open lanes and how many a cut list left out, takes an owner when
+  adding one, and shows the new code with the whole join command to copy.
 - **The controller acts on a worker through the link.** `POST
   /v1/cluster/workers/{name}/act/{path}` is the worker's own `POST /v1/{path}`, taken on the
   worker: open a lane, start, continue or stop a run, answer a decision or a desk question,

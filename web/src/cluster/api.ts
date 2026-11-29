@@ -17,6 +17,9 @@ export interface Worker {
   tenant?: string
   /** The worker's open lanes the controller knows of, kept while it is offline. */
   lanes?: LinkLane[]
+  /** How many of its waiting items and lanes its last waiting frame left out to fit the link. */
+  waiting_truncated?: number
+  lanes_truncated?: number
   /** The user whose own worker this is, by name: who added it, or the one named. Absent for one added with the operator token. */
   owner?: string
   /** What the worker reported over its link, live: empty while offline, and absent for a

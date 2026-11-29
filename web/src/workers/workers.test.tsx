@@ -140,6 +140,23 @@ describe("a worker's work", () => {
     expect(callsTo(f, /act\/runs/)).toHaveLength(0)
   })
 
+  it('routes a lane the controller has stored by its name, and refuses when it answers another worker', async () => {
+    const f = fakeController({
+      workers: [worker({ lanes: [{ id: 4, name: 'fix-login', origin: 'gitlab.example.com/group/app' }] })],
+      reads: { work: { ...workerReads({ lanes: [workerLane()] }), 'runs?lane_id=4&limit=50': { body: [] } } },
+      route: { worker: 'home', why: 'the lane\'s own worker' },
+    })
+    render(<WorkerLaneView worker="work" id={4} />)
+    const u = userEvent.setup()
+    await u.type(await screen.findByLabelText('Task'), 'fix the flaky test')
+    await u.click(screen.getByRole('button', { name: 'Start run' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Refused: The controller has lane fix-login on home, not work/)
+    const route = f.calls.find((c) => c.path.startsWith('/v1/cluster/route'))?.path ?? ''
+    expect(route).toContain('lane=fix-login')
+    expect(route).not.toContain('worker=')
+    expect(callsTo(f, /act\/runs/)).toHaveLength(0)
+  })
+
   it('starts a run on the lane\'s own worker after the route agrees', async () => {
     const f = fakeController({
       reads: { work: { ...workerReads({ lanes: [workerLane()] }), 'runs?lane_id=4&limit=50': { body: [] } } },

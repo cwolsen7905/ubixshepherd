@@ -15,7 +15,9 @@ and requests through the link ([Reading a worker](#reading-a-worker)) and acts o
 opens a lane, starts, continues and stops a run, answers a decision or a question, closes
 a request ([Acting on a worker](#acting-on-a-worker)). Each worker stays the home of its
 own lanes: they, their worktrees and runs stay in the worker's daemon, and the run happens
-there. No events cross the link yet: the controller sees a worker's state when it reads it.
+there. While a worker is linked, its events come up the link too: its decisions and requests wait
+on you at the controller ([A worker's events at the controller](#a-workers-events-at-the-controller)),
+and the web UI shows and drives a worker's work ([In the web UI](#in-the-web-ui)).
 
 ## What you need
 
@@ -220,6 +222,9 @@ refuses anything else with 403, whatever the controller asks:
 says which worker serves a repo for the caller, by its origin (any form of the remote: the
 SSH and HTTPS forms are one repo), with why, and the other workers that could:
 
+0. With `lane=<name>` (and `origin`), the worker the controller has stored that lane on:
+   404 when no worker in the tenant has it, 409 when more than one does or its worker is
+   offline.
 1. With `worker`, the lane's own worker: a lane stays on the worker that opened it, so if
    that worker is offline or no longer has the repo, the answer is `409`, not another
    worker.
@@ -234,9 +239,9 @@ the operator token is nobody's. Settings and `shepherd cluster status --json` sh
 
 When an online worker in the caller's tenant reports a repo, the controller refuses to
 start a run of its own in a lane of that repo (`409`, naming the worker and how to start
-it there). Opening a lane there is not refused, since it starts nothing. While no worker
-with the repo is linked, the controller runs as before: a worker's report lives with its
-link.
+it there). Opening a lane there is not refused, since it starts nothing. It also refuses
+one in a repo a stored lane of a worker names, even while that worker is offline. With
+neither, the controller runs as before.
 
 ### From the command line
 
@@ -266,6 +271,41 @@ A command that needs something off the worker's lists says so with the worker's 
 read of an offline worker answers with its last answer, without saying it is stale; read
 the route itself for `stale` and its age.
 
+## A worker's events at the controller
+
+While it is linked, a worker sends up what happens on it, and the controller files it in
+the worker's tenant:
+
+| What | Where it goes at the controller |
+|---|---|
+| Run outcomes (passed, failed, ended, interrupted, out of quota), decisions and their answers, requests (asked, needing routing, replied, failed), gate results, lanes opened and closed | The tenant's feed and its stream, once each, as "on work: <the worker's text>". These items point at no controller row |
+| The worker's open decisions, and its requests that need routing | Waiting on you (`GET /v1/waiting`), within about a second, with `worker` set, its ids (lane, run, decision, request) the worker's, and a stable id prefixed with the worker's name (`work:D12`). Answer one with `POST /v1/cluster/workers/work/act/decisions/12/answer` |
+| The worker's open lanes, by id, name and repo origin | The store: `GET /v1/cluster` lists each worker's `lanes`, and they stay while it is offline |
+
+- **Once each.** The controller files a feed item once, by the worker, the source of its
+  ids (its daemon id and feed epoch) and the item's own id. Its hello says how far it has
+  filed from that source (`feed_after`), and the worker sends what came after. So a
+  reconnect files nothing twice, and files what was made while the link was down. The first
+  link starts from then: nothing from before it is sent.
+- **A worker's store restored or replaced.** A new store has a new feed epoch. A worker
+  whose feed ids are behind the controller's cursor starts a new epoch itself. Either way
+  its new items are filed, not taken for ones filed before. A reinstalled worker has a new
+  daemon id, and starts fresh the same way.
+- **While linked only.** Waiting items live with the link: when it drops, they leave
+  Waiting on you. Buffering beyond the worker's own feed, and a replay shown as one block,
+  are not here yet.
+- **Within the link's limits.** Every events and waiting frame is at most 48 KiB as JSON,
+  under the 64 KiB a worker reads. An events frame carries at most 50 items and leaves the
+  rest to the next frame. A waiting frame carries at most 100 items and 300 lanes, each text
+  cut to 600 bytes and each lane name and origin to 200, and leaves out trailing items and
+  lanes to fit. `GET /v1/cluster` shows how many as `waiting_truncated` and
+  `lanes_truncated`.
+- **Tenants.** A worker's events are filed in its own tenant and read only there: another
+  tenant's feed, stream, Waiting on you, desk and routes show none of them.
+- **Older peers.** A worker and a controller each name the capability `events`. A worker
+  that does not name it is not filed from, and a controller that does not name it is sent
+  nothing.
+
 ## In the web UI
 
 On a controller, the web UI shows and drives the work on each worker that is online, or
@@ -279,7 +319,7 @@ address.
 | Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it |
 | Runs | **Runs on workers**: each worker's newest runs |
 | Inbox | A worker's open decisions and its requests that no rule could route, as the controller's `GET /v1/waiting` lists them, under **Answer** with the controller's own |
-| Settings, Workers | Each worker's owner and open lanes; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |
+| Settings, Workers | Each worker's owner and open lanes (kept while it is offline), and how many lanes and waiting items its last waiting frame left out; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |
 
 - **Each item names its worker.** A chip with the worker's name sits on every row and
   page. While a worker is offline and the row is the controller's last answer, the chip
@@ -293,8 +333,10 @@ address.
   the same action.
 - **On a lane** you start a run, continue the latest one, or stop the one going (after a
   confirm), answer its decisions and close its requests. Each goes to the lane's own
-  worker. Starting and continuing ask the route with `worker=` first, so a lane whose
-  worker is offline or lost the repo is refused with the route's `409`.
+  worker. Starting and continuing ask the route first: by the lane's name (`lane=`) when
+  the controller has stored the lane, else by its worker (`worker=`). A lane whose worker
+  is offline or lost the repo, or whose name the controller has on another worker, is
+  refused with the route's `409` and nothing is sent.
 - **Every action has an `Idempotency-Key`**, made when you first try it and kept for its
   retries. Opening a lane with a first task sends `K.1` and `K.2`, as the CLI does. An
   answer that is not a success says why in words: `503` not sent (offline, not queued),
@@ -378,6 +420,11 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
   queues the rest until their deadline. Past the deadline the controller stops waiting and
   the worker cancels the read and sends nothing; a late reply is dropped. A worker without
   the capability is never sent a call for it.
+- A worker that names `events`, linked to a controller that does, sends `events` frames
+  (new feed items, with its `feed_epoch`) and `waiting` frames (its open decision and
+  request items and its open lanes, the whole of each), checked every 250 ms. The worker's
+  hello carries its `feed_epoch`, and the controller's hello carries `feed_after`: -1 when
+  it has filed nothing from the worker, otherwise how far it has filed from that epoch.
 - A reply carries at most 1 MiB of answer, and the controller reads a worker's frames up
   to that much more than the 64 KiB limit; a bigger answer is refused by the worker with
   502, "read less at once".
@@ -427,11 +474,16 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
 | A worker's owner is a user id on the worker's row, set when it is added | The simplest tie to a person that a hosted controller, where only an owner adds workers, can still set for someone else |
 | A `--worker` command line's actions are keyed `K.1`, `K.2`, ... from one key per command line | Running the same command again with `--idempotency-key K` sends the same keys in the same order, so a retry after a timeout does nothing twice |
 | `--worker` on the CLI rather than routing by repo | A command says which machine it acts on, and nothing moves from one to another without the person saying so |
+| A worker's feed items are filed in the tenant's own feed, with no ref | The feed, its stream and the desk already scope by tenant, and a worker's id never points at a controller row |
+| Filed once by worker, daemon id, feed epoch and the item's own id | A reconnect, a resent frame, a reinstall or a replaced store can neither file twice nor silence new items |
+| Waiting items kept with the link, lanes in the store | Waiting on you shows what the worker can answer now; which worker a lane is on must outlive the link, for routing and the guard |
+| Every events and waiting frame bounded by its size as JSON | A frame over either side's read limit would close the link at every reconnect |
 
 ## Not here yet
 
-Events up the link (the journal and the thread), the desk's context for a worker's items
-in the web UI, offline replay, a read or action that picks its worker by itself, a read with no worker
+Buffering a worker's events while offline and replaying them as one block, a worker's
+decisions in the controller desk's waiting line, the desk's context for a worker's items
+in the web UI, a read or action that picks its worker by itself, a read with no worker
 named that covers every worker, scope leases for a repo shared by several workers, and
 spend across machines are later steps. A worker's own desk and repos are
 untouched and keep working while it is unlinked.
