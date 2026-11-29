@@ -13,6 +13,7 @@ import { RunInspector } from './runPane'
 import { useStoredArtifact } from '../artifacts/StoredArtifact'
 import { ArtifactInspector } from './artifactPane'
 import { ContextComposer } from './ContextComposer'
+import { WorkerPane } from '../workers/panes'
 import { isAboutKind } from '../state/deskAbout'
 import { useSnapshot } from '../state/context'
 import { Button, IdChip, Kbd, StatusGlyph } from '../ui'
@@ -40,6 +41,8 @@ function Placeholder({ open }: { open: Open }) {
 /** What a kind shows: each step adds its `case`; the rest fall back to the placeholder. */
 function InspectorBody({ open }: { open: Open }) {
   const chrome = useFullChrome(open)
+  // An item on a worker is read and acted on through the controller, by the worker's own id.
+  if (open.worker) return <WorkerPane open={{ ...open, worker: open.worker }} />
   switch (open.kind) {
     case 'lane':
       return <LaneInspector open={open} chrome={open.full ? chrome : undefined} />
@@ -65,13 +68,15 @@ function InspectorBody({ open }: { open: Open }) {
 /** The context composer, labelled with what the person knows the entity by (a lane's branch). */
 function InspectorFoot({ open }: { open: Open }) {
   const snap = useSnapshot()
-  if (!isAboutKind(open.kind)) return null
+  // The desk's context is the controller's own items; a worker's ids would name the wrong ones.
+  if (!isAboutKind(open.kind) || open.worker) return null
   const label = open.kind === 'lane' ? snap.lanes.find((l) => l.id === open.id)?.branch : undefined
   return <ContextComposer about={{ kind: open.kind, ids: [open.id], ...(label ? { label } : {}) }} />
 }
 
 /** The lane an open item belongs to, as the breadcrumb names it. Unknown items show no parent. */
 function parentLane(open: Open, snap: ReturnType<typeof useSnapshot>): string | undefined {
+  if (open.worker) return undefined
   if (open.kind === 'lane' || open.kind === 'mr') return snap.lanes.find((l) => l.id === open.id)?.branch
   if (open.kind === 'decision') return snap.decisions.find((d) => d.id === open.id)?.lane
   if (open.kind === 'run') return snap.runs.find((r) => r.id === open.id)?.lane
@@ -97,6 +102,7 @@ const section = (tab: string | undefined) => (tab ? tab.charAt(0).toUpperCase() 
 
 /** The title chip's words: "run 5", or the merge request as the forge numbers it. */
 function titleOf(open: Open, snap: ReturnType<typeof useSnapshot>): string {
+  if (open.worker) return `${open.kind === 'repo' ? 'Open a lane' : `${open.kind} ${open.id}`} on ${open.worker}`
   if (open.kind !== 'mr') return `${open.kind} ${open.id}`
   const mr = snap.lanes.find((l) => l.id === open.id)?.mr
   return mr ? `MR !${mr}` : `MR of lane ${open.id}`
@@ -110,7 +116,7 @@ function ArtifactName({ id, fallback }: { id: number; fallback: string }) {
 
 /** Lane, merge request and run views draw their own page header, with their tabs in it, when they fill the window. */
 function ownsHeader(open: Open): boolean {
-  return Boolean(open.full) && (open.kind === 'lane' || open.kind === 'mr' || open.kind === 'run')
+  return Boolean(open.full) && !open.worker && (open.kind === 'lane' || open.kind === 'mr' || open.kind === 'run')
 }
 
 /**
@@ -124,7 +130,9 @@ function InspectorHead({ open, heading }: { open: Open; heading: React.RefObject
   const parent = parentLane(open, snap)
   const page = pageFor(open)
   const tab = section(open.tab)
-  const title = open.kind === 'artifact' ? <ArtifactName id={open.id} fallback={titleOf(open, snap)} /> : (open.kind === 'decision' || open.kind === 'question' || open.kind === 'request') ? <IdChip kind={open.kind} id={open.id} /> : titleOf(open, snap)
+  const title = open.worker
+    ? titleOf(open, snap)
+    : open.kind === 'artifact' ? <ArtifactName id={open.id} fallback={titleOf(open, snap)} /> : (open.kind === 'decision' || open.kind === 'question' || open.kind === 'request') ? <IdChip kind={open.kind} id={open.id} /> : titleOf(open, snap)
   if (open.full) {
     return (
       <PageHeader

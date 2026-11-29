@@ -7,6 +7,7 @@ import { go, href, type Range } from '../router'
 import { useHistory } from '../state/history'
 import { Button, Chip, EmptyState, ErrorState } from '../ui'
 import { RunsTable } from '../ui/RunsTable'
+import { WorkerRuns } from '../workers/lists'
 import './Runs.css'
 
 const RANGE_CHIPS: Record<Range, string> = { today: 'Today', week: 'Week' }
@@ -108,6 +109,7 @@ export function RunsPage({ range = DEFAULT_RANGE, agent = '', lane = 0 }: { rang
         <p className="faint">Showing the newest {data.runs.length} of {data.count} runs; the total covers all of them.</p>
       )}
       {loading && data && <p className="visually-hidden">Updating…</p>}
+      {lane === 0 && <WorkerRuns globalKeys={!data || data.runs.length === 0} />}
     </div>
   )
 }

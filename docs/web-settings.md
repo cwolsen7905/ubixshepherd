@@ -26,6 +26,15 @@ spaces and blank lines between entries may move; values are never reinterpreted.
 file that is only comments (the first-start template) keeps them all and gets new keys
 appended.
 
+## Workers
+
+On a controller (`cluster.role: controller`), Settings lists its workers: whether each is
+online, its version, tenant, owner and daemon id, and an online worker's agents and repos.
+**Add worker** takes a name and an optional owner (empty is you) and shows the enrolment
+code once, with the whole `shepherd cluster join <address> <code>` command to run on that
+machine and buttons to copy either. The address is `daemon.public.url`. Revoke and Remove
+ask first. See [cluster.md](cluster.md).
+
 ## Projects
 
 Projects live under `projects:` in `config.yaml`. Settings edits them in the same

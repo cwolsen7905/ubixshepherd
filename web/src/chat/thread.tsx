@@ -107,9 +107,9 @@ function ChatThread({
     return () => window.removeEventListener('hashchange', on)
   }, [])
   const { away, dismiss: dismissAway } = useSeenWatch(waitingItems, hash)
-  const unseenDecisions = useMemo(() => new Set((waitingItems ?? []).flatMap((w) => (w.decision_id && isUnseen(seen, w) ? [w.decision_id] : []))), [waitingItems, seen])
-  const unseenTurns = useMemo(() => new Set((waitingItems ?? []).flatMap((w) => (w.question_id && w.turn !== undefined && isUnseen(seen, w) ? [w.turn] : []))), [waitingItems, seen])
-  const unseenQuestions = useMemo(() => new Set((waitingItems ?? []).flatMap((w) => (w.question_id && isUnseen(seen, w) ? [w.question_id] : []))), [waitingItems, seen])
+  const unseenDecisions = useMemo(() => new Set((waitingItems ?? []).flatMap((w) => (w.decision_id && !w.worker && isUnseen(seen, w) ? [w.decision_id] : []))), [waitingItems, seen])
+  const unseenTurns = useMemo(() => new Set((waitingItems ?? []).flatMap((w) => (w.question_id && !w.worker && w.turn !== undefined && isUnseen(seen, w) ? [w.turn] : []))), [waitingItems, seen])
+  const unseenQuestions = useMemo(() => new Set((waitingItems ?? []).flatMap((w) => (w.question_id && !w.worker && isUnseen(seen, w) ? [w.question_id] : []))), [waitingItems, seen])
 
   const all = useMemo(() => timeline(d.events, live.feed), [d.events, live.feed])
   // The topic filter is a view over the one thread, kept in the hash so it can be linked
@@ -295,7 +295,7 @@ function ChatThread({
   const unseenTopics = new Set(
     topicList.flatMap((t) => (t.links.some((l) => (l.kind === 'decision' && unseenDecisions.has(Number(l.ref))) || (l.kind === 'turn' && unseenTurns.has(Number(l.ref)))) ? [t.id] : [])),
   )
-  const openDecision = parse(hash).open?.kind === 'decision' ? parse(hash).open?.id : undefined
+  const openDecision = parse(hash).open?.kind === 'decision' && !parse(hash).open?.worker ? parse(hash).open?.id : undefined
 
   // The rows, as the shared thread draws them. A row's time shows as its clock time, places
   // the date lines and places "n new".

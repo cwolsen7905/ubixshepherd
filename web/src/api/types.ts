@@ -917,6 +917,12 @@ export interface WaitingItem {
   title: string
   detail?: string
   since?: string
+  /**
+   * The controller's worker the item is on: its ids (lane, run, decision, request) are that
+   * worker's, so it is opened and answered through the worker, never by this daemon's routes.
+   * Its `id` is then prefixed with the worker ("work:D12"). Absent for this daemon's own.
+   */
+  worker?: string
 }
 
 /** GET /v1/waiting: everything that waits on the person's action, oldest first. */

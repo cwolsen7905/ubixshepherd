@@ -26,6 +26,7 @@ import { MrBadge } from '../components/MrBadge'
 import { GateBadge } from '../components/GateBadge'
 import '../styles/projects.css'
 import '../styles/pages/board.css'
+import { WorkerLanes } from '../workers/lists'
 import './Board.css'
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -355,6 +356,7 @@ export function BoardPage({
           )}
         </section>
       )}
+      <WorkerLanes globalKeys={total === 0} />
       <FinishedSection lanes={done} range={range} loading={closed.loading && closed.data === null} error={closed.error} onRetry={closed.reload} offset={shown} now={now} selected={clamped} onSelect={setSel} rows={rows} />
     </div>
   )

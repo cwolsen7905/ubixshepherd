@@ -10,11 +10,19 @@ export const SWAP_KINDS: readonly string[] = ['decision']
 
 /** Whether the route is the Conversation with a main-body item open, so the layouts are swapped. */
 export function isSwapped(route: Route): route is Route & { open: Open } {
-  return route.page === 'chat' && route.open !== undefined && !route.open.full && SWAP_KINDS.includes(route.open.kind)
+  return route.page === 'chat' && route.open !== undefined && !route.open.full && !route.open.worker && SWAP_KINDS.includes(route.open.kind)
 }
 
 /** The page an item has of its own, for "Open as page". */
 export function pageFor(open: Open): string | undefined {
+  if (open.worker) {
+    // A worker's lane and run have pages; its decisions, requests and repos fill the width of the list they sit in.
+    if (open.kind === 'lane' || open.kind === 'mr') return href.workerLane(open.worker, open.id)
+    if (open.kind === 'run') return href.workerLog(open.worker, open.id)
+    if (open.kind === 'repo') return withOpen(href.projects(), { ...open, full: true })
+    if (open.kind === 'decision' || open.kind === 'request') return withOpen(href.inbox(), { ...open, full: true })
+    return undefined
+  }
   if (open.kind === 'lane' || open.kind === 'mr') return href.lane(open.id)
   if (open.kind === 'run') return href.log(open.id)
   if (open.kind === 'decision') return withOpen(href.chat(), { kind: 'decision', id: open.id })

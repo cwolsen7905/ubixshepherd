@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
-import type { RunState } from '../api/types'
+import type { RunLog as RunLogChunk, RunState } from '../api/types'
 import { useKeys } from '../hooks'
 import { parseLog, type Block } from '../model/log'
 
 const LOG_CHUNK = 64 << 10
 const LOG_POLL = { visible: 1500, hidden: 10_000 }
 
-function useRunLog(id: number) {
+/** Reads a run's log from `offset`; a worker's run is read through the controller instead. */
+export type LogReader = (id: number, offset: number) => Promise<RunLogChunk>
+
+const daemonLog: LogReader = (id, offset) => api.runLog(id, offset)
+
+function useRunLog(id: number, readLog: LogReader = daemonLog) {
   const [text, setText] = useState('')
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -19,7 +24,7 @@ function useRunLog(id: number) {
     const read = async () => {
       try {
         for (;;) {
-          const chunk = await api.runLog(id, offset)
+          const chunk = await readLog(id, offset)
           if (stopped) return
           const read = chunk.offset - offset
           offset = chunk.offset
@@ -41,6 +46,8 @@ function useRunLog(id: number) {
       stopped = true
       window.clearTimeout(timer)
     }
+    // readLog is fixed for a given log view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
   return { text, done, error }
 }
@@ -51,14 +58,16 @@ type Variant = 'finished' | 'live' | 'transcript'
  * A run's log, shared between the run page and the lane inspector. `live` keeps following if the
  * run is running; `transcript` hides the search and follow controls.
  */
-export function RunLog({ id, state, variant = 'finished', active = true, onDone }: {
+export function RunLog({ id, state, variant = 'finished', active = true, onDone, read }: {
   id: number
   state?: RunState
   variant?: Variant
   active?: boolean
   onDone?: () => void
+  /** Where the log comes from: the daemon's own run by default. */
+  read?: LogReader
 }) {
-  const { text, done, error } = useRunLog(id)
+  const { text, done, error } = useRunLog(id, read)
   const [follow, setFollow] = useState(true)
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState(0)

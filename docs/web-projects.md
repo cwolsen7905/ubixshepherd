@@ -28,6 +28,10 @@ today's dollars beside it when the period is a month. Token and context detail s
 the [Usage](usage-stats.md) page: the usage stats are not cut by project, and the store
 knows no projects, so the page links there rather than repeating it.
 
+On a controller, the list ends with **Repos on workers**: each worker's repos by origin,
+with the worker's chip. Selecting one opens a lane in it, on the worker the controller
+routes the repo to ([cluster.md](cluster.md#in-the-web-ui)).
+
 ## Board grouped by project
 
 The Board's rows are unchanged; they sit under a header per project with a summary
@@ -42,6 +46,9 @@ an empty project is information.
   `shepherd.board.view`), as are the collapsed groups. With no project configured the
   toggle is not shown and the Board is flat as before.
 - Keyboard navigation (`j`/`k`) skips rows of collapsed groups.
+- On a controller, **On workers** below the groups lists each worker's open lanes, each
+  with its worker's chip; they open by the worker's own id
+  ([cluster.md](cluster.md#in-the-web-ui)).
 - Closed lanes stay in the flat **Finished** history below the groups: they carry no
   attention state, and that list is a range filter more than a status.
 

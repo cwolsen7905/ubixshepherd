@@ -1,7 +1,8 @@
 import type { WaitingItem } from '../api/types'
 import { age } from '../format'
 import { boardItems, type BoardItem } from '../model/board'
-import { href } from '../router'
+import { href, withOpen } from '../router'
+import { openTarget } from '../model/waitingStep'
 import { attentionOf, waitingOnYou, type StatusInput } from '../state/attention'
 import type { GlyphTone } from '../ui/StatusGlyph'
 
@@ -73,6 +74,11 @@ const WAIT_GLYPH: Record<WaitingItem['kind'], [string, GlyphTone]> = {
 const UNKNOWN_GLYPH: [string, GlyphTone] = ['○', 'idle']
 
 function waitingHref(it: WaitingItem): string {
+  // A worker's ids are its own: its item opens by worker in the Inbox's side panel.
+  if (it.worker) {
+    const o = openTarget(it)
+    return o ? withOpen(href.inbox(), o) : href.inbox()
+  }
   if (it.decision_id) return href.decisions(it.decision_id)
   if (it.next_id) return href.next(it.next_id)
   if (it.lane_id) return href.lane(it.lane_id)
@@ -83,7 +89,7 @@ function fromWaiting(it: WaitingItem, now: number): PopItem {
   const [glyph, tone] = WAIT_GLYPH[it.kind] ?? UNKNOWN_GLYPH
   const at = it.since ? now - Date.parse(it.since) : NaN
   return {
-    key: `${it.kind}:${it.decision_id ?? it.request_id ?? it.next_id ?? it.mr ?? it.question_id ?? it.title}`,
+    key: `${it.worker ? `${it.worker}@` : ''}${it.kind}:${it.decision_id ?? it.request_id ?? it.next_id ?? it.mr ?? it.question_id ?? it.title}`,
     glyph,
     tone,
     title: cutWord(it.title),
@@ -115,7 +121,7 @@ export function popLists(snap: StatusInput, now: number): Record<CountKind, PopI
   const broken = items.filter((it) => it.group === 'broken').map((it) => fromBoard(it, '✗', 'bad', now))
   const seen = new Set(items.filter((it) => it.group === 'broken').map(lane))
   for (const it of attentionOf(snap.waiting, 'blocked')) {
-    const key = it.lane_id ? `id:${it.lane_id}` : `name:${it.repo ?? ''}:${it.lane ?? it.title}`
+    const key = it.worker ? `worker:${it.worker}:${it.lane_id ?? it.lane ?? it.title}` : it.lane_id ? `id:${it.lane_id}` : `name:${it.repo ?? ''}:${it.lane ?? it.title}`
     if (!seen.has(key)) {
       seen.add(key)
       broken.push(fromWaiting(it, now))

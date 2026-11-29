@@ -70,6 +70,16 @@ const ALL_PAGES = [
   ['usage', '#/usage'],
   ['settings', '#/settings'],
   ['status', '#/status'],
+  // Work on workers, read and acted on through the controller (the stub's WORKERS=1).
+  ['workers-board', '#/board', { into: '[data-component=WorkerLanes]' }],
+  ['workers-lane-panel', '#/board?open=lane%3A4%40laptop'],
+  ['workers-lane', '#/workers/laptop/lanes/4'],
+  ['workers-lane-stale', '#/workers/home/lanes/2'],
+  ['workers-run', '#/workers/laptop/runs/201/log'],
+  ['workers-runs', '#/runs?open=run%3A201%40laptop'],
+  ['workers-projects', '#/projects?open=repo%3A1%40laptop'],
+  ['workers-inbox', '#/inbox?open=decision%3A5%40laptop'],
+  ['workers-settings', '#/settings', { fill: [['#worker-name', 'travel']], click: [['Add worker', 'button']], into: '[data-component=WorkerList]' }],
 ]
 // SHOTS_PAGES names the pages to take ("timeline board"); by default, all of them.
 const only = (SHOTS_PAGES ?? '').split(/\s+/).filter(Boolean)
@@ -146,10 +156,17 @@ async function shot(name, route, theme, steps) {
       await click(steps.tab, '[role=tab]')
       await sleep(800)
     }
+    // fill: [[selector, value]] types into an input as a person would, so React sees it.
+    for (const [selector, value] of steps.fill ?? []) {
+      await s('Runtime.evaluate', { expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true })()` })
+      await sleep(100)
+    }
     for (const [text, selector] of steps.click ?? []) {
       await click(text, selector)
       await sleep(400)
     }
+    // into: a selector to bring into view, for a part far down a long page.
+    if (steps.into) await s('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(steps.into)})?.scrollIntoView({ block: 'start' })` })
     if (steps.top) await s('Runtime.evaluate', { expression: "document.querySelector('[data-component=Thread]').scrollTop = 0" })
     await sleep(800)
     if (steps.file) await click(steps.file, '.change-toggle')
@@ -171,6 +188,13 @@ async function shot(name, route, theme, steps) {
 
 let failed = false
 try {
+  // SHOTS_SIGNIN: a real daemon's one-time sign-in link (`shepherd web --print`), opened once
+  // so every shot after it has the session cookie. With it, SHOTS_BASE is that daemon.
+  if (process.env.SHOTS_SIGNIN) {
+    const { targetId } = await send('Target.createTarget', { url: process.env.SHOTS_SIGNIN })
+    await sleep(2000)
+    await send('Target.closeTarget', { targetId })
+  }
   for (const theme of SHOTS_THEMES.split(/\s+/).filter(Boolean)) {
     for (const [name, route, steps] of PAGES) await shot(name, route, theme, steps)
   }
