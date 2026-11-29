@@ -76,7 +76,7 @@ if ! helm upgrade --help 2>/dev/null | grep -q -- --reset-then-reuse-values; the
 	echo "deploy-hosted: warning: this Helm lacks --reset-then-reuse-values; a value the chart added gets no default" >&2
 	reuse=--reuse-values
 fi
-helm ${KUBE[@]+"${KUBE[@]}"} upgrade "$RELEASE" "$CHART" -n "$NS" "$reuse" --set image.tag="$TAG" >/dev/null
+helm ${KUBE[@]+"${KUBE[@]}"} upgrade "$RELEASE" "$CHART" -n "$NS" "$reuse" --set-string image.tag="$TAG" >/dev/null
 if ! kubectl ${KUBE[@]+"${KUBE[@]}"} -n "$NS" rollout status "$sts" --timeout="$TIMEOUT"; then
 	echo "deploy-hosted: $sts did not roll out in $TIMEOUT. A pod that was not ready is not replaced:" >&2
 	echo "  kubectl -n $NS get pods; delete the old pod to start the new image" >&2

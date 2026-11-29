@@ -20,7 +20,7 @@
 {{- define "shepherd.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{ include "shepherd.selectorLabels" . }}
-app.kubernetes.io/version: {{ .Values.image.tag | quote }}
+app.kubernetes.io/version: {{ .Values.image.tag | toString | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
@@ -32,6 +32,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/* The image, with a required explicit tag. */}}
 {{- define "shepherd.image" -}}
 {{- $tag := required "image.tag is required: a release tag or a development image's sha tag" .Values.image.tag -}}
+{{- if not (kindIs "string" $tag) -}}
+{{- fail (printf "image.tag must be text: quote it (tag: \"%v\"), or use --set-string. An all-digit sha tag is otherwise read as a number" $tag) -}}
+{{- end -}}
 {{- printf "%s:%s" .Values.image.repository $tag -}}
 {{- end -}}
 
