@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CSRF_HEADER } from '../api/client'
@@ -13,7 +13,7 @@ afterEach(() => {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 /** A hosted daemon: the session names its user until the browser signs out, then it is a 401. */
-function daemon(user?: string) {
+function daemon(user?: string, signoutStatus = 200) {
   let signedIn = true
   const calls: [string, RequestInit | undefined][] = []
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
@@ -21,7 +21,7 @@ function daemon(user?: string) {
     if (path === '/v1/web/session') return signedIn ? json({ role: 'web', csrf: 'tok', ...(user ? { user } : {}) }) : json({ error: 'not signed in' }, 401)
     if (path === '/v1/web/signout') {
       signedIn = false
-      return json({ ended: 1 })
+      return signoutStatus === 200 ? json({ ended: 1 }) : json({ error: 'not signed in' }, signoutStatus)
     }
     if (path === '/v1/web/login') {
       signedIn = true
@@ -45,8 +45,10 @@ describe('SignOut', () => {
   it('shows nothing when the session names no user, as on loopback', async () => {
     const d = daemon()
     const { container } = render(<SignOut />)
-    await waitFor(() => expect(d.calls.some(([p]) => p === '/v1/web/session')).toBe(true))
-    await Promise.resolve()
+    await vi.waitFor(async () => {
+      await act(async () => {})
+      expect(d.calls.some(([p]) => p === '/v1/web/session')).toBe(true)
+    })
     expect(container.innerHTML).toBe('')
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
   })
@@ -79,6 +81,22 @@ describe('SignOut', () => {
     await waitFor(() => expect(reload).toHaveBeenCalled())
     const login = d.calls.find(([p]) => p === '/v1/web/login')
     expect(JSON.parse(login?.[1]?.body as string)).toMatchObject({ user: 'bob' })
+  })
+
+  it('treats a 401 from sign-out as already signed out', async () => {
+    daemon('alice', 401)
+    const u = userEvent.setup()
+    render(
+      <LoginGate hosted>
+        <p>the app</p>
+        <SignOut />
+      </LoginGate>,
+    )
+    expect(await screen.findByText('the app')).toBeTruthy()
+    await u.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sign in to uBixShepherd' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('says so when the sign-out fails, and stays signed in', async () => {

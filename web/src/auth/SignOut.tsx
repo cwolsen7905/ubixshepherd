@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { daemonInfo } from '../api/client'
+import { ApiError, daemonInfo } from '../api/client'
 import type { WebSession } from '../api/types'
 import { Button } from '../ui'
 import { signOut as endThis } from './api'
@@ -54,6 +54,10 @@ export function SignOut({
             setBusy(true)
             setFailure('')
             end().then(done, (e: unknown) => {
+              if (e instanceof ApiError && e.status === 401) {
+                done()
+                return
+              }
               setBusy(false)
               setFailure(e instanceof Error ? e.message : String(e))
             })
