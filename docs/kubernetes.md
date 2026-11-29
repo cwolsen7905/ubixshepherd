@@ -41,8 +41,10 @@ The pod starts on loopback only; the public listener, and so readiness, comes up
 
 A hosted controller can follow the project's `main` branch: after a green `dev` is promoted,
 the `deploy-hosted` CI job runs `bin/deploy-hosted.sh`, which moves the Helm release to that
-pipeline's development image (its short-sha tag) with `helm upgrade --reuse-values`, changing
-nothing else, and waits for the pod. Set these CI variables on the project to turn it on:
+pipeline's development image (its short-sha tag) with `helm upgrade
+--reset-then-reuse-values` (Helm 3.14 or newer), changing nothing else, and waits for the
+pod. It deploys only the commit at `main`'s tip, so a pipeline that runs late, or is run
+again, never moves the controller back to an older build. Set these CI variables on the project to turn it on:
 
 | Variable | Required | What it sets |
 |---|---|---|

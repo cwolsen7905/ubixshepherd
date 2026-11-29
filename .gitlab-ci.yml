@@ -181,15 +181,15 @@ promote-to-main:
     - bash bin/promote.sh
 
 # A hosted Shepherd follows main: once a green dev has been promoted, its Helm release moves
-# to the image this pipeline built (bin/deploy-hosted.sh, which changes only image.tag and
-# waits for the pod). It runs only when the project sets HOSTED_DEPLOY_NAMESPACE, so a fork
+# to the image this pipeline built (bin/deploy-hosted.sh, which changes only image.tag,
+# deploys only main's tip so a late pipeline never downgrades it, and waits for the pod). It runs only when the project sets HOSTED_DEPLOY_NAMESPACE, so a fork
 # or a mirror never deploys; HOSTED_DEPLOY_RELEASE and HOSTED_DEPLOY_KUBECONFIG are
 # optional. Needs helm and kubectl on the runner, with rights on that namespace.
 deploy-hosted:
   stage: promote
   tags: [shell]
   needs: [image-dev, promote-to-main]
-  resource_group: deploy-hosted  # one rollout at a time, in pipeline order
+  resource_group: deploy-hosted  # one rollout at a time; the script deploys only main's tip
   interruptible: false
   environment: { name: hosted }
   rules:
