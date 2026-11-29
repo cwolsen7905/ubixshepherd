@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,6 +28,9 @@ var hostedHTTP *http.Client
 const (
 	WorkspaceEnv = "SHEPHERD_WORKSPACE"
 	RepoEnv      = "SHEPHERD_REPO"
+	// IdempotencyKeyEnv names the actions of a --worker command line, as
+	// --idempotency-key does.
+	IdempotencyKeyEnv = "SHEPHERD_IDEMPOTENCY_KEY"
 )
 
 // globals are the options that come before the subcommand.
@@ -33,9 +38,10 @@ type globals struct {
 	host, workspace, repo string
 	// tenant is --tenant: the slug of the tenant every request acts in.
 	tenant string
-	// worker is --worker: the controller's worker every request goes through.
-	worker string
-	local  bool
+	// worker is --worker: the controller's worker every request goes through, and
+	// idemKey is --idempotency-key: what names that command line's actions.
+	worker, idemKey string
+	local           bool
 }
 
 // splitGlobals reads the leading --host, --local, --workspace, --repo, --tenant and --worker of a command
@@ -48,7 +54,7 @@ func splitGlobals(args []string) (globals, []string, error) {
 		if !strings.HasPrefix(args[0], "-") || name == "" {
 			break
 		}
-		dst := map[string]*string{"host": &g.host, "workspace": &g.workspace, "repo": &g.repo, "tenant": &g.tenant, "worker": &g.worker}[name]
+		dst := map[string]*string{"host": &g.host, "workspace": &g.workspace, "repo": &g.repo, "tenant": &g.tenant, "worker": &g.worker, "idempotency-key": &g.idemKey}[name]
 		switch {
 		case name == "local" && !hasVal:
 			g.local = true
@@ -337,4 +343,43 @@ func hostCheck(ctx context.Context, env Env, args []string) error {
 	}
 	fmt.Fprintf(env.Stdout, "%s: daemon %s, pid %d, reachable over %s in %s\n", rh.Label(), st.Version, st.PID, via, time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+// actKey is the key that names a --worker command line's actions: --idempotency-key, else
+// $SHEPHERD_IDEMPOTENCY_KEY, else a new one for this command line.
+func actKey(g globals) string {
+	if k := firstOf(g.idemKey, os.Getenv(IdempotencyKeyEnv)); k != "" {
+		return k
+	}
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// retryCommand is the command line args again with --idempotency-key key, so it does
+// the actions it may already have done at most once.
+func retryCommand(key string, args []string) string {
+	out := []string{"shepherd", "--idempotency-key", key}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--idempotency-key" || a == "-idempotency-key" {
+			i++
+			continue
+		}
+		if strings.HasPrefix(a, "--idempotency-key=") || strings.HasPrefix(a, "-idempotency-key=") {
+			continue
+		}
+		out = append(out, argQuote(a))
+	}
+	return strings.Join(out, " ")
+}
+
+// argQuote quotes a command-line argument for a POSIX shell unless it is plain.
+func argQuote(s string) string {
+	if s != "" && strings.IndexFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:@,+%", r))
+	}) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

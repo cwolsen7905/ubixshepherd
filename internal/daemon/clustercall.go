@@ -149,7 +149,7 @@ func (s *Server) serveCall(ctx context.Context, f api.LinkFrame) (reply api.Link
 		s.Log.Warn("refused a call from the controller", "method", f.Method, "path", f.Path)
 		return callReply(f.CallID, http.StatusForbidden, fmt.Sprintf("this worker does not serve %s %s over its link", f.Method, f.Path)), true
 	}
-	reply = s.serveLocal(ctx, principal{Role: RoleLinkCall}, f)
+	reply, _ = s.serveLocal(ctx, principal{Role: RoleLinkCall}, f)
 	if ctx.Err() != nil {
 		s.Log.Info("abandoned a call past its deadline", "path", f.Path, "deadline", wait.String())
 		return api.LinkFrame{}, false
@@ -158,15 +158,16 @@ func (s *Server) serveCall(ctx context.Context, f api.LinkFrame) (reply api.Link
 }
 
 // serveLocal serves a call's request on this daemon's own API as the principal, with a
-// token minted for it alone, and returns the answer as a reply.
-func (s *Server) serveLocal(ctx context.Context, p principal, f api.LinkFrame) api.LinkFrame {
+// token minted for it alone, and returns the answer as a reply. ran says the request
+// reached the API's handler: an answer without it is the link's own, and nothing was done.
+func (s *Server) serveLocal(ctx context.Context, p principal, f api.LinkFrame) (reply api.LinkFrame, ran bool) {
 	hp := s.apiHandler.Load()
 	if hp == nil {
-		return callReply(f.CallID, http.StatusServiceUnavailable, "this worker's API is not up yet")
+		return callReply(f.CallID, http.StatusServiceUnavailable, "this worker's API is not up yet"), false
 	}
 	tok, err := s.tokens.mint(p)
 	if err != nil {
-		return callReply(f.CallID, http.StatusInternalServerError, "could not make the call's token")
+		return callReply(f.CallID, http.StatusInternalServerError, "could not make the call's token"), false
 	}
 	defer s.RevokeToken(tok)
 	var rd io.Reader
@@ -175,7 +176,7 @@ func (s *Server) serveLocal(ctx context.Context, p principal, f api.LinkFrame) a
 	}
 	r, err := http.NewRequestWithContext(ctx, f.Method, "http://127.0.0.1"+f.Path, rd)
 	if err != nil {
-		return callReply(f.CallID, http.StatusBadRequest, "the call's path is not a request")
+		return callReply(f.CallID, http.StatusBadRequest, "the call's path is not a request"), false
 	}
 	r.Header.Set("Authorization", "Bearer "+tok)
 	r.Header.Set(api.ClientHeader, "shepherd-link/"+version.Version)
@@ -186,16 +187,16 @@ func (s *Server) serveLocal(ctx context.Context, p principal, f api.LinkFrame) a
 	rec := &callRecorder{h: http.Header{}, code: http.StatusOK}
 	(*hp).ServeHTTP(rec, r)
 	if rec.over {
-		return callReply(f.CallID, http.StatusBadGateway, fmt.Sprintf("the answer is over %d KiB: read less at once", api.MaxReplyBody>>10))
+		return callReply(f.CallID, http.StatusBadGateway, fmt.Sprintf("the answer is over %d KiB: read less at once", api.MaxReplyBody>>10)), true
 	}
 	body := rec.body
 	if !json.Valid(body) {
 		body, _ = json.Marshal(string(body))
 		if len(body) > api.MaxReplyBody {
-			return callReply(f.CallID, http.StatusBadGateway, fmt.Sprintf("the answer is over %d KiB: read less at once", api.MaxReplyBody>>10))
+			return callReply(f.CallID, http.StatusBadGateway, fmt.Sprintf("the answer is over %d KiB: read less at once", api.MaxReplyBody>>10)), true
 		}
 	}
-	return api.LinkFrame{Type: api.FrameReply, CallID: f.CallID, Status: rec.code, Body: body}
+	return api.LinkFrame{Type: api.FrameReply, CallID: f.CallID, Status: rec.code, Body: body}, true
 }
 
 // callRecorder keeps a handler's answer in memory, up to the reply's limit.

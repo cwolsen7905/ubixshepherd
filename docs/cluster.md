@@ -202,7 +202,13 @@ refuses anything else with 403, whatever the controller asks:
   does nothing, and the same key for a different action is refused with 409. Without the
   header the controller makes one up, and the answer's `Idempotency-Key` header says it.
   An action the worker has started is finished even past its deadline, so a retry after a
-  timeout gets its answer rather than doing it twice. Keys are not kept across a worker's
+  timeout gets its answer rather than doing it twice. A key keeps an answer the action's
+  handler completed, whatever its status. A failure of the link's own before the handler
+  ran (the worker's API not up yet, no token) is not kept, so a retry with the key does the
+  action. A handler that runs out of its own minute partway may have acted: its key keeps
+  `504` "whether it took effect is unknown" and never runs it again, so check the lane or
+  run before acting with a new key. When 2000 keys are held and none has finished, a new
+  action is answered `503` until one does. Keys are not kept across a worker's
   restart: a restart ends the runs an action would have touched, and a retry then is a new
   action the person can see the outcome of.
 - **A body is at most 48 KiB**, so a call always fits the worker's 64 KiB frame limit.
@@ -243,6 +249,16 @@ machine's:
 $ shepherd --host https://shepherd.example.com --worker work --workspace ws --repo app \
     lane run feat-x --agent claude "fix the flaky test"
 $ shepherd --worker work decision answer 12 "use the second option"
+```
+
+Each command line names its actions with a key: `--idempotency-key K` before the command,
+or `$SHEPHERD_IDEMPOTENCY_KEY`, else a new one. Its first action is sent as `K.1`, the
+next `K.2`, and so on. When an action times out, the error gives the key and the exact
+command to run again with it, which does each action at most once:
+
+```
+shepherd: daemon: work did not answer in time, and may have done it (key 3f9a01c2b7d4e865.1). Run it again with the same key, which does it at most once:
+  shepherd --idempotency-key 3f9a01c2b7d4e865 --worker work lane run feat-x --agent claude 'fix the flaky test'
 ```
 
 A command that needs something off the worker's lists says so with the worker's 403. A
@@ -367,6 +383,7 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
 | Idempotency keys are kept in the worker's memory for 10 minutes, not stored | A retry comes within seconds; a restart ends the runs an action would touch, so a key outliving one would guard nothing |
 | An action on an offline worker is refused, not queued | A queued action would run later than the person meant, and the journal that would carry it is a later step |
 | A worker's owner is a user id on the worker's row, set when it is added | The simplest tie to a person that a hosted controller, where only an owner adds workers, can still set for someone else |
+| A `--worker` command line's actions are keyed `K.1`, `K.2`, ... from one key per command line | Running the same command again with `--idempotency-key K` sends the same keys in the same order, so a retry after a timeout does nothing twice |
 | `--worker` on the CLI rather than routing by repo | A command says which machine it acts on, and nothing moves from one to another without the person saying so |
 
 ## Not here yet

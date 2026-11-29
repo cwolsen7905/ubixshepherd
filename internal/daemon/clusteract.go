@@ -54,6 +54,19 @@ type actEntry struct {
 	at    time.Time
 	done  chan struct{}
 	reply api.LinkFrame
+	// unknown says the action reached its handler and ran out of time there: it may
+	// have acted, so its key keeps that answer and never runs it again.
+	unknown bool
+}
+
+// drop forgets the entry under key, if it is still e: an action that never ran, so a
+// retry with its key runs it.
+func (k *actKeys) drop(key string, e *actEntry) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.by[key] == e {
+		delete(k.by, key)
+	}
 }
 
 // claim returns the entry for key, whether this call is the first with it, and whether
@@ -94,6 +107,23 @@ func (k *actKeys) claim(key, fp string, now time.Time) (*actEntry, bool, bool) {
 	return e, true, true
 }
 
+// pin records the first call's answer under its key and wakes any repeat waiting on it,
+// and returns the answer to send. An answer of the link's own (ran false) of 500 or above
+// is not kept: the key is dropped so a retry runs the action. A handler that ran out of
+// time (timedOut) is kept as unknown, with an answer that says so, whatever it wrote.
+func (k *actKeys) pin(key string, e *actEntry, r api.LinkFrame, ran, timedOut bool) api.LinkFrame {
+	switch {
+	case !ran && r.Status >= 500:
+		k.drop(key, e)
+	case ran && timedOut:
+		e.unknown = true
+		r = callReply(r.CallID, http.StatusGatewayTimeout, fmt.Sprintf("the action ran out of time on the worker partway through, so whether it took effect is unknown: check before acting again; this key (%s) will not run it again", key))
+	}
+	e.reply = r
+	close(e.done)
+	return r
+}
+
 // actRole is the role an action is taken with on the worker: the person's role at the
 // controller, capped at member. The operator there ("") is a member here. ok is false
 // for a role this worker does not know.
@@ -108,9 +138,17 @@ func actRole(role string) (auth.Role, bool) {
 }
 
 // serveAct takes one action for the controller, once per idempotency key. An action
-// that has started is finished whatever its deadline, so it is never left half done, and
-// its answer is kept under its key: a retry after a timeout gets it rather than doing the
-// action again. ok is false when the deadline passed first, as for a read.
+// that has started is finished whatever the call's deadline, so it is never left half
+// done, and its answer is kept under its key: a retry after a timeout gets it rather than
+// doing the action again. What a key keeps (pinAct):
+//
+//   - an answer the handler completed, whatever its status: the action ran;
+//   - for a handler that ran out of its own time (linkCallMaxWait) partway, that its
+//     outcome is unknown: it may have acted, so the key never runs it again;
+//   - nothing, for a failure of the link's own before the handler ran (the API not up, no
+//     token): nothing was done, so a retry with the key runs it.
+//
+// ok is false when the call's deadline passed first, as for a read.
 func (s *Server) serveAct(ctx context.Context, f api.LinkFrame) (api.LinkFrame, bool) {
 	if f.Key == "" || len(f.Key) > 200 {
 		return callReply(f.CallID, http.StatusBadRequest, "an action needs an idempotency key"), true
@@ -143,9 +181,8 @@ func (s *Server) serveAct(ctx context.Context, f api.LinkFrame) (api.LinkFrame, 
 	go func() {
 		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), linkCallMaxWait)
 		defer cancel()
-		r := s.serveLocal(actx, p, f)
-		e.reply = r
-		close(e.done)
+		r, ran := s.serveLocal(actx, p, f)
+		r = s.cluster.acts.pin(f.Key, e, r, ran, actx.Err() != nil)
 		done <- r
 	}()
 	select {

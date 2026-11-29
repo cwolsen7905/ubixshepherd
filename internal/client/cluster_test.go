@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 )
 
 // ReadWorker calls the controller's read route with the worker's path and query, and an
@@ -74,5 +76,41 @@ func TestClientThroughAWorker(t *testing.T) {
 	c.Worker = "old"
 	if err := c.StopRun(ctx, 9); err == nil || !strings.Contains(err.Error(), "0.9.0") {
 		t.Fatalf("an old worker: %v", err)
+	}
+}
+
+// Through a worker, each action carries a key of the command line's ActKey and its
+// number, a read none, and an action that times out says how to run it again with the
+// same keys.
+func TestActionsThroughAWorkerCarryKeys(t *testing.T) {
+	var keys []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Method+" "+r.Header.Get("Idempotency-Key"))
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/act/runs"):
+			w.WriteHeader(http.StatusGatewayTimeout)
+			w.Write([]byte(`{"worker":"work","online":true,"error":"work did not answer within 10s"}`))
+		case strings.Contains(r.URL.Path, "/act/"):
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":{}}`))
+		default:
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":[]}`))
+		}
+	}))
+	defer srv.Close()
+	hint := "shepherd --idempotency-key k1 --worker work lane run feat-x --agent claude 'the task'"
+	c := &Client{base: srv.URL, http: srv.Client(), Worker: "work", ActKey: "k1", RetryHint: hint}
+	ctx := context.Background()
+	if err := c.StopRun(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Decisions(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.StartRun(ctx, dispatch.StartRequest{LaneID: 1, Agent: "claude", Prompt: "the task"})
+	if err == nil || !strings.Contains(err.Error(), "key k1.2") || !strings.Contains(err.Error(), hint) || !strings.Contains(err.Error(), "at most once") {
+		t.Fatalf("a timed-out action: %v", err)
+	}
+	if want := "POST k1.1\nGET \nPOST k1.2"; strings.Join(keys, "\n") != want {
+		t.Fatalf("keys sent:\n%s", strings.Join(keys, "\n"))
 	}
 }

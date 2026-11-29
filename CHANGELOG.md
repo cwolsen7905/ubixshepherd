@@ -19,19 +19,24 @@ protocol) is listed under **Interface changes** in the release that makes it.
   log. The call carries the person who asked, by name, with their role there capped at
   member on the worker (a viewer stays a viewer), and whether a person or the desk asked;
   Crook on the worker records the person as `controller_user`. An `Idempotency-Key` names
-  an action: the worker keeps each key's answer for 10 minutes and does a repeat once. An
+  an action: the worker keeps each completed answer for 10 minutes and does a repeat once;
+  a link failure before the action ran is not kept, and an action that ran out of time
+  partway is kept as of unknown outcome and never run again. An
   action on an offline worker is refused at once, never queued, and an older worker is
   reported as not taking actions. `GET /v1/cluster/route` says which worker serves a repo by
   its origin: a lane's own worker, then the caller's own (a worker's owner is the user who
   added it, or `shepherd worker add --owner USER`), then any online worker in the tenant with
   the repo and the agent. The controller no longer starts a run of its own in a repo an
   online worker in the caller's tenant reports. On the command line, `--worker NAME` sends a
-  command's requests through that worker. Interface changes: link capability `act`, call
+  command's requests through that worker, with its actions keyed from one key per command
+  line (`--idempotency-key K` or `$SHEPHERD_IDEMPOTENCY_KEY` to reuse one); a timed-out
+  action prints the key and the command that retries it at most once. Interface changes: link capability `act`, call
   frame fields `user`, `role` and `actor` (and `body` on a call); HTTP `POST
   /v1/cluster/workers/{name}/act/{path...}` (member), `GET /v1/cluster/route` (viewer), the
   `Idempotency-Key` header, `owner` on `POST /v1/cluster/workers` and on each worker in `GET
   /v1/cluster`, and `GET /v1/resolve` and `GET /v1/runs/{id}/log` on the read list; CLI
-  global `--worker` and `shepherd worker add --owner`; a schema migration adds
+  globals `--worker` and `--idempotency-key`, `$SHEPHERD_IDEMPOTENCY_KEY`, and `shepherd
+  worker add --owner`; a schema migration adds
   `cluster_members.owner`; `api_level` stays 1. See "Acting on a worker" in
   [docs/cluster.md](docs/cluster.md).
 - **The controller reads a worker's lanes, runs, decisions and requests through the link.**

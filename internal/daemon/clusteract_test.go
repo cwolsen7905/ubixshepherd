@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -525,5 +527,81 @@ func TestRouteChoosesAWorker(t *testing.T) {
 	}
 	if code, got, _ := route(owner, o); code != 200 || got.Worker != "alpha" {
 		t.Fatalf("with the owner's own offline: %d %+v", code, got)
+	}
+}
+
+// actCall is a raw action call to a worker, as its controller sends one.
+func actCall(key string) api.LinkFrame {
+	return api.LinkFrame{Type: api.FrameCall, CallID: "c-" + key, DeadlineMS: 5000, Key: key, Method: "POST", Path: api.PathRequests + "/7/close", Body: json.RawMessage(`{}`), User: "olive", Actor: api.ActorPerson}
+}
+
+// swapAPI puts h in place of the worker's API until the test ends, and counts the
+// requests that reach it.
+func swapAPI(t *testing.T, n *node, h http.HandlerFunc) *atomic.Int32 {
+	t.Helper()
+	var hits atomic.Int32
+	old := n.s.apiHandler.Load()
+	var hh http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); h(w, r) })
+	n.s.apiHandler.Store(&hh)
+	t.Cleanup(func() { n.s.apiHandler.Store(old) })
+	return &hits
+}
+
+// What a key keeps: a failure of the link's own, before the action ran, is not kept, so
+// a retry with the key runs it; an answer the handler completed is kept, a 500 included;
+// a handler that ran out of time partway is kept as unknown and never run again.
+func TestActKeyKeepsOnlyWhatRan(t *testing.T) {
+	ctx := context.Background()
+	m := newNode(t, config.Default(), "")
+
+	// The API not up: nothing ran, and the retry runs.
+	saved := m.s.apiHandler.Load()
+	m.s.apiHandler.Store(nil)
+	if r, _ := m.s.serveCall(ctx, actCall("k-notup")); r.Status != http.StatusServiceUnavailable {
+		t.Fatalf("with no API: %d %s", r.Status, r.Body)
+	}
+	m.s.apiHandler.Store(saved)
+	hits := swapAPI(t, m, func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, map[string]int{"id": 7}) })
+	if r, _ := m.s.serveCall(ctx, actCall("k-notup")); r.Status != http.StatusOK || hits.Load() != 1 {
+		t.Fatalf("the retry after a link failure: %d %s, %d runs", r.Status, r.Body, hits.Load())
+	}
+
+	// A handler's own 500 completed: kept, and not run again.
+	hits = swapAPI(t, m, func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusInternalServerError, errors.New("the store broke"))
+	})
+	for range 2 {
+		if r, _ := m.s.serveCall(ctx, actCall("k-500")); r.Status != http.StatusInternalServerError || !strings.Contains(string(r.Body), "the store broke") {
+			t.Fatalf("a handler's 500: %d %s", r.Status, r.Body)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("a completed 500 ran %d times", hits.Load())
+	}
+
+	// A handler that runs out of time partway: unknown, kept, never run again.
+	old := linkCallMaxWait
+	linkCallMaxWait = 150 * time.Millisecond
+	t.Cleanup(func() { linkCallMaxWait = old })
+	hits = swapAPI(t, m, func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done() // it did something, then hung
+		writeJSON(w, http.StatusOK, map[string]int{"id": 7})
+	})
+	// serveAct itself, so the call's own deadline (capped at linkCallMaxWait as well) does
+	// not end the wait first: the controller's is far longer than this test's cap.
+	for range 2 {
+		r, _ := m.s.serveAct(ctx, actCall("k-hung"))
+		if r.Status != http.StatusGatewayTimeout || !strings.Contains(string(r.Body), "unknown") || !strings.Contains(string(r.Body), "k-hung") {
+			t.Fatalf("a handler that ran out of time: %d %s", r.Status, r.Body)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("an action of unknown outcome ran %d times", hits.Load())
+	}
+	m.s.cluster.acts.mu.Lock()
+	e := m.s.cluster.acts.by["k-hung"]
+	m.s.cluster.acts.mu.Unlock()
+	if e == nil || !e.unknown {
+		t.Fatalf("the key does not record an unknown outcome: %+v", e)
 	}
 }

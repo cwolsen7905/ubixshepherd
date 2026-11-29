@@ -353,3 +353,26 @@ func TestWorkerGlobal(t *testing.T) {
 		t.Fatal("--workspace without --host or --worker was taken")
 	}
 }
+
+// A --worker command line names its actions with --idempotency-key, else
+// $SHEPHERD_IDEMPOTENCY_KEY, else a new key; the retry command runs the same line with
+// that key in place of any it had.
+func TestWorkerActionKey(t *testing.T) {
+	g, _, err := splitGlobals([]string{"--idempotency-key", "abc", "--worker", "work", "lane", "list"})
+	if err != nil || g.idemKey != "abc" || actKey(g) != "abc" {
+		t.Fatalf("--idempotency-key: %+v %v", g, err)
+	}
+	t.Setenv(IdempotencyKeyEnv, "from-env")
+	if k := actKey(globals{}); k != "from-env" {
+		t.Fatalf("from the environment: %q", k)
+	}
+	t.Setenv(IdempotencyKeyEnv, "")
+	if a, b := actKey(globals{}), actKey(globals{}); len(a) != 16 || a == b {
+		t.Fatalf("made-up keys %q and %q", a, b)
+	}
+	got := retryCommand("k9", []string{"--idempotency-key=old", "--worker", "work", "lane", "run", "feat-x", "--agent", "claude", "fix it; don't stop", ""})
+	want := `shepherd --idempotency-key k9 --worker work lane run feat-x --agent claude 'fix it; don'\''t stop' ''`
+	if got != want {
+		t.Fatalf("retry command:\n got  %s\n want %s", got, want)
+	}
+}
