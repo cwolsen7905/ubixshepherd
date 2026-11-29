@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -83,10 +84,7 @@ func (s *Server) sendFeed(ctx context.Context, conn *websocket.Conn, st store.St
 		last := after
 		for _, it := range items {
 			if linkEventKinds[it.Kind] {
-				text := it.Text
-				if len(text) > api.MaxEventText {
-					text = text[:api.MaxEventText]
-				}
+				text := cut(it.Text, api.MaxEventText)
 				batch = append(batch, api.LinkFeedItem{ID: it.ID, Kind: it.Kind, Text: text, Created: it.Created})
 			}
 			last = it.ID
@@ -147,6 +145,9 @@ func (s *Server) waitingFrame(ctx context.Context, st store.Store) (api.LinkFram
 
 func cut(s string, n int) string {
 	if len(s) > n {
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
 		return s[:n]
 	}
 	return s

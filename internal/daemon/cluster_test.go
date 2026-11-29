@@ -224,6 +224,16 @@ func TestEnrolmentCode(t *testing.T) {
 	}
 }
 
+func TestCutKeepsUTF8Boundary(t *testing.T) {
+	prefix := strings.Repeat("a", api.MaxEventText-1)
+	if got := cut(prefix+"étail", api.MaxEventText); got != prefix {
+		t.Fatalf("cut split a rune: %q", got)
+	}
+	if got := cut(prefix+"b", api.MaxEventText); got != prefix+"b" {
+		t.Fatalf("cut at ASCII boundary = %q", got)
+	}
+}
+
 func TestEnrolmentIsOnceAndFiveMinutes(t *testing.T) {
 	h := newControllerRig(t)
 	m := h.worker(t, "")
@@ -479,6 +489,31 @@ func TestClusterRoutesNeedTheControllerRole(t *testing.T) {
 	h := newControllerRig(t)
 	if got := h.call("POST", api.PathClusterWorkers, api.WorkerAdd{Name: "Bad Name"}, nil); got != http.StatusBadRequest {
 		t.Fatalf("a bad name: %d", got)
+	}
+}
+
+func TestRouteByLaneNameRejectsAmbiguousWorkers(t *testing.T) {
+	h := newControllerRig(t)
+	ctx := context.Background()
+	ms := h.st.Workers()
+	for _, name := range []string{"one", "two"} {
+		if err := ms.AddWorker(ctx, name, hashOf(name), time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if err := ms.AddWorkerLane(ctx, name, store.DefaultTenantID, store.WorkerLane{ID: 1, Name: "feat-x", Origin: "github.com/acme/repo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, _ := http.NewRequest("GET", h.loop.URL+api.PathClusterRoute+"?origin=https://github.com/acme/repo&lane=feat-x", nil)
+	req.Header.Set("Authorization", "Bearer "+h.s.Token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(raw), "matches more than one worker") {
+		t.Fatalf("route by ambiguous lane name: %d %s", resp.StatusCode, raw)
 	}
 }
 

@@ -377,8 +377,10 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane st
 	if lane != "" && pinned == "" {
 		for _, l := range s.storedLanes(ctx, p.tenant) {
 			if l.Name == lane && (l.Origin == norm || l.Origin == "") {
+				if pinned != "" && pinned != l.Worker {
+					return api.WorkerRoute{}, errNoRoute{http.StatusConflict, fmt.Sprintf("lane %s of %s matches more than one worker (%s and %s); name the worker", lane, norm, pinned, l.Worker)}
+				}
 				pinned = l.Worker
-				break
 			}
 		}
 		if pinned == "" {
