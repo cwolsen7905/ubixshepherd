@@ -52,7 +52,8 @@ again, never moves the controller back to an older build. Set these CI variables
 | `HOSTED_DEPLOY_RELEASE` | | The Helm release (default `shepherd`) |
 | `HOSTED_DEPLOY_KUBECONFIG` | | A kubeconfig path on the runner (default: `kubectl`'s own) |
 
-The runner needs `helm` and `kubectl`, with rights to upgrade the release in that namespace.
+The runner needs `kubectl`, with rights to upgrade the release in that namespace. Without
+`helm` on the runner, the script fetches a pinned Helm release and checks its SHA-256 first.
 A StatefulSet does not replace a pod that is not ready, such as one still waiting for its
 owner account; the job then fails and says to delete the old pod. A later `helm upgrade` by
 hand with a values file sets `image.tag` from that file, so keep the file's tag current or
