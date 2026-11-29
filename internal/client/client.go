@@ -33,6 +33,10 @@ type Client struct {
 	// Tenant, when set, is the slug of the tenant every request acts in (sent as
 	// api.TenantHeader); empty leaves the choice to the daemon.
 	Tenant string
+	// Worker, when set, sends every request through that worker of the controller this
+	// client calls: a read to /v1/cluster/workers/{Worker}/read/..., anything else to
+	// .../act/..., with the worker's own answer handed back (throughWorker).
+	Worker string
 	mu     sync.RWMutex
 	base   string
 	token  string
@@ -630,6 +634,14 @@ func (c *Client) send(ctx context.Context, method, path string, body any) (*http
 		}
 		rd = bytes.NewReader(b)
 	}
+	viaWorker := c.Worker != "" && strings.HasPrefix(path, "/v1/") && !strings.HasPrefix(path, api.PathCluster)
+	if viaWorker {
+		suffix := api.WorkerActSuffix
+		if method == http.MethodGet {
+			suffix = api.WorkerReadSuffix
+		}
+		path = api.PathClusterWorkers + "/" + url.PathEscape(c.Worker) + suffix + strings.TrimPrefix(path, "/v1/")
+	}
 	req, err := http.NewRequestWithContext(ctx, method, base+path, rd)
 	if err != nil {
 		return nil, err
@@ -670,7 +682,27 @@ func (c *Client) send(ctx context.Context, method, path string, body any) (*http
 		}
 		return nil, &StatusError{Code: resp.StatusCode, msg: "daemon: " + resp.Status}
 	}
+	if viaWorker {
+		return throughWorker(resp, c.Worker)
+	}
 	return resp, nil
+}
+
+// throughWorker unwraps a controller's answer from a worker (api.WorkerRead) into the
+// worker's own answer, so the caller reads it as if it had asked the worker. A worker
+// that does not serve it is an error that says so.
+func throughWorker(resp *http.Response, worker string) (*http.Response, error) {
+	defer resp.Body.Close()
+	var wr api.WorkerRead
+	if err := json.NewDecoder(resp.Body).Decode(&wr); err != nil {
+		return nil, fmt.Errorf("the controller's answer from %s: %w", worker, err)
+	}
+	if wr.Unsupported {
+		return nil, &StatusError{Code: http.StatusNotImplemented, msg: "daemon: " + wr.Note}
+	}
+	out := *resp
+	out.Body = io.NopCloser(bytes.NewReader(wr.Body))
+	return &out, nil
 }
 
 // StatusError is a daemon's non-2xx answer, with the HTTP status it came with.

@@ -75,3 +75,31 @@ func TestWorkerEnrolment(t *testing.T) {
 		t.Fatalf("removed worker: %+v", ms)
 	}
 }
+
+// A worker's owner is recorded, kept across a restart, and nobody's until set.
+func TestWorkerOwner(t *testing.T) {
+	ctx := context.Background()
+	db, path := open(t)
+	m := db.Workers()
+	if err := m.AddWorker(ctx, "work", "codehash", time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if ms, _ := m.Workers(ctx); ms[0].Owner != 0 {
+		t.Fatalf("a new worker's owner: %d", ms[0].Owner)
+	}
+	if err := m.SetOwner(ctx, "work", 7); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetOwner(ctx, "nobody", 7); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("owner of no worker: %v", err)
+	}
+	db.Close()
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if ms, _ := db.Workers().Workers(ctx); ms[0].Owner != 7 {
+		t.Fatalf("owner after a restart: %d", ms[0].Owner)
+	}
+}

@@ -11,10 +11,11 @@ a laptop behind NAT, a VPN or a work network that allows only outbound HTTPS wor
 
 The controller lists its workers, whether each is connected, which tenant each is in, and
 the repos and agent CLIs each one reports, and it reads a worker's lanes, runs, decisions
-and requests through the link ([Reading a worker](#reading-a-worker)). Each worker stays
-the home of its own lanes: they, their worktrees and runs stay in the worker's daemon. No
-events or actions cross the link yet, and nothing is started on a worker from the
-controller.
+and requests through the link ([Reading a worker](#reading-a-worker)) and acts on them:
+opens a lane, starts, continues and stops a run, answers a decision or a question, closes
+a request ([Acting on a worker](#acting-on-a-worker)). Each worker stays the home of its
+own lanes: they, their worktrees and runs stay in the worker's daemon, and the run happens
+there. No events cross the link yet: the controller sees a worker's state when it reads it.
 
 ## What you need
 
@@ -123,8 +124,10 @@ whatever the controller asks:
 | Workspaces, to find a repo's ids | `GET /v1/workspaces` |
 | Repos of a workspace | `GET /v1/repos?workspace_id=` |
 | Lanes, of a repo with `repo_id` | `GET /v1/lanes?workspace_id=&repo_id=` |
+| A path's workspace, repo and lane | `GET /v1/resolve?path=` |
 | Runs, of a lane with `lane_id` | `GET /v1/runs` |
 | One run | `GET /v1/runs/{id}` |
+| A run's log, redacted as always | `GET /v1/runs/{id}/log` |
 | Decisions, each naming its repo | `GET /v1/decisions` |
 | Requests, each naming its repo | `GET /v1/requests` |
 
@@ -142,7 +145,7 @@ The answer is the worker's, wrapped with how fresh it is:
 | Online, but from before reads | `200` with `unsupported: true` and a `note` naming its version: not an error |
 | Too slow | `504` after 10 seconds; the worker gives the read up at the same deadline |
 
-The last answers are kept in the controller's memory, up to 200 per worker, and forgotten
+The last answers are kept in the controller's memory, up to 200 and 8 MiB per worker, and forgotten
 when the worker is revoked or removed or the controller restarts. A worker is read only in
 the tenant it is in: a caller in another tenant gets the same 404 as for a worker that does
 not exist. The desk and the browser may call it, and a user needs at least the viewer role
@@ -151,6 +154,100 @@ in the tenant.
 On the worker, a read runs as the link principal: Shepherd itself in the worker's default
 tenant, with a viewer's rights, so its role rules refuse every write even if its list
 allowed one. Its own desk, operator token and config are untouched.
+
+## Acting on a worker
+
+An action is the worker's own POST, sent through the link as the person who asked:
+
+```
+POST /v1/cluster/workers/work/act/runs
+Idempotency-Key: 6f1c...
+{"lane_id": 4, "agent": "claude", "prompt": "fix the flaky test"}
+```
+
+is the worker's own `POST /v1/runs` with that body, and the run starts on the worker. The
+answer is wrapped as a read's is, never stale. A worker takes only these actions, and
+refuses anything else with 403, whatever the controller asks:
+
+| Action | The worker's route |
+|---|---|
+| Open a lane | `POST /v1/lanes` |
+| Start a run, or continue one (`continue`) | `POST /v1/runs` |
+| Stop a run | `POST /v1/runs/{id}/stop` |
+| Answer a decision | `POST /v1/decisions/{id}/answer` |
+| Answer a desk question | `POST /v1/questions/{id}/answer` |
+| Close a request | `POST /v1/requests/{id}/close` |
+
+| The worker is | The answer |
+|---|---|
+| Online | Its answer: `status` and `body`, and the same HTTP status |
+| Offline | `503` at once: "work is offline since ...: the action was not sent, and is not queued" |
+| Online, but from before actions | `501` with `unsupported: true` and a `note` naming its version |
+| Too slow | `504` after 10 seconds: the worker may still have done it, so send it again with the same key to get its answer |
+
+- **Who acts.** The call carries the person's name at the controller, their role in the
+  tenant there, and whether a person asked or the controller's desk did on its own. On the
+  worker the action is taken in its default tenant with that role capped at member: an
+  owner or admin at the controller, or its operator token, is a member on the worker, and
+  a viewer stays a viewer, so its role rules refuse a viewer's action again. At the
+  controller the route needs a member already. Answering a decision or a question is the
+  person's: a desk turn the person did not start is refused on the worker, as it is on
+  the worker's own desk.
+- **Crook records the person.** The worker's verdicts for an action name the person in
+  their facts, as `controller_user` (empty for the controller's operator). The action acts
+  for none of the worker's own users, even one with the same name, so it borrows nothing
+  of theirs; a run it starts is started by Shepherd on the worker.
+- **Once per key.** The `Idempotency-Key` header names an action. The worker keeps each
+  key's answer in memory for 10 minutes: the same key again returns the first answer and
+  does nothing, and the same key for a different action is refused with 409. Without the
+  header the controller makes one up, and the answer's `Idempotency-Key` header says it.
+  An action the worker has started is finished even past its deadline, so a retry after a
+  timeout gets its answer rather than doing it twice. Keys are not kept across a worker's
+  restart: a restart ends the runs an action would have touched, and a retry then is a new
+  action the person can see the outcome of.
+- **A body is at most 48 KiB**, so a call always fits the worker's 64 KiB frame limit.
+
+### Which worker
+
+`GET /v1/cluster/route?origin=<a repo's remote>&agent=<agent>&worker=<a lane's worker>`
+says which worker serves a repo for the caller, by its origin (any form of the remote: the
+SSH and HTTPS forms are one repo), with why, and the other workers that could:
+
+1. With `worker`, the lane's own worker: a lane stays on the worker that opened it, so if
+   that worker is offline or no longer has the repo, the answer is `409`, not another
+   worker.
+2. Else the caller's own worker, when it is online with the repo and the agent.
+3. Else the first online worker in the tenant, by name, with the repo and the agent.
+
+A worker is someone's own by its **owner**: the user who added it, or the one named with
+`shepherd worker add <name> --owner USER` (`"owner"` in the HTTP body). A worker added with
+the operator token is nobody's. Settings and `shepherd cluster status --json` show it.
+
+### The controller runs no agent for a worker's repo
+
+When an online worker in the caller's tenant reports a repo, the controller refuses to
+start a run of its own in a lane of that repo (`409`, naming the worker and how to start
+it there). Opening a lane there is not refused, since it starts nothing. While no worker
+with the repo is linked, the controller runs as before: a worker's report lives with its
+link.
+
+### From the command line
+
+`--worker NAME`, before the command, sends every request of that command line through
+the controller's worker: reads to its `read` route, anything else to its `act` route, with
+the worker's own answers handed back. With it, `--workspace` and `--repo` stand for the
+current directory, as they do with `--host`, since the worker's paths are not this
+machine's:
+
+```
+$ shepherd --host https://shepherd.example.com --worker work --workspace ws --repo app \
+    lane run feat-x --agent claude "fix the flaky test"
+$ shepherd --worker work decision answer 12 "use the second option"
+```
+
+A command that needs something off the worker's lists says so with the worker's 403. A
+read of an offline worker answers with its last answer, without saying it is stale; read
+the route itself for `stale` and its age.
 
 ## Tenants
 
@@ -168,7 +265,7 @@ change.
 
 | Command | Where | Does |
 |---|---|---|
-| `shepherd worker add <name>` | controller | Names a worker and shows its enrolment code once |
+| `shepherd worker add <name> [--owner USER]` | controller | Names a worker and shows its enrolment code once; its owner is you, or the user named |
 | `shepherd worker list [--json]` | controller | Lists workers, as `cluster status` does |
 | `shepherd worker revoke <name>` | controller | Deletes its credential and closes its link; `worker add` enrols it again |
 | `shepherd worker remove <name>` | controller | Revoke, and forget the name |
@@ -178,7 +275,7 @@ change.
 
 Adding, revoking, removing and confirming are the person's: the operator token, or a browser
 session signed in with `--allow-settings`. The front desk can read the cluster and nothing
-more. Over HTTP they are `POST /v1/cluster/workers` with `{"name": "..."}`, and
+more. Over HTTP they are `POST /v1/cluster/workers` with `{"name": "...", "owner": "..."}`, and
 `POST /v1/cluster/workers/{name}/revoke`, `/remove` and `/confirm`.
 
 ## Old names
@@ -213,14 +310,16 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
 - Each side ignores a frame type or field it does not know, so the report, the tenant and
   calls were added without moving `api_level`: an older controller drops them, and an older
   worker sends neither.
-- A worker that serves reads names the capability `read` in its hello. The controller then
-  sends `call` frames: an id, a deadline in milliseconds (a duration, so the two clocks
-  need not agree), an idempotency key, a method and a path with its query. The worker
+- A worker that serves reads names the capability `read` in its hello, and one that takes
+  actions names `act`. The controller then sends `call` frames: an id, a deadline in
+  milliseconds (a duration, so the two clocks need not agree), an idempotency key, a method
+  and a path with its query; an action adds its body and `user`, `role` and `actor` (who
+  asked). The worker
   answers each with a `reply` frame carrying the id, the status and the JSON body. Many
   calls share the link at once, matched by id; the worker serves eight at a time and
   queues the rest until their deadline. Past the deadline the controller stops waiting and
   the worker cancels the read and sends nothing; a late reply is dropped. A worker without
-  `read` is never sent a call.
+  the capability is never sent a call for it.
 - A reply carries at most 1 MiB of answer, and the controller reads a worker's frames up
   to that much more than the 64 KiB limit; a bigger answer is refused by the worker with
   502, "read less at once".
@@ -262,11 +361,18 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
 | The worker keeps the allow list, by capability, and the controller sends whatever it is asked | The worker is the lane's home and the one that must say no; a compromised controller cannot widen it |
 | Reads are answered by the worker's own API, as a viewer | The same handlers, tenant views and role rules as every other caller, with writes refused twice over |
 | The last answers are kept in memory, not stored | They show an offline worker's state as it was, marked stale; a copy of a worker's state is the journal's job |
-| `api_level` stays 1 | An older controller never sends a call, and an older worker never names `read`, so neither meets a frame it misreads |
+| `api_level` stays 1 | An older controller never sends a call, and an older worker never names `read` or `act`, so neither meets a frame it misreads |
+| One act route, the POST twin of the read route | One rule (member) and one list, the worker's, as for reads |
+| An action takes the person's role capped at member, and acts for no user of the worker's | The controller can ask for an agent's work and nothing an admin decides; a name that matches a local user borrows nothing of theirs |
+| Idempotency keys are kept in the worker's memory for 10 minutes, not stored | A retry comes within seconds; a restart ends the runs an action would touch, so a key outliving one would guard nothing |
+| An action on an offline worker is refused, not queued | A queued action would run later than the person meant, and the journal that would carry it is a later step |
+| A worker's owner is a user id on the worker's row, set when it is added | The simplest tie to a person that a hosted controller, where only an owner adds workers, can still set for someone else |
+| `--worker` on the CLI rather than routing by repo | A command says which machine it acts on, and nothing moves from one to another without the person saying so |
 
 ## Not here yet
 
-Routing work to a worker by its repos, acting on a worker's repos (calls behind an `act`
-capability), the journal and the thread, offline replay, a read with no worker named that
-covers every worker, and spend across machines are later steps. A worker's own desk and repos are
+Starting and answering from the web UI, events up the link (the journal and the thread),
+offline replay, a read or action that picks its worker by itself, a read with no worker
+named that covers every worker, scope leases for a repo shared by several workers, and
+spend across machines are later steps. A worker's own desk and repos are
 untouched and keep working while it is unlinked.

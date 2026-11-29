@@ -11,6 +11,29 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **The controller acts on a worker through the link.** `POST
+  /v1/cluster/workers/{name}/act/{path}` is the worker's own `POST /v1/{path}`, taken on the
+  worker: open a lane, start, continue or stop a run, answer a decision or a desk question,
+  close a request. Nothing else is taken, whatever the controller asks. The run happens on
+  the worker and reads back through `/read/`, which now also serves `resolve` and a run's
+  log. The call carries the person who asked, by name, with their role there capped at
+  member on the worker (a viewer stays a viewer), and whether a person or the desk asked;
+  Crook on the worker records the person as `controller_user`. An `Idempotency-Key` names
+  an action: the worker keeps each key's answer for 10 minutes and does a repeat once. An
+  action on an offline worker is refused at once, never queued, and an older worker is
+  reported as not taking actions. `GET /v1/cluster/route` says which worker serves a repo by
+  its origin: a lane's own worker, then the caller's own (a worker's owner is the user who
+  added it, or `shepherd worker add --owner USER`), then any online worker in the tenant with
+  the repo and the agent. The controller no longer starts a run of its own in a repo an
+  online worker in the caller's tenant reports. On the command line, `--worker NAME` sends a
+  command's requests through that worker. Interface changes: link capability `act`, call
+  frame fields `user`, `role` and `actor` (and `body` on a call); HTTP `POST
+  /v1/cluster/workers/{name}/act/{path...}` (member), `GET /v1/cluster/route` (viewer), the
+  `Idempotency-Key` header, `owner` on `POST /v1/cluster/workers` and on each worker in `GET
+  /v1/cluster`, and `GET /v1/resolve` and `GET /v1/runs/{id}/log` on the read list; CLI
+  global `--worker` and `shepherd worker add --owner`; a schema migration adds
+  `cluster_members.owner`; `api_level` stays 1. See "Acting on a worker" in
+  [docs/cluster.md](docs/cluster.md).
 - **The controller reads a worker's lanes, runs, decisions and requests through the link.**
   `GET /v1/cluster/workers/{name}/read/{path}` is the worker's own `GET /v1/{path}` with
   the query as it is, answered by the worker's API and returned with whether it is live: a

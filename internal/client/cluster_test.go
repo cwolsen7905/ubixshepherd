@@ -34,3 +34,45 @@ func TestReadWorkerCallsTheReadRoute(t *testing.T) {
 		t.Fatalf("offline: %v", err)
 	}
 }
+
+// With Worker set, a read goes to the controller's read route and an action to its act
+// route, and the worker's own answer comes back; a worker that takes no actions is an
+// error that says so; the cluster's own routes stay the controller's.
+func TestClientThroughAWorker(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.RequestURI())
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/v1/cluster/workers/work/read/"):
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":[{"id":4,"state":"succeeded"}]}`))
+		case strings.HasPrefix(r.URL.Path, "/v1/cluster/workers/work/act/"):
+			w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":{"id":9}}`))
+		case strings.HasPrefix(r.URL.Path, "/v1/cluster/workers/old/"):
+			w.WriteHeader(http.StatusNotImplemented)
+			w.Write([]byte(`{"worker":"old","online":true,"unsupported":true,"note":"old runs 0.9.0","error":"old runs 0.9.0"}`))
+		default:
+			w.Write([]byte(`{"role":"controller"}`))
+		}
+	}))
+	defer srv.Close()
+	c := &Client{base: srv.URL, http: srv.Client(), Worker: "work"}
+	ctx := context.Background()
+	runs, err := c.Runs(ctx, 3, "", 20)
+	if err != nil || len(runs) != 1 || runs[0].ID != 4 {
+		t.Fatalf("runs through the worker: %+v %v", runs, err)
+	}
+	if err := c.StopRun(ctx, 9); err != nil {
+		t.Fatalf("stop through the worker: %v", err)
+	}
+	if cl, err := c.Cluster(ctx); err != nil || cl.Role != "controller" {
+		t.Fatalf("the cluster read: %+v %v", cl, err)
+	}
+	want := []string{"GET /v1/cluster/workers/work/read/runs?lane_id=3&state=&limit=20", "POST /v1/cluster/workers/work/act/runs/9/stop", "GET /v1/cluster"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls:\n%s", strings.Join(got, "\n"))
+	}
+	c.Worker = "old"
+	if err := c.StopRun(ctx, 9); err == nil || !strings.Contains(err.Error(), "0.9.0") {
+		t.Fatalf("an old worker: %v", err)
+	}
+}

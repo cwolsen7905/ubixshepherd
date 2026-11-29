@@ -33,10 +33,12 @@ type globals struct {
 	host, workspace, repo string
 	// tenant is --tenant: the slug of the tenant every request acts in.
 	tenant string
+	// worker is --worker: the controller's worker every request goes through.
+	worker string
 	local  bool
 }
 
-// splitGlobals reads the leading --host, --local, --workspace, --repo and --tenant of a command
+// splitGlobals reads the leading --host, --local, --workspace, --repo, --tenant and --worker of a command
 // line and returns the rest. They are not parsed by each command's own flag set, so
 // every command takes them the same way.
 func splitGlobals(args []string) (globals, []string, error) {
@@ -46,7 +48,7 @@ func splitGlobals(args []string) (globals, []string, error) {
 		if !strings.HasPrefix(args[0], "-") || name == "" {
 			break
 		}
-		dst := map[string]*string{"host": &g.host, "workspace": &g.workspace, "repo": &g.repo, "tenant": &g.tenant}[name]
+		dst := map[string]*string{"host": &g.host, "workspace": &g.workspace, "repo": &g.repo, "tenant": &g.tenant, "worker": &g.worker}[name]
 		switch {
 		case name == "local" && !hasVal:
 			g.local = true
@@ -166,7 +168,7 @@ func selectHost(env Env, g globals) (*remoteHost, error) {
 		return nil, err
 	}
 	if !ok {
-		if g.workspace != "" || g.repo != "" {
+		if (g.workspace != "" || g.repo != "") && g.worker == "" {
 			return nil, errors.New("--workspace and --repo stand in for a current directory that a remote host does not have; select a host with --host")
 		}
 		return nil, nil

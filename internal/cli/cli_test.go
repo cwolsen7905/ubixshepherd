@@ -333,3 +333,23 @@ func TestStandardsInitAndList(t *testing.T) {
 		t.Fatalf("list --json: %v %q", err, out.String())
 	}
 }
+
+// --worker is a global option like --tenant, and with it --workspace and --repo stand for
+// the current directory without a --host.
+func TestWorkerGlobal(t *testing.T) {
+	g, rest, err := splitGlobals([]string{"--worker", "work", "--workspace=ws", "--repo", "app", "lane", "list"})
+	if err != nil || g.worker != "work" || g.workspace != "ws" || g.repo != "app" || strings.Join(rest, " ") != "lane list" {
+		t.Fatalf("globals %+v rest %v err %v", g, rest, err)
+	}
+	if _, _, err := splitGlobals([]string{"--worker"}); err == nil {
+		t.Fatal("--worker with no value parsed")
+	}
+	env := Env{Layout: paths.Layout{Home: t.TempDir()}}
+	if rh, err := selectHost(env, g); err != nil || rh != nil {
+		t.Fatalf("--workspace with --worker and no host: %v %v", rh, err)
+	}
+	g.worker = ""
+	if _, err := selectHost(env, g); err == nil {
+		t.Fatal("--workspace without --host or --worker was taken")
+	}
+}

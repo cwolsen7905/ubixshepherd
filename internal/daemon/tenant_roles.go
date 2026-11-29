@@ -46,6 +46,9 @@ var routeRules = map[string]routeRule{
 	// A read through a worker's link is the tenant's: the handler keeps a caller to the
 	// workers of the tenant it acts in (workerRead).
 	"GET " + api.PathClusterWorkers + "/{name}" + api.WorkerReadSuffix + "{path...}": viewer,
+	// An action through a worker's link is a member's, as the actions it carries are.
+	"POST " + api.PathClusterWorkers + "/{name}" + api.WorkerActSuffix + "{path...}": member,
+	"GET " + api.PathClusterRoute: viewer,
 
 	// The binary and the daemon itself.
 	"GET " + api.PathUpdate:         deployViewer,

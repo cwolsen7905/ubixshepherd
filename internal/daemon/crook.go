@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/crook"
+	"github.com/ubixsys/ubixshepherd/internal/redact"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
@@ -84,9 +86,19 @@ type crookQueued struct {
 	user int64
 }
 
-// queuedFor is the verdict with the tenant and user of the request in ctx.
+// queuedFor is the verdict with the tenant and user of the request in ctx. An action from
+// the controller acts for no user of this daemon's, so the person who asked there is
+// recorded in its facts, as controller_user ("" for the controller's operator).
 func queuedFor(ctx context.Context, e crook.Entry) crookQueued {
 	p := principalOf(ctx)
+	if p.Role == RoleLinkAct {
+		facts := map[string]any{}
+		json.Unmarshal([]byte(e.Facts), &facts)
+		facts["controller_user"] = p.linkUser
+		if b, err := json.Marshal(facts); err == nil {
+			e.Facts = redact.String(string(b))
+		}
+	}
 	return crookQueued{Entry: e, tenant: p.tenant, user: p.actingUser()}
 }
 

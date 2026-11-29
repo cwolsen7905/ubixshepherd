@@ -314,7 +314,7 @@ func TestWorkerRefusesCallsNotOnItsList(t *testing.T) {
 	m := h.worker(t, "")
 	seedWork(t, m)
 	linked(t, h, m)
-	for _, p := range []string{api.PathConfig, api.PathStatus, api.PathRuns + "/1/log", api.PathFeed, api.PathWaiting} {
+	for _, p := range []string{api.PathConfig, api.PathStatus, api.PathRuns + "/1/events", api.PathFeed, api.PathWaiting} {
 		code, got, raw := h.read("", "work", p)
 		if code != http.StatusForbidden || !got.Online || !strings.Contains(got.Error, "this worker does not serve GET "+p) {
 			t.Errorf("%s through the controller: %d %s", p, code, raw)
@@ -322,8 +322,10 @@ func TestWorkerRefusesCallsNotOnItsList(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, c := range []struct{ method, path string }{
-		{"POST", api.PathLanes}, {"HEAD", api.PathLanes}, {"DELETE", api.PathWebSessions},
-		{"POST", api.PathRuns + "/1/stop"}, {"POST", api.PathDecisions + "/1/answer"},
+		{"HEAD", api.PathLanes}, {"DELETE", api.PathWebSessions}, {"PUT", api.PathRuns},
+		{"POST", api.PathLanes + "/1/close"}, {"POST", api.PathRuns + "/1/fix"}, {"POST", api.PathRepos},
+		{"POST", api.PathRequests + "/1/route"}, {"POST", api.PathQuestions + "/1/skip"}, {"POST", api.PathConfigPreview},
+		{"GET", api.PathRuns + "/1/stop"}, {"POST", api.PathDecisions},
 		{"GET", api.PathRuns + "/../config"}, {"GET", "/v1/%63onfig"}, {"GET", "//v1/lanes"},
 		{"GET", "http://elsewhere" + api.PathLanes}, {"GET", api.PathLanes + "/"}, {"GET", api.PathRuns + "/1/../2"},
 		{"GET", "/v1/runs/1#x"}, {"GET", ""}, {"GET", "lanes"}, {"PUT", api.PathConfig},
@@ -339,8 +341,9 @@ func TestWorkerRefusesCallsNotOnItsList(t *testing.T) {
 	}
 }
 
-// The allow list is the router's: each path on it is a GET the worker serves, a viewer
-// may read and the desk may call; and the principal a call runs as cannot write.
+// The allow list is the router's: each read on it is a GET the worker serves and a viewer
+// may make, each action a POST a member may take and no more; and the principal a read
+// runs as cannot write.
 func TestLinkCallListIsReadOnlyRoutes(t *testing.T) {
 	s, _ := newServer(t)
 	routes := allRoutes(s)
@@ -349,10 +352,22 @@ func TestLinkCallListIsReadOnlyRoutes(t *testing.T) {
 			if !slices.Contains(routes, p) {
 				t.Errorf("%s lists %s, which the router does not serve", c, p)
 			}
-			if !strings.HasPrefix(p, "GET ") || routeRules[p] != viewer {
-				t.Errorf("%s lists %s, which is not a viewer's read", c, p)
+			switch c {
+			case api.CapRead:
+				if !strings.HasPrefix(p, "GET ") || routeRules[p] != viewer {
+					t.Errorf("%s lists %s, which is not a viewer's read", c, p)
+				}
+			case api.CapAct:
+				if !strings.HasPrefix(p, "POST ") || routeRules[p] != member {
+					t.Errorf("%s lists %s, which is not a member's action", c, p)
+				}
+			default:
+				t.Errorf("a capability no worker grants: %s", c)
 			}
 		}
+	}
+	if len(linkCallPaths[api.CapAct]) != 6 {
+		t.Fatalf("the act list grew: %v", linkCallPaths[api.CapAct])
 	}
 	p := principal{Role: RoleLinkCall, tenant: store.DefaultTenantID, tenantSlug: "default", role: linkCallRole}
 	if roleVerdict(p, member) == "" || roleVerdict(p, viewer) != "" {

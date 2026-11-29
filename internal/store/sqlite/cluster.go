@@ -41,7 +41,7 @@ func (m workerStore) AddWorker(ctx context.Context, name, codeHash string, until
 
 func (m workerStore) Workers(ctx context.Context) ([]store.Worker, error) {
 	rows, err := m.s.db.QueryContext(ctx, `SELECT name, daemon_id, pending_id, code_hash, code_until, version, api_level,
-		capabilities, created, last_seen, EXISTS (SELECT 1 FROM member_credentials c WHERE c.member = cluster_members.name)
+		capabilities, created, last_seen, EXISTS (SELECT 1 FROM member_credentials c WHERE c.member = cluster_members.name), owner
 		FROM cluster_members ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -51,7 +51,7 @@ func (m workerStore) Workers(ctx context.Context) ([]store.Worker, error) {
 	for rows.Next() {
 		var mb store.Worker
 		var code, until, caps, created, seen string
-		if err := rows.Scan(&mb.Name, &mb.DaemonID, &mb.PendingID, &code, &until, &mb.Version, &mb.APILevel, &caps, &created, &seen, &mb.Enrolled); err != nil {
+		if err := rows.Scan(&mb.Name, &mb.DaemonID, &mb.PendingID, &code, &until, &mb.Version, &mb.APILevel, &caps, &created, &seen, &mb.Enrolled, &mb.Owner); err != nil {
 			return nil, err
 		}
 		if code != "" {
@@ -132,6 +132,17 @@ func (m workerStore) RemoveWorker(ctx context.Context, name string) error {
 // exec runs a write that must touch one worker.
 func (m workerStore) exec(ctx context.Context, q string, args ...any) error {
 	res, err := m.s.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (m workerStore) SetOwner(ctx context.Context, name string, user int64) error {
+	res, err := m.s.db.ExecContext(ctx, `UPDATE cluster_members SET owner = ? WHERE name = ?`, user, name)
 	if err != nil {
 		return err
 	}
