@@ -755,6 +755,9 @@ func powers(prof config.Profile, remote string) Powers {
 // outcome when the agent exits.
 func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out io.Reader, file *os.File) {
 	defer r.wg.Done()
+	// Everything the run writes from here (its gate notes while it runs, then its end's
+	// feed items, spend and usage) is its lane's tenant's.
+	ctx := r.inLaneTenant(context.Background(), lane.ID)
 	logf := NewStampWriter(file, nil) // each line the run writes from here on starts with its time
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
@@ -794,7 +797,7 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 		if out.Show != "" {
 			if !flagged && BypassesHooks(out.Show) {
 				flagged = true
-				r.feed(context.Background(), store.FeedGate, run.ID, "run %d: %s tried to skip git hooks (%s). The push guard is not a boundary: check the lane's branch before approving.", run.ID, lane.Name, clip(strings.TrimSpace(scrub(out.Show, p.token)), 120))
+				r.feed(ctx, store.FeedGate, run.ID, "run %d: %s tried to skip git hooks (%s). The push guard is not a boundary: check the lane's branch before approving.", run.ID, lane.Name, clip(strings.TrimSpace(scrub(out.Show, p.token)), 120))
 			}
 			shown := scrub(out.Show, p.token)
 			fmt.Fprintln(logf, shown)
@@ -808,8 +811,6 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 	// The agent is gone: so is what it could call the daemon with.
 	p.revoke()
 
-	// What the run's end writes (its feed items, spend and usage) is its lane's tenant's.
-	ctx := r.inLaneTenant(context.Background(), lane.ID)
 	now := time.Now().UTC()
 	run.Ended = &now
 	why := "" // set when Shepherd, not the agent's exit code, made the run fail

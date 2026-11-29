@@ -67,3 +67,44 @@ func TestRunWritesLandInItsTenant(t *testing.T) {
 		t.Errorf("the run's tenant's usage: %+v", u.Total)
 	}
 }
+
+// The note a run gets while it runs, for trying to skip git hooks, is its lane's
+// tenant's too, not only what its end writes.
+func TestHookBypassNoteLandsInTheRunsTenant(t *testing.T) {
+	f := newFixture(t, "bypass")
+	ctx := context.Background()
+	raw, err := sql.Open("sqlite", f.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	for _, q := range []string{
+		`INSERT INTO tenants (id, slug, name, created) VALUES (2, 'other', 'Other', '2026-11-27T00:00:00Z')`,
+		`UPDATE workspaces SET tenant_id = 2`,
+	} {
+		if _, err := raw.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run, err := f.runner.Start(ctx, StartRequest{LaneID: f.lane.ID, Agent: "claude", Prompt: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t, run.ID)
+	f.runner.Wait()
+
+	items, _ := f.st.ForTenant(store.DefaultTenantID).Feed(ctx, 0, 1000)
+	for _, it := range items {
+		t.Errorf("the default tenant's feed has %s: %q", it.Kind, it.Text)
+	}
+	theirs, _ := f.st.ForTenant(2).Feed(ctx, 0, 1000)
+	found := false
+	for _, it := range theirs {
+		if it.Kind == store.FeedGate && strings.Contains(it.Text, "tried to skip git hooks") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the run's tenant has no hook-skip note: %+v", theirs)
+	}
+}

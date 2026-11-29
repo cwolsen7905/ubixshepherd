@@ -346,9 +346,9 @@ func (s *Server) owned(pattern string, h http.HandlerFunc) http.HandlerFunc {
 			h(w, r)
 			return
 		}
-		rec := &swapWriter{ResponseWriter: w, code: http.StatusOK}
+		rec := &swapWriter{ResponseWriter: w, sw: sw, code: http.StatusOK}
 		h(rec, r)
-		rec.flush(sw)
+		rec.flush()
 	}
 }
 
@@ -424,20 +424,56 @@ func (sw *swaps) back(text []byte) []byte {
 }
 
 // swapWriter holds an answer until the handler is done, so its sentinels can be swapped
-// back before it is sent.
+// back before it is sent. A handler that flushes (a stream) switches it to passing each
+// write through, swapped as it goes, so a stream answers at once, as it does for an id
+// no row has.
 type swapWriter struct {
 	http.ResponseWriter
-	code int
-	buf  bytes.Buffer
+	sw        *swaps
+	code      int
+	buf       bytes.Buffer
+	streaming bool
 }
 
-func (w *swapWriter) WriteHeader(code int)        { w.code = code }
-func (w *swapWriter) Write(b []byte) (int, error) { return w.buf.Write(b) }
+func (w *swapWriter) WriteHeader(code int) {
+	w.code = code
+	if w.streaming {
+		w.ResponseWriter.WriteHeader(code)
+	}
+}
 
-func (w *swapWriter) flush(sw *swaps) {
+func (w *swapWriter) Write(b []byte) (int, error) {
+	if w.streaming {
+		if _, err := w.ResponseWriter.Write(w.sw.back(b)); err != nil {
+			return 0, err
+		}
+		return len(b), nil
+	}
+	return w.buf.Write(b)
+}
+
+// Flush sends what is held and from then on passes writes through.
+func (w *swapWriter) Flush() {
+	if !w.streaming {
+		w.streaming = true
+		w.ResponseWriter.Header().Del("Content-Length")
+		w.ResponseWriter.WriteHeader(w.code)
+		w.ResponseWriter.Write(w.sw.back(w.buf.Bytes()))
+		w.buf.Reset()
+	}
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Unwrap lets http.ResponseController reach the connection (write deadlines).
+func (w *swapWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *swapWriter) flush() {
+	if w.streaming {
+		return
+	}
 	w.ResponseWriter.Header().Del("Content-Length")
 	w.ResponseWriter.WriteHeader(w.code)
-	w.ResponseWriter.Write(sw.back(w.buf.Bytes()))
+	w.ResponseWriter.Write(w.sw.back(w.buf.Bytes()))
 }
 
 // noun is what a path's {id} names, for the 404's words: "lane" for /v1/lanes/{id}.
