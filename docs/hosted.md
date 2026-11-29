@@ -133,7 +133,7 @@ member of several names the tenant with the `X-Shepherd-Tenant` header, by its s
 header they act in `default` when they are a member of it, and are refused otherwise. A
 tenant they are not a member of is refused with one answer, `no such tenant, or you are not a
 member of it`, whether it exists or not. The operator token, on loopback, acts in `default`
-or in the tenant the header names. Worker and desk tokens act in `default` only.
+or in the tenant the header names. A run's token acts in the tenant of its run's lane, as the user who started the run, and a desk turn's token in the tenant of the desk's workspace, as the user who sent the turn; each is refused another tenant and holds that user's role there. A run or turn Shepherd started is a member. The front desk is the `default` tenant's for now: it sees only that tenant's rows, and another tenant's workspace has no desk.
 
 Every deployment starts with the tenant `default`. More are made with `shepherd tenant`:
 
@@ -181,10 +181,12 @@ and keep-going mode. Only the `default` tenant may call those for now. Kinds of 
 limit routes as before: a browser cannot call an operator-only route at any role.
 
 A row of another tenant is answered `404`, as a row that does not exist, whether a route names
-it in its path or in its body. Background work (the forge watcher, routing, muster and the
-front desk) still runs over every tenant's rows, so a feed item it writes about another
-tenant's lane lands in `default`'s feed for now. The front desk, which is `default`'s, hears
-only of runs, decisions and requests in `default`.
+it in its path, its query or its body, and with the same words as an id no row has. Work
+Shepherd does on its own (a run's start and end, routing, the forge watcher, muster and
+keep-going) writes in the tenant of the row it is about, and budgets count each tenant's
+spend apart. The front desk, which is `default`'s, hears only of runs, decisions and
+requests in `default`. One gap remains: a lane's scope widened from an answered decision
+notes it in `default`'s feed.
 
 ## Using the CLI against a hosted daemon
 

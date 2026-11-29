@@ -157,6 +157,11 @@ func (s *Server) resolveTenant(r *http.Request, p principal) (principal, int, er
 					pick = def.Slug
 				}
 			}
+			if pick == "" && r.Method == http.MethodGet && r.URL.Path == api.PathTenants {
+				// The tenant list answers from the caller's memberships, whichever tenant
+				// they act in, and it is how they learn which one to name.
+				pick = members[0].Tenant
+			}
 			if pick == "" {
 				return p, http.StatusBadRequest, fmt.Errorf("you are a member of several tenants: name one with the %s header (shepherd --tenant)", api.TenantHeader)
 			}

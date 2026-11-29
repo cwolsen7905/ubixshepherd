@@ -154,6 +154,11 @@ func TestTenantListIsTheCallersOwn(t *testing.T) {
 	if got := rig.slugs(t, "olga", "acme"); got != "other:owner acme:owner" {
 		t.Errorf("olga lists %q after she is made acme's owner", got)
 	}
+	// In two tenants and not in default, she still lists them without naming one: the
+	// list is how she finds out which to name.
+	if got := rig.slugs(t, "olga", ""); got != "other:owner acme:owner" {
+		t.Errorf("olga, naming no tenant, lists %q", got)
+	}
 	if code, out := rig.as(t, "olga", "acme", http.MethodGet, api.PathWorkspaces, nil); code != http.StatusOK {
 		t.Errorf("acme's owner reads its workspaces: %d %s", code, out)
 	}

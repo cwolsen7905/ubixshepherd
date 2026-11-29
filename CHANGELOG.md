@@ -46,6 +46,14 @@ protocol) is listed under **Interface changes** in the release that makes it.
   deployment route, gets 403, a tenant the caller is not a member of gets 403, and one the
   operator names that does not exist 404; CLI global option `--tenant SLUG`. See "Tenants
   and roles" in [docs/hosted.md](docs/hosted.md).
+- **Tenants can be added.** `shepherd tenant add <slug> [--name N] [--owner USER]`, `list`,
+  `rename` and `remove` manage the deployment's tenants. An owner of `default`, or the
+  operator token, makes, renames and removes them; each user lists the tenants they are a
+  member of, without naming one. Removal refuses `default` and any tenant that holds work;
+  `--force` takes only its memberships with it. Interface changes: new CLI command
+  `shepherd tenant`, and HTTP routes `GET /v1/tenants`, `POST /v1/tenants`,
+  `POST /v1/tenants/{slug}/rename` and `POST /v1/tenants/{slug}/remove`. See "Tenants and
+  roles" in [docs/hosted.md](docs/hosted.md).
 - **Run and desk tokens act in their own tenant, for a user.** An agent's token acts in the
   tenant of its run's lane, as the user who started the run, and a desk turn's token in the
   tenant of the desk's workspace, as the user who sent the turn; each is refused another
