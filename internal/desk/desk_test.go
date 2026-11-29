@@ -55,13 +55,15 @@ printf '{"type":"result","subtype":"success","total_cost_usd":%s,"modelUsage":{"
 type fakeTokens struct {
 	mu      sync.Mutex
 	minted  []bool // human, per mint
+	fors    []TokenFor
 	revoked int
 }
 
-func (f *fakeTokens) MintDeskTurn(human bool, session string, turn int64) (string, error) {
+func (f *fakeTokens) MintDeskTurn(t TokenFor) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.minted = append(f.minted, human)
+	f.minted = append(f.minted, t.Human)
+	f.fors = append(f.fors, t)
 	return fmt.Sprintf("desk-token-%d", len(f.minted)), nil
 }
 func (f *fakeTokens) RevokeToken(string) { f.mu.Lock(); f.revoked++; f.mu.Unlock() }
@@ -495,5 +497,24 @@ func TestBriefMentionsArtifactTools(t *testing.T) {
 		if !strings.Contains(Brief, want) {
 			t.Errorf("Brief lacks %q", want)
 		}
+	}
+}
+
+// A person's turn mints its token for the desk's workspace and the user who sent it.
+func TestTurnTokenIsForTheSender(t *testing.T) {
+	r := newRig(t, nil)
+	d := r.desk(t)
+	id, _, err := d.SendWith(context.Background(), "hello there", SendOpts{User: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.waitEnded(t, 1)
+	r.tok.mu.Lock()
+	defer r.tok.mu.Unlock()
+	if len(r.tok.fors) != 1 {
+		t.Fatalf("tokens minted: %+v", r.tok.fors)
+	}
+	if f := r.tok.fors[0]; !f.Human || f.Turn != id || f.Workspace != r.ws.ID || f.User != 42 || f.Session == "" {
+		t.Errorf("token for %+v, want a human turn %d of workspace %d for user 42", f, id, r.ws.ID)
 	}
 }

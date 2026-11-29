@@ -509,7 +509,8 @@ func (r *Runner) askConversation(ctx context.Context, q store.Request, c store.C
 		defer r.wg.Done()
 		ctx := context.Background()
 		a, err := ask(ctx, c, prompt)
-		r.Spend(ctx, store.Spend{Source: "session", USD: a.USD})
+		// The asking run's spend, in its tenant.
+		r.Spend(r.inRunTenant(ctx, q.FromRun), store.Spend{Source: "session", USD: a.USD})
 		reply := a.Text
 		if err != nil {
 			reply = "The conversation could not answer: " + err.Error()

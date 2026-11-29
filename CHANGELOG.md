@@ -46,6 +46,17 @@ protocol) is listed under **Interface changes** in the release that makes it.
   deployment route, gets 403, a tenant the caller is not a member of gets 403, and one the
   operator names that does not exist 404; CLI global option `--tenant SLUG`. See "Tenants
   and roles" in [docs/hosted.md](docs/hosted.md).
+- **Run and desk tokens act in their own tenant, for a user.** An agent's token acts in the
+  tenant of its run's lane, as the user who started the run, and a desk turn's token in the
+  tenant of the desk's workspace, as the user who sent the turn; each is refused another
+  tenant, and holds the role that user has there now (a run or turn Shepherd started is a
+  member; a turn the operator sent is the operator's). What a run does through the API
+  lands in its tenant, with its feed items, and spend is recorded in the tenant of the run
+  it names or of the request. Crook's verdicts record the user. Another tenant's id now
+  answers exactly as an id no row has, wherever a request names it. The front desk reads
+  and writes only the default tenant's rows, and another tenant's workspace has no desk.
+  Interface changes: run field `started_by` and Crook verdict field `user` in HTTP answers;
+  a store migration adds `runs.started_by` and `crook_verdicts.user_id`.
 - A Helm chart for Kubernetes in `deploy/charts/shepherd/`: the StatefulSet, Service,
   Ingress, NetworkPolicy and backup CronJob, with the host name, issuer, storage class,
   pull secret and private egress as values, an optional ExternalSecret for the credentials,

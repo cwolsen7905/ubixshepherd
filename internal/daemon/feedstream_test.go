@@ -142,7 +142,7 @@ func TestFeedStreamHeartbeatAndLimit(t *testing.T) {
 		t.Errorf("a stream past the limit: %d, want 503", code)
 	}
 	// A scoped token: the desk may follow the feed, a worker may not.
-	tok, _ := s.MintWorker(1)
+	tok := workerFor(t, s)
 	if _, code := rawStream(t, ts.URL+api.PathFeedStream, tok, nil); code != http.StatusForbidden {
 		t.Errorf("worker: %d, want 403", code)
 	}

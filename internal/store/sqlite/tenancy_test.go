@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -178,6 +179,7 @@ func undoTenants(t *testing.T, db *DB) {
 func undoUsers(t *testing.T, db *DB) {
 	t.Helper()
 	ctx := context.Background()
+	undoActedBy(t, db)
 	qs := []string{}
 	for _, tbl := range []string{"account_factors", "account_recovery", "device_tokens", "web_sessions"} {
 		qs = append(qs, `DROP INDEX `+tbl+`_user`, `ALTER TABLE `+tbl+` DROP COLUMN user_id`)
@@ -191,6 +193,17 @@ func undoUsers(t *testing.T, db *DB) {
 	}
 }
 
+// undoActedBy takes out the columns that record who acted (runs.started_by and
+// crook_verdicts.user_id), for tests that step the schema back over them.
+func undoActedBy(t *testing.T, db *DB) {
+	t.Helper()
+	for _, q := range []string{`ALTER TABLE runs DROP COLUMN started_by`, `ALTER TABLE crook_verdicts DROP COLUMN user_id`} {
+		if _, err := db.db.ExecContext(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+}
+
 // notRefs are id-looking columns of tenant tables that do not hold the id of a tenant row,
 // each with why. Anything else that looks like an id must be the table's via, tenant_id,
 // or a declared ref in tableTenancy.
@@ -199,6 +212,7 @@ var notRefs = map[string]string{
 	"muster_items.subject_id":    "polymorphic by subject_kind; resolved through the reader's own tenant's view like feed.ref",
 	"topic_links.ref":            "text naming a thing by kind (a lane name, an MR); not a row id",
 	"memberships.user_id":        "a user, which belongs to the deployment, not to a tenant",
+	"crook_verdicts.user_id":     "the user the actor acted for, which belongs to the deployment, not to a tenant",
 	"artifact_links.ref":         "text whose meaning is its kind (a decision or topic id); listings follow it only to artifacts filtered by their own tenant",
 	"cluster_members.daemon_id":  "the worker daemon's own id, not a row",
 	"cluster_members.pending_id": "a daemon id waiting for confirmation, not a row",
@@ -271,5 +285,62 @@ func TestForTenantRefusesNoTenant(t *testing.T) {
 	}
 	if got := db.ForTenant(3).Tenant(); got != 3 {
 		t.Fatalf("ForTenant(3).Tenant() = %d", got)
+	}
+}
+
+// TenantOf names the tenant a row is in, through the store's view: the unscoped store sees
+// every tenant's, a tenant's view only its own. A run keeps who started it and a verdict
+// the user it was for.
+func TestTenantOfAndWhoActed(t *testing.T) {
+	ctx := context.Background()
+	db, _ := open(t)
+	if _, err := db.db.ExecContext(ctx, `INSERT INTO tenants (id, slug, name, created) VALUES (2, 'other', 'Other', '2026-11-27T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	a, b := db.ForTenant(1), db.ForTenant(2)
+	wa, wb := seedTenant(t, a, "a"), seedTenant(t, b, "b")
+	for _, c := range []struct {
+		table  string
+		id     int64
+		tenant int64
+	}{
+		{"workspaces", wa.ws, 1}, {"workspaces", wb.ws, 2}, {"repos", wb.repo, 2}, {"lanes", wb.lane, 2},
+		{"runs", wa.run, 1}, {"runs", wb.run, 2}, {"decisions", wb.dec, 2}, {"requests", wb.req, 2},
+		{"next_items", wb.next, 2}, {"topics", wb.topic, 2},
+	} {
+		if got, err := db.TenantOf(ctx, c.table, c.id); err != nil || got != c.tenant {
+			t.Errorf("TenantOf(%s %d) = %d, %v; want %d", c.table, c.id, got, err, c.tenant)
+		}
+		own, other := a, b
+		if c.tenant == 2 {
+			own, other = b, a
+		}
+		if got, err := own.TenantOf(ctx, c.table, c.id); err != nil || got != c.tenant {
+			t.Errorf("own view: TenantOf(%s %d) = %d, %v", c.table, c.id, got, err)
+		}
+		if _, err := other.TenantOf(ctx, c.table, c.id); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("the other tenant's view: TenantOf(%s %d) = %v, want ErrNotFound", c.table, c.id, err)
+		}
+	}
+	if _, err := db.TenantOf(ctx, "runs", 99999); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("TenantOf a missing run = %v, want ErrNotFound", err)
+	}
+
+	run, err := b.CreateRun(ctx, store.Run{LaneID: wb.lane, Agent: "claude", State: store.RunRunning, StartedBy: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.Run(ctx, run.ID); got.StartedBy != 7 {
+		t.Errorf("run started by %d, want 7", got.StartedBy)
+	}
+	v, err := b.AddCrookVerdict(ctx, store.CrookVerdict{Action: "lane_open", Kind: "proceed", Rule: "r", Run: run.ID, User: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := b.CrookVerdict(ctx, v.ID); got.User != 7 {
+		t.Errorf("verdict for user %d, want 7", got.User)
+	}
+	if got, _ := db.TenantOf(ctx, "crook_verdicts", v.ID); got != 2 {
+		t.Errorf("verdict in tenant %d, want 2", got)
 	}
 }

@@ -13,7 +13,7 @@ import (
 // crookTime is fixed width, so stored times compare as text.
 const crookTime = "2006-01-02T15:04:05.000000000Z"
 
-const crookCols = `id, at, action, actor, kind, rule, rule_version, stage, reason, repo, lane, run_id, facts`
+const crookCols = `id, at, action, actor, kind, rule, rule_version, stage, reason, repo, lane, run_id, facts, user_id`
 
 func (s *DB) AddCrookVerdict(ctx context.Context, v store.CrookVerdict) (store.CrookVerdict, error) {
 	if v.At.IsZero() {
@@ -27,9 +27,9 @@ func (s *DB) AddCrookVerdict(ctx context.Context, v store.CrookVerdict) (store.C
 		return v, err
 	}
 	res, err := s.db.ExecContext(ctx, `INSERT INTO crook_verdicts
-		(at, action, actor, kind, rule, rule_version, stage, reason, repo, lane, run_id, facts, tenant_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		v.At.Format(crookTime), v.Action, v.Actor, v.Kind, v.Rule, v.RuleVersion, v.Stage, v.Reason, v.Repo, v.Lane, v.Run, v.Facts, s.newRowTenant())
+		(at, action, actor, kind, rule, rule_version, stage, reason, repo, lane, run_id, facts, user_id, tenant_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.At.Format(crookTime), v.Action, v.Actor, v.Kind, v.Rule, v.RuleVersion, v.Stage, v.Reason, v.Repo, v.Lane, v.Run, v.Facts, v.User, s.newRowTenant())
 	if err != nil {
 		return v, err
 	}
@@ -42,7 +42,7 @@ type rowScanner interface{ Scan(...any) error }
 func scanCrook(r rowScanner) (store.CrookVerdict, error) {
 	var v store.CrookVerdict
 	var at string
-	err := r.Scan(&v.ID, &at, &v.Action, &v.Actor, &v.Kind, &v.Rule, &v.RuleVersion, &v.Stage, &v.Reason, &v.Repo, &v.Lane, &v.Run, &v.Facts)
+	err := r.Scan(&v.ID, &at, &v.Action, &v.Actor, &v.Kind, &v.Rule, &v.RuleVersion, &v.Stage, &v.Reason, &v.Repo, &v.Lane, &v.Run, &v.Facts, &v.User)
 	v.At = parseTime(at)
 	return v, err
 }

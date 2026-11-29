@@ -135,10 +135,7 @@ func TestStatusDetailAccess(t *testing.T) {
 		t.Errorf("no session: %d", resp.StatusCode)
 	}
 
-	worker, err := s.MintWorker(7)
-	if err != nil {
-		t.Fatal(err)
-	}
+	worker := workerFor(t, s)
 	req, _ := http.NewRequest("GET", base+detailPath, nil)
 	req.Header.Set("Authorization", "Bearer "+worker)
 	wresp, err := http.DefaultClient.Do(req)

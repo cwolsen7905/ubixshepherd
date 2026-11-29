@@ -128,7 +128,7 @@ func TestDrainRefusesANegativeTimeout(t *testing.T) {
 		t.Errorf("huge timeout: %d", code)
 	}
 	// An agent's token cannot drain the daemon.
-	worker, _ := s.MintWorker(1)
+	worker := workerFor(t, s)
 	if code := call(t, ts, worker, "POST", api.PathDrain, api.DrainRequest{TimeoutSeconds: 1}, nil); code != http.StatusForbidden {
 		t.Errorf("worker drains: %d", code)
 	}

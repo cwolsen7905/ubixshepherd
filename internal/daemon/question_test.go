@@ -23,7 +23,7 @@ func TestDeskQuestionsLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The desk, in a turn the system started, opens two questions in turn 11.
-	system, _ := s.MintDeskTurn(false, "", 11)
+	system, _ := s.mintTurn(false, "", 11)
 	var q1, q2 store.Question
 	if code := call(t, ts, system, "POST", api.PathQuestions, api.QuestionOpen{Text: "Ship the config change?"}, &q1); code != http.StatusCreated {
 		t.Fatalf("open: %d", code)
@@ -58,7 +58,7 @@ func TestDeskQuestionsLifecycle(t *testing.T) {
 
 	// In a turn the person started, the desk marks it answered by that turn, and can
 	// not name another.
-	human, _ := s.MintDeskTurn(true, "", 14)
+	human, _ := s.mintTurn(true, "", 14)
 	var got store.Question
 	if code := call(t, ts, human, "POST", api.PathQuestion(q1.ID)+"/answer", api.QuestionAnswer{AnsweredTurn: 3}, &got); code != http.StatusOK {
 		t.Fatalf("answer: %d", code)
@@ -252,7 +252,7 @@ func TestDeskQuestionLinksALaneAndAnItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	system, _ := s.MintDeskTurn(false, "", 5)
+	system, _ := s.mintTurn(false, "", 5)
 
 	// Linked to a lane and an item: the repo is taken from them.
 	var q store.Question

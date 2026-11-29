@@ -307,7 +307,7 @@ func TestKeepGoingEndpointOriginRule(t *testing.T) {
 	s, ts, _, ws, lane := keepSetup(t)
 	human, _ := s.MintDesk(true, "sess")
 	system, _ := s.MintDesk(false, "sess")
-	worker, _ := s.MintWorker(99)
+	worker := workerOn(t, s, lane.ID)
 	on := api.KeepGoingSet{WorkspaceID: ws.ID, On: true}
 	off := api.KeepGoingSet{WorkspaceID: ws.ID}
 	var st api.KeepGoingStatus

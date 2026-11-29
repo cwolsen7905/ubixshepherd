@@ -152,6 +152,7 @@ func rd(v any, err error) leakRead {
 // leakReads are every read of store.Store, taken with one tenant's own ids.
 var leakReads = map[string]func(context.Context, store.Store, leakWorld) leakRead{
 	"Workspaces":   func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.Workspaces(c)) },
+	"TenantOf":     func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.TenantOf(c, "runs", w.run)) },
 	"Repos":        func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.Repos(c, w.ws)) },
 	"AllRepos":     func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.AllRepos(c, w.ws)) },
 	"Repo":         func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.Repo(c, w.repo)) },

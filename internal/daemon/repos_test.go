@@ -218,7 +218,7 @@ func TestListReposStates(t *testing.T) {
 
 func TestReposRoles(t *testing.T) {
 	s, ts, _, app := repoWorkspace(t)
-	worker, _ := s.MintWorker(1)
+	worker := workerIn(t, s, app.ID)
 	for _, c := range []struct{ method, path string }{
 		{"GET", api.PathRepos},
 		{"POST", api.PathRepos},
