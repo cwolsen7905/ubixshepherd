@@ -54,13 +54,29 @@ was="$(k get "$sts" -o jsonpath='{.spec.template.spec.containers[0].image}')"
 image="${was%:*}:$TAG"
 echo "deploy-hosted: $RELEASE in $NS, $was -> $image"
 
+# ours prints name=<new image> for each container and init container of an object whose
+# image is Shepherd's (any tag), and nothing for the others, such as the backup's kubectl
+# snapshot container, which keep their own image.
+ours() {
+	local spec="$2"
+	k get "$1" -o jsonpath="{range ${spec}.initContainers[*]}{.name}={.image}{\"\\n\"}{end}{range ${spec}.containers[*]}{.name}={.image}{\"\\n\"}{end}" |
+		while IFS='=' read -r name img; do
+			if [ "${img%:*}" = "${was%:*}" ]; then echo "$name=$image"; fi
+		done
+}
+
 # The backup first, so it never runs older than the store the new pod may upgrade.
 for cj in $(k get cronjob -l "$sel" -o name); do
-	k set image "$cj" "*=$image" >/dev/null
-	echo "deploy-hosted: $cj -> $image"
+	set -- $(ours "$cj" .spec.jobTemplate.spec.template.spec)
+	[ $# -gt 0 ] || continue
+	k set image "$cj" "$@" >/dev/null
+	echo "deploy-hosted: $cj: $*"
 done
+set -- $(ours "$sts" .spec.template.spec)
+[ $# -gt 0 ] || { echo "deploy-hosted: no container of $sts runs ${was%:*}" >&2; exit 1; }
 k annotate "$sts" --overwrite "shepherd.ubixsys.com/deployed-tag=$TAG" >/dev/null
-k set image "$sts" "*=$image" >/dev/null
+k set image "$sts" "$@" >/dev/null
+echo "deploy-hosted: $sts: $*"
 
 if ! k rollout status "$sts" --timeout="$TIMEOUT"; then
 	echo "deploy-hosted: $sts did not roll out in $TIMEOUT. A pod that was not ready is not replaced:" >&2
