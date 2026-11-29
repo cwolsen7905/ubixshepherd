@@ -57,7 +57,8 @@ repo checklist still previews.
 | Caller | Read and preview | Save |
 |---|---|---|
 | Operator token (the CLI, `curl`) | yes | yes |
-| Browser session | yes | only if its sign-in link asked for it |
+| Browser session from a sign-in link (`shepherd web`) | yes | only if its sign-in link asked for it |
+| Browser session from a hosted login | an admin or owner of `default` | only an owner of `default` |
 | Front desk, agents | no | no |
 
 A browser session is read-only by default. `POST /v1/web/signin` takes an optional body
@@ -66,6 +67,11 @@ as `shepherd web --allow-settings`. The flag lives with the session in daemon me
 and ends with it: after a daemon restart, a session reloaded from the store reads but
 cannot save, so sign in again. The UI says so when the session cannot save, and still
 lets you review the diff a save would make.
+
+On a hosted daemon a login's session may save only when its user is an owner of the
+`default` tenant, and a save is refused to any user whose role is lower, whatever their
+session allows: the config holds every repo's permission mode and autonomy, for every
+tenant.
 
 The front desk is never given these routes: it could otherwise widen its own autonomy.
 
@@ -100,7 +106,7 @@ check as at daemon start, unknown keys included) before anything is written.
 
 | Status | Meaning |
 |---|---|
-| 403 | The caller may not save (a browser session not signed in with `allow_settings`, or the desk or a worker) |
+| 403 | The caller may not save (a browser session not signed in with `allow_settings`, a hosted user who is not an owner of `default`, or the desk or a worker) |
 | 409 | The file changed on disk since `etag` was read |
 | 422 | The result is not a valid config; `problems` says why |
 | 428 | The change needs confirming; `risky` lists the paths to send back in `confirm` |

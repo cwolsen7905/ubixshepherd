@@ -171,13 +171,15 @@ locally or over `--host`. The web UI sends none, so it works in a user's only te
 |---|---|
 | viewer | Read: lanes, runs, decisions, the feed, history, spend; sign out their own sessions and devices |
 | member | What a viewer may, and open, close and ship lanes, start and stop runs, answer decisions, add next-up items, topics and questions, approve check files, talk to the front desk |
-| admin | What a member may, and change the tenant's settings, repos and workspaces, approve project briefs, and edit the daemon's config |
-| owner | What an admin may; an owner of `default` also adds, renames and removes tenants |
+| admin | What a member may, and change the tenant's settings, repos and workspaces, and approve project briefs; an admin of `default` also reads the daemon's config and previews a change to it |
+| owner | What an admin may; an owner of `default` also saves the daemon's config, enrols and removes cluster workers, dismisses and installs updates, runs artifact retention, and adds, renames and removes tenants |
 
 Each route's least role is in one table in the daemon, and a route missing from it is never
 served. Some routes are the deployment's rather than a tenant's: the config file, the
 release check and upgrade, the cluster, sign-in links, users and tenants, the front desk
-and keep-going mode. Only the `default` tenant may call those for now. Kinds of token still
+and keep-going mode. Only the `default` tenant may call those for now, and every one of
+them that changes the deployment needs an owner of `default`: the config and the cluster
+are every tenant's, so an admin of `default` changes their own tenant and not those. Kinds of token still
 limit routes as before: a browser cannot call an operator-only route at any role.
 
 A row of another tenant is answered `404`, as a row that does not exist, whether a route names

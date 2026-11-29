@@ -39,7 +39,10 @@ protocol) is listed under **Interface changes** in the release that makes it.
   there: a user in one tenant gets it, a user in several names one with the
   `X-Shepherd-Tenant` header or `shepherd --tenant SLUG`, and the operator token acts in
   `default` or the tenant it names. Viewers read; members open lanes, start runs and answer
-  decisions; admins change the tenant's settings, repos, workspaces and briefs. Another
+  decisions; admins change the tenant's settings, repos, workspaces and briefs; changing the
+  deployment itself (its config file, upgrade, shutdown, cluster workers, sign-in, users and
+  tenants) needs an owner of `default`, and only such an owner's hosted login may save
+  settings. Another
   tenant's rows answer 404, and the daemon's own routes (config, upgrade, cluster, users, the
   front desk) are the `default` tenant's for now. Interface changes: HTTP requests take an
   optional `X-Shepherd-Tenant` header; a role too low, or a tenant other than `default` on a
