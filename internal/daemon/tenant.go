@@ -118,6 +118,13 @@ func (s *Server) resolveTenant(r *http.Request, p principal) (principal, int, er
 			return p, http.StatusForbidden, err
 		}
 		return set(home, role), 0, nil
+	case RoleLinkCall:
+		// A call from this worker's controller: the system principal in the default
+		// tenant, the one a daemon on its own keeps its repos in, with a viewer's rights.
+		if want != "" && want != def.Slug {
+			return p, http.StatusForbidden, errNoTenant
+		}
+		return set(def, linkCallRole), 0, nil
 	case RoleWeb:
 	default:
 		// The operator, on loopback: the system principal.
@@ -313,6 +320,9 @@ func (s *Server) owned(pattern string, h http.HandlerFunc) http.HandlerFunc {
 		}
 	}
 	body := ownedBody[pattern]
+	if foreignIDs[pattern] {
+		return h
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if principalOf(r.Context()).tenant <= 0 {
 			h(w, r)
@@ -355,6 +365,13 @@ func (s *Server) owned(pattern string, h http.HandlerFunc) http.HandlerFunc {
 		h(rec, r)
 		rec.flush()
 	}
+}
+
+// foreignIDs are routes whose ids are another daemon's: a read through a worker's link
+// names the worker's rows, which this store's tenants say nothing of. The route keeps the
+// caller to its own tenant's workers itself (workerRead).
+var foreignIDs = map[string]bool{
+	"GET " + api.PathClusterWorkers + "/{name}" + api.WorkerReadSuffix + "{path...}": true,
 }
 
 // ownedFields are the query and body fields that name a tenant's row by id, and what

@@ -32,6 +32,8 @@ func TestRepoFramesRoundTrip(t *testing.T) {
 		{Type: api.FrameHello, DaemonID: "c1", Version: "1.2.0", APILevel: 1, Capabilities: []string{api.CapStatus}, Tenant: "default"},
 		{Type: api.FrameRepos, Repos: []api.LinkRepo{{Origin: "github.com/o/lib", Name: "lib"}}, Agents: []string{"opencode"}},
 		{Type: api.FrameRepos},
+		{Type: api.FrameCall, CallID: "c1", DeadlineMS: 10000, Key: "k1", Method: "GET", Path: "/v1/lanes?workspace_id=1"},
+		{Type: api.FrameReply, CallID: "c1", Status: 200, Body: json.RawMessage(`[{"id":1}]`)},
 	} {
 		raw, err := json.Marshal(f)
 		if err != nil {

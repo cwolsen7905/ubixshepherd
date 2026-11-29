@@ -1,6 +1,9 @@
 package api
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // The cluster's routes (docs/cluster.md): a controller, and workers that link to it.
 const (
@@ -19,6 +22,10 @@ const (
 	PathClusterMembersOld = "/v1/cluster/members"
 	// PathClusterJoin asks this daemon to enrol with a controller (POST).
 	PathClusterJoin = "/v1/cluster/join"
+	// WorkerReadSuffix follows a worker's name under PathClusterWorkers for a read through
+	// its link: GET /v1/cluster/workers/{name}/read/lanes?... is the worker's own
+	// GET /v1/lanes?..., answered as a WorkerRead.
+	WorkerReadSuffix = "/read/"
 )
 
 // ClusterAPILevel is what this build tells a controller or worker about the link's own
@@ -166,13 +173,14 @@ type ClusterJoined struct {
 // LinkFrame is one message on the link, a JSON text message. The worker opens with a
 // hello and the controller answers with its own; once the worker accepts that hello it
 // sends its report in a repos frame and a status, then a status at each ping and a repos
-// frame whenever its repos or agents change. No frame names a
-// role, so a worker and a controller from either side of the hub and member rename read
-// each other's frames.
+// frame whenever its repos or agents change. A controller sends a worker that names
+// CapRead call frames, each answered by a reply. No frame names a role, so a worker and a
+// controller from either side of the hub and member rename read each other's frames.
 //
 // Each side ignores a frame type and a field it does not know, so a newer peer adds both
 // without moving ClusterAPILevel: an older controller drops a repos frame and the
-// fields below, and an older worker sends neither and says so by not naming CapRepos.
+// fields below, and an older worker sends neither and says so by not naming CapRepos. An
+// older worker names no CapRead, so it is never sent a call it would leave unanswered.
 type LinkFrame struct {
 	Type         string   `json:"type"`
 	DaemonID     string   `json:"daemon_id,omitempty"`
@@ -191,10 +199,29 @@ type LinkFrame struct {
 	Repos          []LinkRepo `json:"repos,omitempty"`
 	Agents         []string   `json:"agents,omitempty"`
 	ReposTruncated int        `json:"repos_truncated,omitempty"`
+	// A call (FrameCall, controller to worker) asks the worker to serve one request of its
+	// own API: CallID matches its reply, DeadlineMS is how long the controller waits from
+	// sending it (a duration, so the two clocks need not agree), Key is its idempotency
+	// key, and Method and Path (with any query) are the request. A reply (FrameReply)
+	// carries the CallID, the answer's Status and its JSON Body. Many calls share the link
+	// at once, matched by CallID.
+	CallID     string          `json:"call_id,omitempty"`
+	DeadlineMS int64           `json:"deadline_ms,omitempty"`
+	Key        string          `json:"idempotency_key,omitempty"`
+	Method     string          `json:"method,omitempty"`
+	Path       string          `json:"path,omitempty"`
+	Status     int             `json:"status,omitempty"`
+	Body       json.RawMessage `json:"body,omitempty"`
 }
 
-// LinkReadLimit is the largest frame either side reads; a bigger one closes the link.
-const LinkReadLimit = 64 << 10
+// LinkReadLimit is the largest frame either side reads; a bigger one closes the link. A
+// controller reads a worker's frames up to LinkReplyLimit, so a reply can carry an answer
+// of up to MaxReplyBody; a worker never sends a bigger one.
+const (
+	LinkReadLimit  = 64 << 10
+	MaxReplyBody   = 1 << 20
+	LinkReplyLimit = MaxReplyBody + LinkReadLimit
+)
 
 // A worker's report is capped so its repos frame always fits LinkReadLimit, whatever the
 // peer's version: at most MaxReportRepos repos, and at most MaxReportBytes of them as
@@ -216,6 +243,9 @@ const (
 	FrameHello  = "hello"
 	FrameStatus = "status"
 	FrameRepos  = "repos"
+	// FrameCall and FrameReply are a call down the link and its answer.
+	FrameCall  = "call"
+	FrameReply = "reply"
 )
 
 // Link capabilities, named in a hello.
@@ -224,4 +254,34 @@ const (
 	CapStatus = "status"
 	// CapRepos says a worker reports its repos and agents, in repos frames.
 	CapRepos = "repos"
+	// CapRead says a worker serves calls that read its lanes, runs, decisions and
+	// requests (the paths it lists for it). A worker without it is never sent a call.
+	CapRead = "read"
 )
+
+// WorkerRead is a read through a worker's link: GET
+// /v1/cluster/workers/{name}/read/{path}. Body is the worker's own answer to GET
+// /v1/{path}, as it gave it, and Status its code, which the controller answers with.
+//
+// While the worker is offline, the controller answers with the last answer it had to the
+// same read, Stale and AgeSeconds old, and Note says since when the worker is offline; with
+// none it answers 503, "offline since". A worker whose version serves no reads is
+// Unsupported, with a Note, and no Body: that is not an error.
+type WorkerRead struct {
+	Worker string `json:"worker"`
+	Online bool   `json:"online"`
+	// Status is the worker's code for the read; 0 when nothing was read.
+	Status int             `json:"status,omitempty"`
+	Body   json.RawMessage `json:"body,omitempty"`
+	// AsOf is when the worker gave Body.
+	AsOf       *time.Time `json:"as_of,omitempty"`
+	Stale      bool       `json:"stale,omitempty"`
+	AgeSeconds int64      `json:"age_seconds"`
+	// OfflineSince is when an offline worker was last seen.
+	OfflineSince *time.Time `json:"offline_since,omitempty"`
+	Unsupported  bool       `json:"unsupported,omitempty"`
+	Note         string     `json:"note,omitempty"`
+	// Error is the worker's error text, when Status is one, so a client that reads only
+	// "error" still sees why.
+	Error string `json:"error,omitempty"`
+}

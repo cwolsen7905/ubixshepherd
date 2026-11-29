@@ -79,6 +79,8 @@ type clusterState struct {
 	links map[string]*liveLink
 	idMu  sync.Mutex
 	id    string
+	// reads are the controller's last answers from each worker (clustercall.go).
+	reads readCache
 	// worker side (clusterlink.go)
 	link linkState
 }
@@ -95,6 +97,13 @@ type liveLink struct {
 	truncated int
 	daemonID  string
 	closeWith string
+	// caps are the capabilities the worker's hello named; conn is the link, done ends with
+	// it, and pending are the calls sent down it waiting for their replies, by id
+	// (clustercall.go).
+	caps    []string
+	conn    *websocket.Conn
+	done    <-chan struct{}
+	pending map[string]chan api.LinkFrame
 }
 
 // apply records what a frame from the worker reports, under the cluster's lock. A report
@@ -318,6 +327,7 @@ func (s *Server) workerAct(act string) http.HandlerFunc {
 		}
 		if act != "confirm" {
 			s.dropLink(name, "the controller ended this link: "+act)
+			s.cluster.reads.forget(name)
 		}
 		s.Log.Info("worker "+act, "worker", name)
 		writeJSON(w, http.StatusOK, struct{}{})
@@ -428,10 +438,11 @@ func (s *Server) clusterLink(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept has answered
 	}
-	conn.SetReadLimit(api.LinkReadLimit)
+	// A worker's reply to a call may carry an answer bigger than the other frames.
+	conn.SetReadLimit(api.LinkReplyLimit)
 	lctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	l := &liveLink{since: time.Now().UTC(), cancel: cancel, daemonID: id}
+	l := &liveLink{since: time.Now().UTC(), cancel: cancel, daemonID: id, conn: conn, done: lctx.Done()}
 	reason := s.runControllerLink(lctx, conn, ms, m, l)
 	s.cluster.mu.Lock()
 	if s.cluster.links[m.Name] == l {
@@ -488,6 +499,7 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	}
 	s.cluster.mu.Lock()
 	l.apply(first)
+	l.caps = slices.Clone(hello.Capabilities)
 	if s.cluster.links == nil {
 		s.cluster.links = map[string]*liveLink{}
 	}
@@ -524,7 +536,11 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 		select {
 		case f := <-frames:
 			s.cluster.mu.Lock()
-			l.apply(f)
+			if f.Type == api.FrameReply {
+				l.deliver(f)
+			} else {
+				l.apply(f)
+			}
 			s.cluster.mu.Unlock()
 		case err := <-readErr:
 			if ctx.Err() != nil {

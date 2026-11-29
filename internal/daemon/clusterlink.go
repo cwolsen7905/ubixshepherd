@@ -339,7 +339,7 @@ func (s *Server) linkOnce(ctx context.Context, f linkFile) (up bool, retryAfter 
 	defer conn.CloseNow()
 	err = writeFrame(lctx, conn, api.LinkFrame{
 		Type: api.FrameHello, DaemonID: id, Version: version.Version, APILevel: api.ClusterAPILevel,
-		Capabilities: []string{api.CapStatus, api.CapRepos},
+		Capabilities: append([]string{api.CapStatus, api.CapRepos}, linkGrants...),
 	})
 	if err != nil {
 		return false, 0, err
@@ -363,12 +363,16 @@ func (s *Server) linkOnce(ctx context.Context, f linkFile) (up bool, retryAfter 
 	s.Log.Info("linked to the controller", "controller", f.URL, "version", hello.Version, "api_level", hello.APILevel)
 
 	readErr := make(chan error, 1)
+	call := s.answerCalls(lctx, conn)
 	go func() {
 		for {
 			var fr api.LinkFrame
 			if err := readFrame(lctx, conn, &fr); err != nil {
 				readErr <- err
 				return
+			}
+			if fr.Type == api.FrameCall {
+				call(fr)
 			}
 		}
 	}()
