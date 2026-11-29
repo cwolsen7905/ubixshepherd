@@ -9,7 +9,7 @@ export function closeInspector() {
 
 /** The same item without `full`: the way back from a full-width view. */
 export function leaveFull(open: Open) {
-  go(withOpen(window.location.hash, { kind: open.kind, id: open.id, ...(open.tab ? { tab: open.tab } : {}) }))
+  go(withOpen(window.location.hash, { kind: open.kind, id: open.id, ...(open.worker ? { worker: open.worker } : {}), ...(open.tab ? { tab: open.tab } : {}) }))
 }
 
 /**

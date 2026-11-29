@@ -10,6 +10,7 @@ import { go, href, parse, useFocusTarget, withOpen, type Open } from '../router'
 import { useLive, useSnapshot } from '../state/context'
 import { Button, Chip, Count, EmptyState, GroupHeader, IdChip, Kbd, ListRow, LoadingRows } from '../ui'
 import type { GlyphTone } from '../ui'
+import { WorkerChip } from '../workers/parts'
 import './Inbox.css'
 
 type Group = 'answer' | 'signoff' | 'approve' | 'broken' | 'other'
@@ -118,21 +119,25 @@ function startOfDay(now: number): Date {
 
 /** What opening a row shows in the inspector: the item's own pane, else its lane. */
 export function inboxOpen(it: WaitingItem): Open | null {
-  if (it.kind === 'decision' && it.decision_id) return { kind: 'decision', id: it.decision_id }
-  if (it.kind === 'question' && it.question_id) return { kind: 'question', id: it.question_id }
-  if (it.kind === 'request' && it.request_id) return { kind: 'request', id: it.request_id }
-  if (it.kind === 'next' && it.next_id) return { kind: 'next', id: it.next_id }
-  if (it.kind === 'mr' && it.lane_id) return { kind: 'mr', id: it.lane_id }
-  if (it.lane_id) return { kind: 'lane', id: it.lane_id }
+  // An item on a worker opens by the worker's own id.
+  const on = it.worker ? { worker: it.worker } : {}
+  if (it.kind === 'decision' && it.decision_id) return { kind: 'decision', id: it.decision_id, ...on }
+  if (it.kind === 'question' && it.question_id) return { kind: 'question', id: it.question_id, ...on }
+  if (it.kind === 'request' && it.request_id) return { kind: 'request', id: it.request_id, ...on }
+  if (it.kind === 'next' && it.next_id) return { kind: 'next', id: it.next_id, ...on }
+  if (it.kind === 'mr' && it.lane_id) return { kind: 'mr', id: it.lane_id, ...on }
+  if (it.lane_id) return { kind: 'lane', id: it.lane_id, ...on }
   return null
 }
+
+const sameOpen = (a: Open, b: Open) => a.kind === b.kind && a.id === b.id && (a.worker ?? '') === (b.worker ?? '')
 
 function show(it: WaitingItem) {
   const o = inboxOpen(it)
   if (o) {
     const now = parse(window.location.hash).open
     // The row already open fires no hashchange: bring the inspector's heading into focus instead.
-    if (now && now.kind === o.kind && now.id === o.id) document.getElementById('inspector-title')?.focus()
+    if (now && sameOpen(now, o)) document.getElementById('inspector-title')?.focus()
     else go(withOpen(window.location.hash, o))
   }
 }
@@ -146,6 +151,7 @@ export function InboxPage({ kind }: { kind?: string }) {
   const snap = useSnapshot()
   const live = useLive()
   const now = useNow()
+  // A controller's list already holds its workers' items, each naming its worker (workerItems).
   const all = useMemo(() => snap.waiting?.items ?? [], [snap.waiting?.items])
   const items = useMemo(() => (kind ? all.filter((it) => it.kind === kind) : all), [all, kind])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -156,8 +162,8 @@ export function InboxPage({ kind }: { kind?: string }) {
   const [notes, setNotes] = useState<Record<string, { text: string; bad: boolean }>>({})
   const [shipping, setBusy] = useState<string | null>(null)
   // A deep link (including the old #/decisions?d=N) scrolls its decision to the middle and marks it.
-  const openDecision = open?.kind === 'decision' ? open.id : undefined
-  const lit = useFocusTarget(openDecision, all.some((it) => it.decision_id === openDecision), (id) => `[data-decision-id="${id}"]`)
+  const openDecision = open?.kind === 'decision' && !open.worker ? open.id : undefined
+  const lit = useFocusTarget(openDecision, all.some((it) => !it.worker && it.decision_id === openDecision), (id) => `[data-decision-id="${id}"]`)
 
   const ship = async (it: WaitingItem) => {
     const key = waitingKey(it)
@@ -231,7 +237,7 @@ export function InboxPage({ kind }: { kind?: string }) {
 
   // The row whose panel is open: the shared openKey knows decisions and questions only, so merge
   // requests (and lanes) match through inboxOpen. A panel that changes drops the cursor.
-  const openRow = open ? items.find((it) => { const o = inboxOpen(it); return o !== null && o.kind === open.kind && o.id === open.id }) : undefined
+  const openRow = open ? items.find((it) => { const o = inboxOpen(it); return o !== null && sameOpen(o, open) }) : undefined
   const openAt = (openRow ? waitingKey(openRow) : openKey(items, open)) ?? null
   const [seenOpen, setSeenOpen] = useState(openAt)
   if (seenOpen !== openAt) {
@@ -275,7 +281,8 @@ export function InboxPage({ kind }: { kind?: string }) {
 
   const row = (it: WaitingItem) => {
     const key = waitingKey(it)
-    const cx = inboxContext(it, snap.decisions, snap.lanes)
+    // A worker's ids are its own: its item is never read against the controller's decisions and lanes.
+    const cx = it.worker ? inboxContext(it, [], []) : inboxContext(it, snap.decisions, snap.lanes)
     const where = it.lane ? (it.repo ? `${it.repo}:${it.lane}` : it.lane) : it.repo
     const actionable = inboxOpen(it) !== null
     const note = notes[waitingKey(it)]
@@ -298,8 +305,9 @@ export function InboxPage({ kind }: { kind?: string }) {
         ) : null}
         {typed?.id ? <IdChip kind={typed.kind} id={typed.id} /> : (KIND_LABEL[it.kind] ?? it.kind)}
         {where ? ` · ${where}` : ''}
+        {it.worker ? <>{' · '}<WorkerChip worker={it.worker} now={now} /></> : null}
         {it.kind === 'mr' && cx.pipeline ? ` · pipeline ${cx.pipeline}` : ''}
-        {it.kind === 'request' && it.request_id && !actionable ? (
+        {it.kind === 'request' && it.request_id && !actionable && !it.worker ? (
           <>
             {' · route it with '}
             <code>shepherd request route {it.request_id} --lane &lt;lane&gt;</code>
@@ -315,7 +323,8 @@ export function InboxPage({ kind }: { kind?: string }) {
         className={`inbox-item${it.decision_id && lit === it.decision_id ? ' is-focus-target' : ''}`}
         data-component="InboxItem"
         data-waiting-key={waitingKey(it)}
-        data-decision-id={it.decision_id}
+        data-decision-id={it.worker ? undefined : it.decision_id}
+        data-worker={it.worker}
       >
         <ListRow
           glyph={mark.glyph}

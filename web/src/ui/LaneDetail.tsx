@@ -89,6 +89,8 @@ export function laneStateAction({ lane, runs, latest, review, decisions, request
   if (lane.state !== 'open') return undefined
   // The daemon's attention list names what waits; the lane's own lists give the target.
   const waits = new Set(waiting.flatMap((w) => {
+    // A worker's item names the worker's ids, never this lane's.
+    if (w.worker) return []
     if (w.action === 'answer' && w.decision_id) return [`decision:${w.decision_id}`]
     if (w.action === 'route' && w.request_id) return [`request:${w.request_id}`]
     return []

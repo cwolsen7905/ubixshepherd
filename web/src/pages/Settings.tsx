@@ -629,6 +629,8 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const role = (doc.effective.cluster as { role?: string } | undefined)?.role
   const controllerOn = role === 'controller' || role === 'hub'
   const hostedOn = typeof (doc.effective.daemon as { public?: unknown } | undefined)?.public === 'object'
+  // What a worker joins: the controller's public address, not the one this browser may have reached it by.
+  const publicURL = (doc.effective.daemon as { public?: { url?: unknown } } | undefined)?.public?.url
   return (
     <div className="sh-settings" data-component="Settings">
       <header className="sh-settings-head">
@@ -640,7 +642,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
       </header>
       <div className="sh-settings-body">
         {hostedOn && <DeviceList onSignedOut={() => window.location.reload()} />}
-        {controllerOn && <WorkerList />}
+        {controllerOn && <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />}
         <div className="sh-section">
           {readOnly && <p className="banner tone-warn" role="status">{doc.why ?? 'This session cannot save settings.'} You can still change fields and review the diff.</p>}
           {doc.invalid && doc.invalid.length > 0 && (

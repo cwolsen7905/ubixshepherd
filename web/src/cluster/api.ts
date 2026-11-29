@@ -15,6 +15,10 @@ export interface Worker {
   waiting: number
   /** The slug of the tenant the worker's credential belongs to. */
   tenant?: string
+  /** The worker's open lanes the controller knows of, kept while it is offline. */
+  lanes?: LinkLane[]
+  /** The user whose own worker this is, by name: who added it, or the one named. Absent for one added with the operator token. */
+  owner?: string
   /** What the worker reported over its link, live: empty while offline, and absent for a
    * worker without the "repos" capability, whose version predates the report. */
   repos?: WorkerRepo[]
@@ -25,6 +29,13 @@ export interface Worker {
   pending_id?: string
   /** When an unspent enrolment code ends. */
   code_expires?: string
+}
+
+/** One of a worker's open lanes: its id there, its name and its repo's normalised origin. */
+export interface LinkLane {
+  id: number
+  name: string
+  origin?: string
 }
 
 /** A repo a worker has: its origin as host/path, and the worker's own name for it. */
@@ -49,7 +60,8 @@ const worker = (name: string, act: string) => `/v1/cluster/workers/${encodeURICo
 
 export const cluster = {
   get: () => get<ClusterView>('/v1/cluster'),
-  add: (name: string) => post<WorkerCode>('/v1/cluster/workers', { name }),
+  /** `owner` names the user whose worker it is; empty is the person adding it. */
+  add: (name: string, owner = '') => post<WorkerCode>('/v1/cluster/workers', owner ? { name, owner } : { name }),
   revoke: (name: string) => post<unknown>(worker(name, 'revoke'), {}),
   remove: (name: string) => post<unknown>(worker(name, 'remove'), {}),
   confirm: (name: string) => post<unknown>(worker(name, 'confirm'), {}),

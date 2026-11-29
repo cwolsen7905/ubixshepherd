@@ -72,6 +72,7 @@ async function exchange<T>(path: string, init: RequestInit | undefined, token: s
       Accept: 'application/json',
       ...(init?.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { [CSRF_HEADER]: token } : {}),
+      ...(init?.headers as Record<string, string> | undefined),
     },
   })
   // A session that ended (signed out, expired, a daemon restart) has a new token next time.
@@ -150,6 +151,16 @@ export function normalizeRunHistory(v: unknown): RunHistory {
 }
 
 export const get = <T>(path: string) => call<T>(path)
+/**
+ * A call with its own headers and time limit: an action through a worker carries its
+ * Idempotency-Key, and waits as long as the controller waits for the worker.
+ */
+export const send = <T>(path: string, o: { method?: 'GET' | 'POST'; body?: unknown; headers?: Record<string, string>; timeout?: number } = {}) =>
+  call<T>(
+    path,
+    { method: o.method ?? 'GET', ...(o.body === undefined ? {} : { body: JSON.stringify(o.body) }), ...(o.headers ? { headers: o.headers } : {}) },
+    o.timeout ?? REQUEST_TIMEOUT,
+  )
 export const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(body) })
 /** How long a file upload may take: a 10 MiB file on a slow link is not a lost daemon. */
 export const UPLOAD_TIMEOUT = 120_000

@@ -82,7 +82,8 @@ the command shows the link: its state (`connected`, `connecting`, `waiting to re
 `refused`), its tenant, since when, why the last try failed and when the next one is. The
 desk answers "is my work laptop connected" and "which machine has this repo" with the
 `cluster_status` MCP tool. In the web UI, Settings lists the workers on a controller, with
-each online worker's agents and repos.
+each one's owner and each online worker's agents and repos, and the Board, Projects, Runs
+and Inbox show the work on them ([In the web UI](#in-the-web-ui)).
 
 ## What a worker reports
 
@@ -265,6 +266,47 @@ A command that needs something off the worker's lists says so with the worker's 
 read of an offline worker answers with its last answer, without saying it is stale; read
 the route itself for `stale` and its age.
 
+## In the web UI
+
+On a controller, the web UI shows and drives the work on each worker that is online, or
+offline with answers the controller still holds. It reads each worker through `/read/` and
+acts through `/act/`, so the work stays on the worker while you use the controller's
+address.
+
+| View | What a worker adds |
+|---|---|
+| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you |
+| Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it |
+| Runs | **Runs on workers**: each worker's newest runs |
+| Inbox | A worker's open decisions and its requests that no rule could route, as the controller's `GET /v1/waiting` lists them, under **Answer** with the controller's own |
+| Settings, Workers | Each worker's owner and open lanes; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |
+
+- **Each item names its worker.** A chip with the worker's name sits on every row and
+  page. While a worker is offline and the row is the controller's last answer, the chip
+  says `offline, last seen 5m ago`.
+- **Ids are per daemon.** Lane 4 on the controller and lane 4 on `work` are two lanes: a
+  worker's item opens in the side panel as `open=lane:4@work`, and its pages are
+  `#/workers/work/lanes/4` and `#/workers/work/runs/9/log`.
+- **Opening a lane** asks `GET /v1/cluster/route` with the repo's origin and the agent,
+  then opens the lane on the worker it answers, which may be another than the one whose
+  repo you selected (your own first). A first task, when given, starts the lane's run in
+  the same action.
+- **On a lane** you start a run, continue the latest one, or stop the one going (after a
+  confirm), answer its decisions and close its requests. Each goes to the lane's own
+  worker. Starting and continuing ask the route with `worker=` first, so a lane whose
+  worker is offline or lost the repo is refused with the route's `409`.
+- **Every action has an `Idempotency-Key`**, made when you first try it and kept for its
+  retries. Opening a lane with a first task sends `K.1` and `K.2`, as the CLI does. An
+  answer that is not a success says why in words: `503` not sent (offline, not queued),
+  `501` not supported by the worker's version, `409` refused, and `504` no answer in time
+  with **Try again**, which sends it with the same key, so it is done at most once.
+  Changing what you asked makes it a new action with a new key.
+- **Reads repeat every 15 seconds** while a view shows them, and stop when none does.
+  What waits on the person comes from the controller's own list, which carries its
+  workers' items; a worker's decision in the side panel reads its options and why through
+  `/read/decisions` while the panel is open (`web/src/workers/waiting.ts`, the one place
+  that does).
+
 ## Tenants
 
 Each worker's credential belongs to a tenant, and the controller's hello names it. Until
@@ -388,8 +430,8 @@ enrolment answer carries the controller's id under both `controller_daemon_id` a
 
 ## Not here yet
 
-Starting and answering from the web UI, events up the link (the journal and the thread),
-offline replay, a read or action that picks its worker by itself, a read with no worker
+Events up the link (the journal and the thread), the desk's context for a worker's items
+in the web UI, offline replay, a read or action that picks its worker by itself, a read with no worker
 named that covers every worker, scope leases for a repo shared by several workers, and
 spend across machines are later steps. A worker's own desk and repos are
 untouched and keep working while it is unlinked.

@@ -38,11 +38,11 @@ export const NAV: NavGroup[] = [
   {
     name: 'Work',
     items: [
-      { key: 'board', label: 'Board', icon: 'board', to: () => href.board(), current: (r) => r.page === 'board' || r.page === 'lane' },
+      { key: 'board', label: 'Board', icon: 'board', to: () => href.board(), current: (r) => r.page === 'board' || r.page === 'lane' || r.page === 'worker-lane' },
       { key: 'next', label: 'Next up', icon: 'next', to: () => href.next(), current: (r) => r.page === 'next' },
       { key: 'artifacts', label: 'Artifacts', icon: 'artifacts', to: () => href.artifacts(), current: (r) => r.page === 'artifacts' },
       { key: 'files', label: 'Files', icon: 'files', to: () => href.files(), current: (r) => r.page === 'files' },
-      { key: 'runs', label: 'Runs', icon: 'runs', to: () => href.runs(), current: (r) => r.page === 'runs' || r.page === 'log' },
+      { key: 'runs', label: 'Runs', icon: 'runs', to: () => href.runs(), current: (r) => r.page === 'runs' || r.page === 'log' || r.page === 'worker-log' },
       { key: 'timeline', label: 'Timeline', icon: 'timeline', to: () => href.timeline(), current: (r) => r.page === 'timeline' },
       { key: 'history', label: 'History', icon: 'history', to: () => href.history(), current: (r) => r.page === 'history' },
     ],

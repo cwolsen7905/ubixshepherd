@@ -600,3 +600,26 @@ p.sh-bots-note { margin: var(--sh-s6) 0 0; max-width: var(--sh-measure); }
 .sh-bots-waiting-list { margin: var(--sh-s7) 0 0; }
 .sh-bots-waiting-list h2 { margin: 0 0 var(--sh-s3); font-size: var(--sh-t-card); font-weight: 600; }
 .sh-bots-waiting-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sh-s2); font-size: var(--sh-t-small); }
+
+/* Workers: work read and done on a worker through the controller's link (web/src/workers). */
+.sh-worker { display: inline-flex; flex-wrap: wrap; gap: var(--sh-s2) var(--sh-s3); align-items: baseline; }
+.sh-worker-stale { font-size: var(--sh-t-meta); color: var(--sh-muted); }
+/* A row's badge that holds a worker chip: the chip is the pill. */
+.sh-row-badge:has(> .sh-worker) { border: 0; padding: 0; border-radius: 0; }
+.sh-worker-section { margin-top: var(--sh-s7); }
+.sh-worker-section > h2 { font-size: var(--sh-t-card); margin: 0 0 var(--sh-s3); }
+.sh-worker-list { list-style: none; margin: 0; padding: 0; }
+.sh-worker-note { font-size: var(--sh-t-small); color: var(--sh-muted); margin: var(--sh-s3) 0; }
+.sh-worker-answer { display: flex; flex-wrap: wrap; gap: var(--sh-s3) var(--sh-s4); align-items: baseline; margin: var(--sh-s4) 0; font-size: var(--sh-t-small); max-width: var(--sh-measure); }
+.sh-worker-answer.is-bad { color: var(--sh-broken); }
+.sh-worker-form { display: grid; gap: var(--sh-s3); max-width: var(--sh-measure); margin: var(--sh-s4) 0; }
+.sh-worker-form label { font-size: var(--sh-t-small); color: var(--sh-muted); }
+.sh-worker-form select { justify-self: start; }
+.sh-worker-page { max-width: 60rem; }
+.sh-worker-runs { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; }
+.sh-worker-log { max-height: 60vh; overflow: auto; }
+/* The enrolment code: the one thing a person copies to their laptop, set apart in mono. */
+.sh-worker-code { display: grid; gap: var(--sh-s3); border: 1px solid var(--sh-control); background: var(--sh-sunk); border-radius: var(--sh-r); padding: var(--sh-s4) var(--sh-s5); margin: var(--sh-s4) 0; max-width: var(--sh-measure); }
+.sh-worker-code p { margin: 0; }
+.sh-worker-code code { font-family: var(--sh-mono); font-size: var(--sh-t-card); overflow-wrap: anywhere; user-select: all; }
+.sh-worker-code pre { margin: 0; font-family: var(--sh-mono); font-size: var(--sh-t-small); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

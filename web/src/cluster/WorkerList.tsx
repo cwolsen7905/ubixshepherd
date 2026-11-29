@@ -6,7 +6,7 @@ import { cluster as api, type Worker, type WorkerCode } from './api'
 
 type Ops = {
   list: () => Promise<Worker[]>
-  add: (name: string) => Promise<WorkerCode>
+  add: (name: string, owner: string) => Promise<WorkerCode>
   revoke: (name: string) => Promise<unknown>
   remove: (name: string) => Promise<unknown>
   confirm: (name: string) => Promise<unknown>
@@ -14,7 +14,7 @@ type Ops = {
 
 const live: Ops = {
   list: () => api.get().then((c) => c.workers ?? []),
-  add: api.add,
+  add: (name, owner) => api.add(name, owner),
   revoke: api.revoke,
   remove: api.remove,
   confirm: api.confirm,
@@ -30,10 +30,11 @@ type Pending = { worker: Worker; act: 'revoke' | 'remove' }
  * its version and daemon id, and the runs going and items waiting there. Adding one shows
  * its one-time enrolment code, once. It belongs in Settings of a controller.
  */
-export function WorkerList({ ops = live, now = () => Date.now() }: { ops?: Ops; now?: () => number }) {
+export function WorkerList({ ops = live, now = () => Date.now(), controller = defaultController }: { ops?: Ops; now?: () => number; controller?: string }) {
   const [rows, setRows] = useState<Worker[] | null>(null)
   const [failure, setFailure] = useState('')
   const [name, setName] = useState('')
+  const [owner, setOwner] = useState('')
   const [code, setCode] = useState<WorkerCode | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
 
@@ -77,6 +78,7 @@ export function WorkerList({ ops = live, now = () => Date.now() }: { ops?: Ops; 
                 </span>
               )}
               {m.tenant && <span> · tenant {m.tenant}</span>}
+              <span title="A new lane in a repo goes to its owner's own worker first"> · {m.owner ? `owner ${m.owner}` : 'no owner'}</span>
               {m.daemon_id && <span title="The worker's daemon id"> · id <code>{m.daemon_id}</code></span>}{' '}
               {m.pending_id && (
                 <Button size="small" onClick={() => ops.confirm(m.name).then(load, fail)}>
@@ -92,6 +94,11 @@ export function WorkerList({ ops = live, now = () => Date.now() }: { ops?: Ops; 
                 Remove
               </Button>
               {m.online && <WorkerReport m={m} />}
+              {(m.lanes?.length ?? 0) > 0 && (
+                <div className="sh-row-sub">
+                  Lanes{m.online ? '' : ', as last known'}: {m.lanes?.map((l) => l.name).join(', ')}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -101,10 +108,11 @@ export function WorkerList({ ops = live, now = () => Date.now() }: { ops?: Ops; 
           e.preventDefault()
           const n = name.trim()
           if (!n) return
-          ops.add(n).then(
+          ops.add(n, owner.trim()).then(
             (c) => {
               setCode(c)
               setName('')
+              setOwner('')
               load()
             },
             fail,
@@ -113,24 +121,13 @@ export function WorkerList({ ops = live, now = () => Date.now() }: { ops?: Ops; 
       >
         <label htmlFor="worker-name">Worker name</label>{' '}
         <input id="worker-name" type="text" value={name} placeholder="work" onChange={(e) => setName(e.target.value)} />{' '}
+        <label htmlFor="worker-owner">Owner</label>{' '}
+        <input id="worker-owner" type="text" value={owner} placeholder="you" title="The user whose own worker it is: their new lanes go to it first. Empty is you." onChange={(e) => setOwner(e.target.value)} />{' '}
         <Button type="submit" disabled={name.trim() === ''}>
           Add worker
         </Button>
       </form>
-      {code && (
-        <div className="sh-banner" role="status">
-          <p>
-            Enrolment code for {code.name}, shown once. It works once, until {new Date(code.expires).toLocaleTimeString([], { hour12: false })}:
-          </p>
-          <p>
-            <code>{code.code}</code>
-          </p>
-          <p>On that machine: shepherd cluster join this controller&apos;s https address and the code.</p>
-          <Button size="small" onClick={() => setCode(null)}>
-            Hide the code
-          </Button>
-        </div>
-      )}
+      {code && <EnrolmentCode code={code} controller={controller} now={now()} onHide={() => setCode(null)} />}
       <Confirm
         open={pending !== null}
         title={`${pending?.act === 'remove' ? 'Remove' : 'Revoke'} ${pending?.worker.name ?? ''}?`}
@@ -149,6 +146,48 @@ export function WorkerList({ ops = live, now = () => Date.now() }: { ops?: Ops; 
         }}
       />
     </section>
+  )
+}
+
+/** This controller's address, as the browser reached it: what a worker joins. */
+const defaultController = typeof window === 'undefined' ? '' : window.location.origin
+
+/**
+ * The one-time code, set apart, with the whole command to run on the laptop: shown once, so
+ * it is copied from here or not at all.
+ */
+function EnrolmentCode({ code, controller, now, onHide }: { code: WorkerCode; controller: string; now: number; onHide: () => void }) {
+  const [copied, setCopied] = useState('')
+  const command = `shepherd cluster join ${controller || '<this controller\'s https address>'} ${code.code}`
+  const until = new Date(code.expires)
+  const mins = Math.max(0, Math.round((until.getTime() - now) / 60_000))
+  const copy = (text: string, what: string) => {
+    void navigator.clipboard?.writeText(text).then(
+      () => setCopied(what),
+      () => setCopied(''),
+    )
+  }
+  return (
+    <div className="sh-worker-code" role="status" data-component="EnrolmentCode">
+      <p>
+        Enrolment code for <strong>{code.name}</strong>, shown once. It works once, until {until.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' })}
+        {mins > 0 ? ` (in ${mins} ${mins === 1 ? 'minute' : 'minutes'})` : ''}.
+      </p>
+      <code aria-label="Enrolment code">{code.code}</code>
+      <p>On that laptop, with its Shepherd daemon running, run:</p>
+      <pre aria-label="Join command">{command}</pre>
+      <p className="sh-actions">
+        <Button size="small" onClick={() => copy(command, 'command')}>
+          {copied === 'command' ? 'Copied the command' : 'Copy the command'}
+        </Button>
+        <Button size="small" onClick={() => copy(code.code, 'code')}>
+          {copied === 'code' ? 'Copied the code' : 'Copy the code'}
+        </Button>
+        <Button size="small" variant="ghost" onClick={onHide}>
+          Hide the code
+        </Button>
+      </p>
+    </div>
   )
 }
 
@@ -183,7 +222,9 @@ function WorkerReport({ m }: { m: Worker }) {
   )
 }
 
-function WorkerState({ m, now }: { m: Worker; now: number }) {
+function WorkerState({ m: raw, now }: { m: Worker; now: number }) {
+  // The daemon sends the zero time for a worker that never linked.
+  const m = raw.since?.startsWith('0001-') ? { ...raw, since: undefined } : raw
   if (m.pending_id) return <span><StatusGlyph glyph="✗" tone="bad" /> refused: its daemon id changed</span>
   if (m.online) return <span><StatusGlyph glyph="●" tone="live" /> online{m.since ? ` since ${since(m.since, now)} ago` : ''}</span>
   if (!m.enrolled) return <span><StatusGlyph glyph="○" /> {m.code_expires ? 'waiting to enrol' : 'not enrolled'}</span>

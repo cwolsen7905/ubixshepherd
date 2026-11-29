@@ -8,6 +8,10 @@ export function pageTitle(route: Route, lanes: readonly { id: number; name: stri
       return lanes.find((l) => l.id === route.id)?.name ?? `Lane ${route.id}`
     case 'log':
       return `Run ${route.run} log`
+    case 'worker-lane':
+      return `Lane ${route.id} on ${route.worker}`
+    case 'worker-log':
+      return `Run ${route.run} log on ${route.worker}`
     case 'project':
       return route.name
     case 'unassigned':

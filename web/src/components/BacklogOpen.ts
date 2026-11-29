@@ -4,7 +4,7 @@ import { go, parse, withOpen, type Open } from '../router'
 /** Is `o` the item the inspector holds now? Rows mark themselves with it. */
 export function isOpenNow(o: Open | undefined): boolean {
   const now = parse(window.location.hash).open
-  return !!o && !!now && now.kind === o.kind && now.id === o.id
+  return !!o && !!now && now.kind === o.kind && now.id === o.id && (now.worker ?? '') === (o.worker ?? '')
 }
 
 /** Show `o` in the inspector; a row already open fires no hashchange, so its heading takes focus. */

@@ -38,6 +38,11 @@ The Inbox shots wait 16 seconds, because the page reads what finished today agai
 | `SHOTS_THEMES` | `light dark` | themes to take |
 | `SHOTS_PAGES` | all | page names to take, such as `timeline board` |
 | `SHOTS_NO_BUILD` | unset | set to `1` to use `web/dist` as it is |
+| `SHOTS_SIGNIN` | unset | `shoot.mjs` only: a real daemon's sign-in link, opened first, with `SHOTS_BASE` set to that daemon |
+
+`WORKERS=1` makes the stub a controller with two workers, `laptop` online and `home` offline
+with its last answers, for the `workers-*` pages: their lanes, runs, repos and decisions read
+through the controller, and the Settings list with a new worker's code.
 
 To look at the stub in a browser: `node web/shots/stub-daemon.mjs web/dist 5199`, then
 open `http://127.0.0.1:5199/`. `NODEC=1` leaves no open decisions or requests.

@@ -17,6 +17,9 @@ const NODEC = !!process.env.NODEC
 const BUSY = !!process.env.BUSY
 // LONG=1 makes the lane page, the run log and the changes long enough to scroll.
 const LONG = !!process.env.LONG
+// WORKERS=1 makes the stub a controller with two workers: laptop online, home offline
+// with its last answers, read and acted on through /v1/cluster/workers/{name}/read and /act.
+const WORKERS = !!process.env.WORKERS
 
 
 // A busy day (BUSY=1), built from the current time and a fixed seed, so a shot repeats.
@@ -432,7 +435,7 @@ function configDoc() {
   return {
     path: '~/.shepherd/config.yaml', etag: 'shot-etag', can_write: true,
     raw: { daemon: { budget: 25, max_runs: 4 }, repos: Object.fromEntries(SAMPLE_REPOS.map((r) => [r, { autonomy: { merge: MERGE[r] } }])) },
-    effective: { daemon: { budget: 25, max_runs: 4, poll: '60s' }, keep_going: { cap: 5 }, web: { editor_url: 'vscode://file/{path}' } },
+    effective: { daemon: { budget: 25, max_runs: 4, poll: '60s' }, keep_going: { cap: 5 }, web: { editor_url: 'vscode://file/{path}' }, ...(WORKERS ? { cluster: { role: 'controller' } } : {}) },
     defaults: { raw: {}, effective: { gate: 'make check', autonomy: { push: 'human', merge: 'human' }, agent: { model: { claude: 'anthropic/claude-sonnet-5-5', opencode: 'acme/acme-large' } } }, overridden: [] },
     repos,
     projects: {
@@ -750,6 +753,63 @@ function nextRoute(req, res, u, p) {
   return true
 }
 
+// The cluster (WORKERS=1): a controller with a worker online and one offline. The worker's
+// ids are its own, so its lane 4 is not the controller's lane 4.
+const W_REMOTE = 'git@git.example:acme/acme-api.git'
+function workerData(name) {
+  const off = name === 'home'
+  const lanes = off
+    ? [{ id: 2, repo_id: 1, name: 'docs/install-guide', branch: 'docs/install-guide', base: 'dev', worktree: '/home/me/acme-api-worktrees/install-guide', scope: ['docs/**'], state: 'open', created: ago(24 * 60), origin: { via: 'web' }, repo: 'acme-api', last_activity: ago(180) }]
+    : [
+        { id: 4, repo_id: 1, name: 'fix/flaky-login-test', branch: 'fix/flaky-login-test', base: 'dev', worktree: '/Users/me/acme-api-worktrees/flaky-login-test', scope: ['internal/auth/**'], state: 'open', created: ago(120), origin: { via: 'web' }, repo: 'acme-api', last_activity: ago(4) },
+        { id: 5, repo_id: 1, name: 'feat/export-orders', branch: 'feat/export-orders', base: 'dev', worktree: '/Users/me/acme-api-worktrees/export-orders', scope: ['internal/orders/**', 'docs/orders.md'], state: 'open', created: ago(300), origin: { via: 'cli' }, repo: 'acme-api', last_activity: ago(40) },
+      ]
+  const run = (id, lane, state, mins, prompt, agent = 'claude') => ({
+    id, lane_id: lane.id, agent, model: agent === 'claude' ? 'anthropic/claude-sonnet-5-5' : '', prompt, state, log: '', start_sha: 'a1b2c3d', commits: state === 'running' ? 1 : 2,
+    started: ago(mins), ...(state === 'running' ? {} : { ended: ago(Math.max(1, mins - 12)) }), lane: lane.name, repo: 'acme-api', worktree: lane.worktree,
+  })
+  const runs = off
+    ? [run(7, lanes[0], 'succeeded', 200, 'Write the Linux install steps')]
+    : [run(201, lanes[0], 'running', 6, 'Fix the flaky login test: it races the session store'), run(199, lanes[1], 'succeeded', 55, 'Export the orders table as CSV', 'copilot')]
+  const decisions = off ? [] : [{ id: 5, run_id: 199, question: 'Should the CSV export include cancelled orders?', options: ['Leave them out', 'Include them, marked cancelled'], recommendation: 'Leave them out', why: 'The finance report counts only fulfilled orders.', state: 'open', created: ago(20), agent: 'copilot', lane: lanes[1].name, repo: 'acme-api' }]
+  const workspaces = [{ id: 1, name: 'work', path: '/Users/me/work', created: ago(30 * 24 * 60), repos: [{ id: 1, workspace_id: 1, name: 'acme-api', path: '/Users/me/work/acme-api', remote: W_REMOTE, created: ago(30 * 24 * 60) }] }]
+  return { lanes, runs, decisions, workspaces }
+}
+const workersList = () => [
+  { name: 'laptop', daemon_id: '3a9d0c2e-laptop', enrolled: true, online: true, since: ago(120), version: '0.9.0', api_level: 1, capabilities: ['status', 'repos', 'read', 'act'], runs_going: 1, waiting: 1, tenant: 'default', owner: 'alice', agents: ['claude', 'copilot'], repos: [{ origin: 'git.example/acme/acme-api', name: 'acme-api' }] },
+  { name: 'home', daemon_id: '71be44aa-home', enrolled: true, online: false, since: ago(120), runs_going: 0, waiting: 0, tenant: 'default', owner: 'alice' },
+]
+function clusterRoute(req, res, u, p) {
+  if (p === '/v1/cluster') return json(res, WORKERS ? { role: 'controller', daemon_id: '6f1c2e0a-ctl', workers: workersList() } : { role: 'alone', daemon_id: '6f1c2e0a-ctl' }), true
+  if (!WORKERS) return false
+  if (p === '/v1/cluster/route') return json(res, { worker: 'laptop', why: 'your own worker' }), true
+  if (p === '/v1/cluster/workers' && req.method === 'POST') return json(res, { name: 'travel', code: 'sunny-acorn-river-maple-quiet-ember-north-tulip', expires: new Date(Date.now() + 5 * 60000).toISOString() }), true
+  const m = /^\/v1\/cluster\/workers\/([^/]+)\/(read|act)\/(.+)$/.exec(p)
+  if (!m) return false
+  const [, name, kind, rest] = m
+  const d = workerData(name)
+  const off = name === 'home'
+  const wrap = (body) => json(res, { worker: name, online: !off, status: 200, body, as_of: off ? ago(120) : new Date().toISOString(), age_seconds: off ? 7200 : 0, ...(off ? { stale: true, offline_since: ago(120), note: `${name} is offline since ${ago(120)}; this is its last answer` } : {}) })
+  if (kind === 'act') {
+    if (off) return json(res, { worker: name, online: false, error: `${name} is offline since ${ago(120)}: the action was not sent, and is not queued`, age_seconds: 0 }, 503), true
+    if (rest === 'lanes') return json(res, { worker: name, online: true, status: 200, body: { id: 6, name: 'fix-login', repo_id: 1 } }), true
+    if (rest === 'runs') return json(res, { worker: name, online: true, status: 200, body: { id: 202, state: 'running' } }), true
+    return json(res, { worker: name, online: true, status: 200, body: {} }), true
+  }
+  let r
+  if (rest === 'workspaces') return wrap(d.workspaces), true
+  if (rest === 'lanes') return wrap(d.lanes), true
+  if (rest === 'runs') {
+    const lane = Number(u.searchParams.get('lane_id') || 0)
+    return wrap(d.runs.filter((x) => !lane || x.lane_id === lane)), true
+  }
+  if ((r = /^runs\/(\d+)\/log$/.exec(rest))) return wrap({ data: runLog(+r[1]), offset: 900, done: true }), true
+  if ((r = /^runs\/(\d+)$/.exec(rest))) return wrap(d.runs.find((x) => x.id === +r[1]) ?? d.runs[0]), true
+  if (rest === 'decisions') return wrap(d.decisions), true
+  if (rest === 'requests') return wrap([]), true
+  return json(res, { error: `no stub for ${rest}` }, 403), true
+}
+
 // Routes the client called that no stub answers; the catch-all below fills it in.
 const missingRoutes = new Set()
 function track() {}
@@ -757,6 +817,7 @@ function track() {}
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname
   if (nextRoute(req, res, u, p)) return
+  if (clusterRoute(req, res, u, p)) return
   if (p === '/v1/desk/stream') return deskStream(req, res, u)
   if (p === '/v1/feed/stream') return sse(res)
   if (p === '/v1/status') return json(res, status(u.searchParams.get('detail') === '1'))

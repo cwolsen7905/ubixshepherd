@@ -58,6 +58,11 @@ export function statusCounts(snap: StatusInput): StatusCounts {
   const lanes = new Set<string>()
   for (const it of items) if (it.group === 'broken') lanes.add(it.laneId ? `id:${it.laneId}` : `name:${it.repo}:${it.name}`)
   for (const it of attentionOf(snap.waiting, 'blocked')) {
+    if (it.worker) {
+      // A worker's lane: its id is the worker's, so it never matches one of this daemon's.
+      lanes.add(`worker:${it.worker}:${it.lane_id ?? it.lane ?? it.title}`)
+      continue
+    }
     const id = it.lane_id ?? snap.lanes.find((l) => l.name === it.lane && (!it.repo || l.repo === it.repo))?.id
     lanes.add(id ? `id:${id}` : `name:${it.repo ?? ''}:${it.lane ?? it.title}`)
   }
@@ -93,11 +98,11 @@ export function topicWaits(t: TopicLinks, w: Waiting | null): number {
   let waits = 0
   for (const l of t.links) {
     const id = n(l.ref)
-    const hit = (w.items ?? []).some((it) =>
+    const hit = (w.items ?? []).some((it) => !it.worker && (
       (l.kind === 'decision' && it.decision_id === id) ||
       (l.kind === 'request' && it.request_id === id) ||
       (l.kind === 'lane' && it.lane_id === id) ||
-      (l.kind === 'next_item' && it.next_id === id),
+      (l.kind === 'next_item' && it.next_id === id)),
     )
     if (hit) waits++
   }

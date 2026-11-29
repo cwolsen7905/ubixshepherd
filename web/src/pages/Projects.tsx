@@ -9,6 +9,7 @@ import { NEW_PROJECT } from '../model/settings'
 import { useProjectList } from '../state/projects'
 import { BudgetMeter } from '../components/BudgetMeter'
 import { EmptyState, ErrorState, LoadingRows } from '../ui'
+import { WorkerRepos } from '../workers/lists'
 import './Projects.css'
 
 export const projectHref = (p: Pick<ProjectSummary, 'name' | 'unassigned'>) => (p.unassigned ? href.unassigned() : href.project(p.name))
@@ -136,6 +137,7 @@ export function ProjectsPage() {
         </table>
         </div>
       )}
+      <WorkerRepos globalKeys={list.length === 0} />
       <p className="sh-project-note">Repos grouped as the configuration groups them. Repos in no project are listed as {UNASSIGNED}.</p>
     </div>
   )

@@ -13,12 +13,17 @@ export type TimelineRange = 'today' | '24h' | 'week'
 /**
  * What the inspector shows: `open=decision:5`, `open=lane:4/changes`, `open=run:17/log`. A
  * trailing `/full` (`open=lane:4/changes/full`) is the same view across the whole width, with a
- * back arrow; `mr:N` is the merge request of lane N.
+ * back arrow; `mr:N` is the merge request of lane N. `@name` after the id (`open=lane:4@work`)
+ * is an item on that worker, by the worker's own id: ids are per daemon, so lane 4 and
+ * lane 4@work are different lanes.
  */
-export type Open = { kind: string; id: number; tab?: string; full?: boolean }
+export type Open = { kind: string; id: number; tab?: string; full?: boolean; worker?: string }
 
 /** The kinds the inspector can hold. A bare unknown kind is ignored rather than shown. */
-export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr'] as const
+export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo'] as const
+
+/** A worker's name, as the controller allows it. */
+const WORKER_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 type Page =
   | { page: 'board'; range?: Range }
@@ -39,6 +44,9 @@ type Page =
   | { page: 'settings'; scope?: string }
   | { page: 'lane'; id: number }
   | { page: 'log'; run: number }
+  /** A worker's lane and a worker's run, by the worker's own ids. */
+  | { page: 'worker-lane'; worker: string; id: number }
+  | { page: 'worker-log'; worker: string; run: number }
   | { page: 'kit' }
   | { page: 'missing'; path: string }
 
@@ -47,15 +55,17 @@ export type Route = Page & { open?: Open }
 
 /** Reads an `open=` value, or undefined when it is not `kind:id[/tab]` of a known kind. */
 export function parseOpen(v: string | null | undefined): Open | undefined {
-  const m = /^([a-z]+):(\d+)(?:\/(?!full(?:\/|$))([a-z0-9-]+))?(\/full)?$/.exec(v ?? '')
+  const m = /^([a-z]+):(\d+)(?:@([a-z0-9][a-z0-9-]{0,31}))?(?:\/(?!full(?:\/|$))([a-z0-9-]+))?(\/full)?$/.exec(v ?? '')
   if (!m || !(OPEN_KINDS as readonly string[]).includes(m[1] as string)) return undefined
   const id = Number(m[2])
   if (!Number.isSafeInteger(id) || id <= 0) return undefined
-  return { kind: m[1] as string, id, ...(m[3] ? { tab: m[3] } : {}), ...(m[4] ? { full: true } : {}) }
+  // A repo is opened only on a worker, to open a lane there.
+  if (m[1] === 'repo' && !m[3]) return undefined
+  return { kind: m[1] as string, id, ...(m[3] ? { worker: m[3] } : {}), ...(m[4] ? { tab: m[4] } : {}), ...(m[5] ? { full: true } : {}) }
 }
 
 export function formatOpen(o: Open): string {
-  return `${o.kind}:${o.id}${o.tab ? `/${o.tab}` : ''}${o.full ? '/full' : ''}`
+  return `${o.kind}:${o.id}${o.worker ? `@${o.worker}` : ''}${o.tab ? `/${o.tab}` : ''}${o.full ? '/full' : ''}`
 }
 
 /** `hash` with its `open=` set, or removed when `o` is undefined. Other parameters are kept. */
@@ -189,6 +199,10 @@ function parsePage(hash: string): Page {
   if (m) return { page: 'lane', id: Number(m[1]) }
   m = /^\/runs\/(\d+)\/log$/.exec(path)
   if (m) return { page: 'log', run: Number(m[1]) }
+  m = /^\/workers\/([^/]+)\/(lanes|runs)\/(\d+)(\/log)?$/.exec(path)
+  if (m && WORKER_NAME.test(m[1] as string) && Number(m[3]) > 0 && (m[2] === 'lanes') === !m[4]) {
+    return m[2] === 'lanes' ? { page: 'worker-lane', worker: m[1] as string, id: Number(m[3]) } : { page: 'worker-log', worker: m[1] as string, run: Number(m[3]) }
+  }
   if (path === '/kit' && import.meta.env.DEV) return { page: 'kit' }
   return { page: 'missing', path }
 }
@@ -251,6 +265,9 @@ export const href = {
   settings: (scope?: string) => (scope ? `#/settings?scope=${encodeURIComponent(scope)}` : '#/settings'),
   lane: (id: number) => `#/lanes/${id}`,
   log: (run: number) => `#/runs/${run}/log`,
+  /** A worker's lane and run pages: the id is the worker's own. */
+  workerLane: (worker: string, id: number) => `#/workers/${worker}/lanes/${id}`,
+  workerLog: (worker: string, run: number) => `#/workers/${worker}/runs/${run}/log`,
 }
 
 function subscribe(fn: () => void) {

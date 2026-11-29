@@ -11,6 +11,19 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **The web UI works through workers.** On a controller, the Board, Projects and Runs show
+  each online or recently seen worker's lanes, repos and runs, read through the link, and
+  the Inbox lists a worker's decisions and requests as the controller's list carries them,
+  each with a chip naming its worker and, for an offline worker's last answer, when it was
+  last seen. A worker's items keep its own
+  ids (`open=lane:4@work`, `#/workers/work/lanes/4`), so they never mix with the
+  controller's. From the page a person opens a lane (routed by the repo's origin to their
+  own worker first), starts, continues and stops a run, answers a decision and closes a
+  request, each with an idempotency key that a **Try again** after a timeout reuses; an
+  offline, older or refusing worker's answer is shown in words. Settings shows each
+  worker's owner and open lanes, takes an owner when adding one, and shows the new code
+  with the whole join command to copy.
+
 - **The controller acts on a worker through the link.** `POST
   /v1/cluster/workers/{name}/act/{path}` is the worker's own `POST /v1/{path}`, taken on the
   worker: open a lane, start, continue or stop a run, answer a decision or a desk question,
