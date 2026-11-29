@@ -123,6 +123,10 @@ type WebSession struct {
 	MaxExpires time.Time `json:"max_expires,omitzero"`
 	// AllowSettings: this browser session may save config changes.
 	AllowSettings bool `json:"allow_settings,omitempty"`
+	// User is the name the session's user signs in with. It is set only for a browser
+	// session on the public listener (hosted mode), where a person signed in by name;
+	// a loopback session from a sign-in link has none.
+	User string `json:"user,omitempty"`
 }
 
 // WebSignedOut answers POST /v1/web/signout and DELETE /v1/web/sessions: how many

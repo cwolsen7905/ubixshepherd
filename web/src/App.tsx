@@ -23,6 +23,7 @@ import { TimelinePage } from './pages/Timeline'
 import { UsagePage } from './pages/Usage'
 import { ReviewBotsPage } from './reviewbots'
 import { DaemonStatus } from './components/DaemonStatus'
+import { SignOut } from './auth/SignOut'
 import { RailSpend } from './shell/RailSpend'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Help } from './components/Help'
@@ -112,6 +113,9 @@ export function App() {
       {mode !== 'sheet' && <StatusCounts counts={counts} lists={lists} />}
       <ErrorBoundary region="The update notice">
         <UpdateNotice />
+      </ErrorBoundary>
+      <ErrorBoundary region="Sign out">
+        <SignOut />
       </ErrorBoundary>
     </>
   )

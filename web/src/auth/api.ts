@@ -59,3 +59,6 @@ export const devices = {
 
 /** Ends every browser session and every device token, this one included. */
 export const signOutEverywhere = () => post<{ sessions: number; devices: number }>('/v1/web/signout-all', {})
+
+/** Ends this browser's session only: other sessions and device tokens keep working. */
+export const signOut = () => post<{ ended: number }>('/v1/web/signout', {})

@@ -125,6 +125,12 @@ protocol) is listed under **Interface changes** in the release that makes it.
   repo and its allowed agents. Unset allows all; unknown names are rejected at load.
 - `shepherd login` and `shepherd logout` are registered commands, shown in
   `shepherd help` and dispatched to the hosted login and logout.
+- **Sign out in the web UI.** On a hosted daemon the sidebar's footer says who this browser
+  signed in as and offers Sign out, which ends this browser's session only: the user's other
+  sessions and device tokens keep working, so it needs no confirm. The sign-in page then
+  shows, and signing in from it, as the same user or another, starts the app afresh.
+  "Sign out everywhere" stays in Settings. See "Managing sign-ins" in
+  [docs/hosted.md](docs/hosted.md).
 
 ### Changed
 
@@ -175,7 +181,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
 - CLI: `shepherd user` (new), and `shepherd login --user`.
 - HTTP API: `GET` and `POST /v1/users`, and `POST /v1/users/{name}/password`, `/role`,
   `/signout` and `/remove`, operator only, on loopback. `POST /v1/web/login` and
-  `POST /v1/device/login` take an optional `user`.
+  `POST /v1/device/login` take an optional `user`. `GET /v1/web/session` answers `user`,
+  the signed-in user's name, for a browser session on the public listener.
 - Cluster: the hub is now the **controller** and its members are **workers**, in config,
   commands, the HTTP API and the web UI. Config `cluster.role: controller` and
   `cluster.controller` replace `role: hub` and `cluster.hub`; the old names are still read,
