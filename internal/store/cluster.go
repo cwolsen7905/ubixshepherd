@@ -59,4 +59,35 @@ type WorkerStore interface {
 	RemoveWorker(ctx context.Context, name string) error
 	// SetOwner records whose own worker it is (0: nobody's); ErrNotFound for no worker.
 	SetOwner(ctx context.Context, name string, user int64) error
+
+	// FileWorkerFeed files each of a worker's feed items not filed before (by the worker,
+	// the source of its ids, and the item's own id) in the tenant's feed, as one of the
+	// tenant's items, and returns how many were new: a repeat files nothing. The source is
+	// the worker's daemon id and the epoch of its feed, so a worker whose store was
+	// replaced, and whose ids start again, is a new source and is filed.
+	FileWorkerFeed(ctx context.Context, worker, source string, tenant int64, items []WorkerFeedItem) (int, error)
+	// WorkerFeedAfter is the last of a worker's own feed ids filed from the source, 0 for
+	// none; known says anything was filed from the worker at all.
+	WorkerFeedAfter(ctx context.Context, worker, source string) (after int64, known bool, err error)
+	// PutWorkerLanes replaces the worker's open lanes with these; AddWorkerLane records
+	// one more (a lane just opened through it), keeping an origin already known.
+	PutWorkerLanes(ctx context.Context, worker string, tenant int64, lanes []WorkerLane) error
+	AddWorkerLane(ctx context.Context, worker string, tenant int64, lane WorkerLane) error
+	// WorkerLanes are the lanes of the tenant's workers.
+	WorkerLanes(ctx context.Context, tenant int64) ([]WorkerLane, error)
+}
+
+// WorkerFeedItem is one of a worker's feed items, by the worker's own id (Seq).
+type WorkerFeedItem struct {
+	Seq        int64
+	Kind, Text string
+	Created    time.Time
+}
+
+// WorkerLane is a lane that lives on a worker: its id there, its name, and its repo's
+// normalised origin ("" until the worker reports it).
+type WorkerLane struct {
+	Worker       string
+	ID           int64
+	Name, Origin string
 }

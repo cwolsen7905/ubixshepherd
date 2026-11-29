@@ -472,5 +472,18 @@ func (s *Server) waiting(w http.ResponseWriter, r *http.Request) {
 	} else if len(held) > 0 {
 		out.AddItems(held)
 	}
+	// The open decisions and requests of the tenant's online workers (clusterevents.go),
+	// which are in none of this daemon's workspaces.
+	if theirs := s.workerWaiting(r.Context(), principalOf(r.Context()).tenant); ws == 0 && len(theirs) > 0 {
+		for _, it := range theirs {
+			switch it.Kind {
+			case api.WaitingDecision:
+				out.Counts.Decisions++
+			case api.WaitingRequest:
+				out.Counts.Requests++
+			}
+		}
+		out.AddItems(theirs)
+	}
 	writeJSON(w, http.StatusOK, out)
 }

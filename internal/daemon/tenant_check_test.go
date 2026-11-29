@@ -27,6 +27,7 @@ var rawStoreAllowed = map[string]string{
 	"cluster.go:*":             "the cluster's routes are deployment routes (routeRules), refused to other tenants; the file is held by another lane",
 	"clusterlink.go:*":         "the worker link is the deployment's",
 	"clusterwords.go:*":        "the cluster's words are the deployment's",
+	"clusterevents.go:*":       "a worker's events, feed epoch and cursor are its default tenant's (ForTenant) and the link's, outside any request",
 	"widen.go:*":               "the widen route's {id} is checked by owned; the file is held by another lane",
 }
 

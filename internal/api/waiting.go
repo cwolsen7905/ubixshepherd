@@ -53,10 +53,14 @@ type WaitingItem struct {
 	Turn       int64 `json:"turn,omitempty"`
 	// RequestID is set for a request that needs routing; RunID for a blocked lane, the run
 	// that reported it.
-	RequestID int64  `json:"request_id,omitempty"`
-	RunID     int64  `json:"run_id,omitempty"`
-	Title     string `json:"title"`
-	Detail    string `json:"detail,omitempty"`
+	RequestID int64 `json:"request_id,omitempty"`
+	RunID     int64 `json:"run_id,omitempty"`
+	// Worker names the controller's worker an item is on; its ids (lane, run, decision,
+	// request) are that worker's, so it is answered through the worker (POST
+	// /v1/cluster/workers/{worker}/act/decisions/{id}/answer). Empty is this daemon's own.
+	Worker string `json:"worker,omitempty"`
+	Title  string `json:"title"`
+	Detail string `json:"detail,omitempty"`
 	// Since is when it started to wait, as far as Shepherd knows.
 	Since time.Time `json:"since,omitzero"`
 }
@@ -178,13 +182,23 @@ func shorten(s string, max int) string {
 // N<next-up item>, W<decision> (an approved scope widening), B<run> (a blocked lane, by the
 // run that reported it), and per lane S<lane> (work to ship) and F<lane> (files to decide).
 // A merge request is <repo>!<number>, the forge's own reference, since numbers repeat across
-// repos. It is "" when the item lacks the record id it is keyed by.
+// repos. A worker's item is prefixed with the worker's name ("work:D12"), since its ids are
+// the worker's. It is "" when the item lacks the record id it is keyed by.
 func (it WaitingItem) StableID() string {
 	n := func(letter string, id int64) string {
 		if id == 0 {
 			return ""
 		}
 		return fmt.Sprintf("%s%d", letter, id)
+	}
+	if it.Worker != "" {
+		// A worker's ids are its own: "work:D12" is never this daemon's D12.
+		local := it
+		local.Worker = ""
+		if id := local.StableID(); id != "" {
+			return it.Worker + ":" + id
+		}
+		return ""
 	}
 	switch it.Kind {
 	case WaitingDecision:
