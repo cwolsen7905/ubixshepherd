@@ -27,7 +27,26 @@ if [ -n "${HOSTED_DEPLOY_KUBECONFIG:-}" ]; then
 fi
 CHART="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/deploy/charts/shepherd"
 
-command -v helm >/dev/null || { echo "deploy-hosted: helm is not installed on this runner" >&2; exit 1; }
+# Helm: the runner's own if it has one, else a pinned release fetched into a temporary
+# directory and checked against its published SHA-256 before it is run.
+HELM_VERSION=v3.16.4
+if ! command -v helm >/dev/null; then
+	case "$(uname -m)" in
+	x86_64 | amd64) arch=amd64 sum=fc307327959aa38ed8f9f7e66d45492bb022a66c3e5da6063958254b9767d179 ;;
+	aarch64 | arm64) arch=arm64 sum=d3f8f15b3d9ec8c8678fbf3280c3e5902efabe5912e2f9fcf29107efbc8ead69 ;;
+	*) echo "deploy-hosted: no helm, and no pinned helm for $(uname -m)" >&2; exit 1 ;;
+	esac
+	tmp="$(mktemp -d)"
+	trap 'rm -rf "$tmp"' EXIT
+	tgz="helm-$HELM_VERSION-linux-$arch.tar.gz"
+	curl -fsSL -o "$tmp/$tgz" "https://get.helm.sh/$tgz"
+	echo "$sum  $tmp/$tgz" | sha256sum -c --quiet - ||
+		{ echo "deploy-hosted: $tgz does not match its pinned SHA-256" >&2; exit 1; }
+	tar -xzf "$tmp/$tgz" -C "$tmp" "linux-$arch/helm"
+	PATH="$tmp/linux-$arch:$PATH"
+	echo "deploy-hosted: using helm $HELM_VERSION fetched for this job"
+fi
+command -v kubectl >/dev/null || { echo "deploy-hosted: kubectl is not installed on this runner" >&2; exit 1; }
 
 # Deploy only the newest promoted commit. promote-to-main succeeds without moving main when
 # main already holds a newer commit, and a pipeline can be re-run late: either way this
