@@ -96,6 +96,10 @@ type ClusterWorker struct {
 	Waiting   int `json:"waiting"`
 	// Tenant is the slug of the tenant the worker's credential belongs to.
 	Tenant string `json:"tenant,omitempty"`
+	// Lanes are the worker's open lanes the controller knows of, from its waiting frames
+	// and the lanes opened through it: which lanes live on this worker. They stay while
+	// it is offline.
+	Lanes []LinkLane `json:"lanes,omitempty"`
 	// Owner is the user whose own worker this is, by name: the user who added it, or the
 	// one named when it was added. A new lane in a repo goes to its owner's worker first.
 	Owner string `json:"owner,omitempty"`
@@ -237,7 +241,44 @@ type LinkFrame struct {
 	User  string `json:"user,omitempty"`
 	Role  string `json:"role,omitempty"`
 	Actor string `json:"actor,omitempty"`
+	// FeedAfter, on a controller's hello that names CapEvents, is the last of the
+	// worker's feed ids it has filed: the worker sends what came after (0: from now).
+	FeedAfter int64 `json:"feed_after,omitempty"`
+	// Feed, on an events frame, is feed items of the worker's, oldest first, by the
+	// worker's own ids.
+	Feed []LinkFeedItem `json:"feed,omitempty"`
+	// WaitingItems and Lanes, on a waiting frame, are the worker's open decisions and requests
+	// that wait on the person (its own Waiting on you items, by its own ids) and its open
+	// lanes: the whole of each, replacing the last frame's.
+	WaitingItems []WaitingItem `json:"waiting_items,omitempty"`
+	Lanes        []LinkLane    `json:"lanes,omitempty"`
 }
+
+// LinkFeedItem is one of a worker's feed items, by the worker's own id.
+type LinkFeedItem struct {
+	ID      int64     `json:"id"`
+	Kind    string    `json:"kind"`
+	Text    string    `json:"text"`
+	Created time.Time `json:"created"`
+}
+
+// LinkLane is one of a worker's open lanes: its id there, its name and its repo's
+// normalised origin.
+type LinkLane struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Origin string `json:"origin,omitempty"`
+}
+
+// A worker's events are capped so a frame always fits LinkReadLimit: at most
+// MaxEventItems feed items, each text at most MaxEventText bytes, and at most
+// MaxWaitingItems items and MaxLinkLanes lanes in a waiting frame.
+const (
+	MaxEventItems   = 50
+	MaxEventText    = 600
+	MaxWaitingItems = 100
+	MaxLinkLanes    = 300
+)
 
 // LinkReadLimit is the largest frame either side reads; a bigger one closes the link. A
 // controller reads a worker's frames up to LinkReplyLimit, so a reply can carry an answer
@@ -271,6 +312,10 @@ const (
 	// FrameCall and FrameReply are a call down the link and its answer.
 	FrameCall  = "call"
 	FrameReply = "reply"
+	// FrameEvents carries a worker's new feed items up the link, and FrameWaiting its
+	// open decisions, requests and lanes.
+	FrameEvents  = "events"
+	FrameWaiting = "waiting"
 )
 
 // Link capabilities, named in a hello.
@@ -285,6 +330,9 @@ const (
 	// CapAct says a worker takes actions through the link: open a lane, start, continue
 	// and stop a run, answer a decision or a question, close a request.
 	CapAct = "act"
+	// CapEvents says a worker sends events and waiting frames, and, on a controller's
+	// hello, that the controller files them (with FeedAfter).
+	CapEvents = "events"
 )
 
 // Actors an action names.

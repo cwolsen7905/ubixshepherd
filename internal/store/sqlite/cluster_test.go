@@ -103,3 +103,63 @@ func TestWorkerOwner(t *testing.T) {
 		t.Fatalf("owner after a restart: %d", ms[0].Owner)
 	}
 }
+
+// A worker's feed items are filed once each, in its tenant's feed; its lanes are replaced
+// by each report, kept per tenant, and go with the worker.
+func TestWorkerEventsAndLanes(t *testing.T) {
+	ctx := context.Background()
+	db, _ := open(t)
+	if _, err := db.db.Exec(`INSERT INTO tenants (id, slug, name, created) VALUES (2, 'acme', 'Acme', '2026-11-28T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	m := db.Workers()
+	if err := m.AddWorker(ctx, "work", "c", time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	items := []store.WorkerFeedItem{{Seq: 4, Kind: store.FeedDecision, Text: "on work: asks"}, {Seq: 5, Kind: store.FeedRunPassed, Text: "on work: passed"}}
+	if n, err := m.FileWorkerFeed(ctx, "work", 2, items); err != nil || n != 2 {
+		t.Fatalf("file: %d %v", n, err)
+	}
+	if n, err := m.FileWorkerFeed(ctx, "work", 2, append(items, store.WorkerFeedItem{Seq: 6, Kind: store.FeedRunFailed, Text: "on work: failed"})); err != nil || n != 1 {
+		t.Fatalf("file again: %d %v", n, err)
+	}
+	if after, _ := m.WorkerFeedAfter(ctx, "work"); after != 6 {
+		t.Fatalf("after: %d", after)
+	}
+	if mine, _ := db.ForTenant(2).Feed(ctx, 0, 10); len(mine) != 3 || mine[0].Ref != 0 {
+		t.Fatalf("the tenant's feed: %+v", mine)
+	}
+	if other, _ := db.ForTenant(store.DefaultTenantID).Feed(ctx, 0, 10); len(other) != 0 {
+		t.Fatalf("another tenant's feed: %+v", other)
+	}
+	if err := m.AddWorkerLane(ctx, "work", 2, store.WorkerLane{ID: 3, Name: "feat-x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AddWorkerLane(ctx, "work", 2, store.WorkerLane{ID: 3, Name: "feat-x", Origin: "g.example.com/a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AddWorkerLane(ctx, "work", 2, store.WorkerLane{ID: 3, Name: "feat-x"}); err != nil {
+		t.Fatal(err)
+	}
+	if ls, _ := m.WorkerLanes(ctx, 2); len(ls) != 1 || ls[0].Origin != "g.example.com/a" || ls[0].Worker != "work" {
+		t.Fatalf("lanes: %+v", ls)
+	}
+	if err := m.PutWorkerLanes(ctx, "work", 2, []store.WorkerLane{{ID: 8, Name: "fix-y", Origin: "g.example.com/a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if ls, _ := m.WorkerLanes(ctx, 2); len(ls) != 1 || ls[0].ID != 8 {
+		t.Fatalf("lanes after a report: %+v", ls)
+	}
+	if ls, _ := m.WorkerLanes(ctx, store.DefaultTenantID); len(ls) != 0 {
+		t.Fatalf("another tenant's lanes: %+v", ls)
+	}
+	if err := m.RemoveWorker(ctx, "work"); err != nil {
+		t.Fatal(err)
+	}
+	if ls, _ := m.WorkerLanes(ctx, 2); len(ls) != 0 {
+		t.Fatalf("a removed worker's lanes: %+v", ls)
+	}
+	if after, _ := m.WorkerFeedAfter(ctx, "work"); after != 0 {
+		t.Fatalf("a removed worker's cursor: %d", after)
+	}
+}

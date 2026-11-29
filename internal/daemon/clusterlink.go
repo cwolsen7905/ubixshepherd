@@ -339,7 +339,7 @@ func (s *Server) linkOnce(ctx context.Context, f linkFile) (up bool, retryAfter 
 	defer conn.CloseNow()
 	err = writeFrame(lctx, conn, api.LinkFrame{
 		Type: api.FrameHello, DaemonID: id, Version: version.Version, APILevel: api.ClusterAPILevel,
-		Capabilities: append([]string{api.CapStatus, api.CapRepos}, linkGrants...),
+		Capabilities: append([]string{api.CapStatus, api.CapRepos, api.CapEvents}, linkGrants...),
 	})
 	if err != nil {
 		return false, 0, err
@@ -402,6 +402,10 @@ func (s *Server) linkOnce(ctx context.Context, f linkFile) (up bool, retryAfter 
 		sent = &first
 	}
 	s.sendStatus(lctx, conn)
+	// Events go up only to a controller that files them, from where it says it got to.
+	if slices.Contains(hello.Capabilities, api.CapEvents) {
+		go s.sendEvents(lctx, conn, hello.FeedAfter)
+	}
 	t := time.NewTicker(linkPingEvery)
 	defer t.Stop()
 	for {

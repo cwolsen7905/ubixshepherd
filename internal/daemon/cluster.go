@@ -107,6 +107,9 @@ type liveLink struct {
 	conn    *websocket.Conn
 	done    <-chan struct{}
 	pending map[string]chan api.LinkFrame
+	// items are the worker's open decisions and requests, from its last waiting frame,
+	// each naming the worker (clusterevents.go).
+	items []api.WaitingItem
 }
 
 // apply records what a frame from the worker reports, under the cluster's lock. A report
@@ -231,6 +234,11 @@ func (s *Server) clusterGet(w http.ResponseWriter, r *http.Request) {
 			v.Tenant = slugs[s.workerTenant(r.Context(), m.Name)]
 			if m.Owner != 0 {
 				v.Owner = s.userName(r.Context(), m.Owner)
+			}
+			for _, ln := range s.storedLanes(r.Context(), s.workerTenant(r.Context(), m.Name)) {
+				if ln.Worker == m.Name {
+					v.Lanes = append(v.Lanes, api.LinkLane{ID: ln.ID, Name: ln.Name, Origin: ln.Origin})
+				}
 			}
 			out.Workers = append(out.Workers, v)
 		}
@@ -506,7 +514,8 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	// (workerTenant).
 	err = writeFrame(ctx, conn, api.LinkFrame{
 		Type: api.FrameHello, DaemonID: s.DaemonID(), Version: version.Version, APILevel: api.ClusterAPILevel,
-		Capabilities: []string{api.CapStatus}, Tenant: s.tenantSlugs(ctx)[s.workerTenant(ctx, m.Name)],
+		Capabilities: []string{api.CapStatus, api.CapEvents}, Tenant: s.tenantSlugs(ctx)[s.workerTenant(ctx, m.Name)],
+		FeedAfter: s.feedAfter(ctx, ms, m.Name),
 	})
 	if err != nil {
 		return "could not answer the hello"
@@ -564,12 +573,17 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 		select {
 		case f := <-frames:
 			s.cluster.mu.Lock()
-			if f.Type == api.FrameReply {
+			switch f.Type {
+			case api.FrameReply:
 				l.deliver(f)
-			} else {
+			case api.FrameEvents, api.FrameWaiting:
+			default:
 				l.apply(f)
 			}
 			s.cluster.mu.Unlock()
+			if f.Type == api.FrameEvents || f.Type == api.FrameWaiting {
+				s.takeEvents(ctx, ms, m.Name, l, f)
+			}
 		case err := <-readErr:
 			if ctx.Err() != nil {
 				return "link closed"

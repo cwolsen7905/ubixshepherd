@@ -14,20 +14,21 @@ import (
 // file:function. Everything else reaches the store through db(ctx), which is the
 // request's tenant view in a request and the unscoped store only in background work.
 var rawStoreAllowed = map[string]string{
-	"tenant.go:db":             "is the one place a request's tenant view is made",
-	"tenant.go:elsewhere":      "tells another tenant's row from a row no tenant has",
-	"tenant.go:users":          "the user directory is the deployment's, not a tenant's",
-	"account.go:PreparePublic": "start-up: the deployment's account store and sign-in",
-	"reload.go:postFeed":       "checks there is a store before it writes through db",
-	"auth.go:MintWorker":       "a worker token is minted outside any request, for the tenant its run is in",
-	"auth.go:MintDeskTurn":     "a desk token is minted outside any request, for the tenant of the desk's workspace",
-	"crook.go:startCrookLog":   "the verdict writer: it puts each verdict in the tenant of its request",
-	"feedhub.go:newFeedHub":    "the feed's wake signal reads every tenant's items to wake the desk; streams read through db",
-	"desk.go:background":       "builds the front desk over the default tenant's view (ForTenant), the one tenant it serves until each has its own",
-	"cluster.go:*":             "the cluster's routes are deployment routes (routeRules), refused to other tenants; the file is held by another lane",
-	"clusterlink.go:*":         "the worker link is the deployment's",
-	"clusterwords.go:*":        "the cluster's words are the deployment's",
-	"widen.go:*":               "the widen route's {id} is checked by owned; the file is held by another lane",
+	"tenant.go:db":                "is the one place a request's tenant view is made",
+	"tenant.go:elsewhere":         "tells another tenant's row from a row no tenant has",
+	"tenant.go:users":             "the user directory is the deployment's, not a tenant's",
+	"account.go:PreparePublic":    "start-up: the deployment's account store and sign-in",
+	"reload.go:postFeed":          "checks there is a store before it writes through db",
+	"auth.go:MintWorker":          "a worker token is minted outside any request, for the tenant its run is in",
+	"auth.go:MintDeskTurn":        "a desk token is minted outside any request, for the tenant of the desk's workspace",
+	"crook.go:startCrookLog":      "the verdict writer: it puts each verdict in the tenant of its request",
+	"feedhub.go:newFeedHub":       "the feed's wake signal reads every tenant's items to wake the desk; streams read through db",
+	"desk.go:background":          "builds the front desk over the default tenant's view (ForTenant), the one tenant it serves until each has its own",
+	"cluster.go:*":                "the cluster's routes are deployment routes (routeRules), refused to other tenants; the file is held by another lane",
+	"clusterlink.go:*":            "the worker link is the deployment's",
+	"clusterwords.go:*":           "the cluster's words are the deployment's",
+	"clusterevents.go:sendEvents": "a worker's events up its link are its default tenant's (ForTenant), read outside any request",
+	"widen.go:*":                  "the widen route's {id} is checked by owned; the file is held by another lane",
 }
 
 // backgroundInHandler are handlers that may start from a fresh context, by
