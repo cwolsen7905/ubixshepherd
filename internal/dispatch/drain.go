@@ -192,7 +192,7 @@ func (r *Runner) ResumeRestarted(ctx context.Context) error {
 		if followed {
 			continue
 		}
-		b, _ := json.Marshal(StartRequest{Continue: run.ID, Prompt: ResumePrompt})
+		b, _ := json.Marshal(StartRequest{Continue: run.ID, Prompt: ResumePrompt, StartedBy: run.StartedBy})
 		ctx := r.inRunTenant(ctx, run.ID)
 		if _, err := r.db(ctx).AddHeldStart(ctx, store.HeldStart{Request: string(b), Why: "continue after a restart", Auto: true}); err != nil {
 			return err
