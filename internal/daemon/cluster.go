@@ -107,6 +107,11 @@ type liveLink struct {
 	conn    *websocket.Conn
 	done    <-chan struct{}
 	pending map[string]chan api.LinkFrame
+	// itemsTrunc and lanesTrunc are how many items and lanes it left out to fit.
+	itemsTrunc, lanesTrunc int
+	// items are the worker's open decisions and requests, from its last waiting frame,
+	// each naming the worker (clusterevents.go).
+	items []api.WaitingItem
 }
 
 // apply records what a frame from the worker reports, under the cluster's lock. A report
@@ -232,6 +237,11 @@ func (s *Server) clusterGet(w http.ResponseWriter, r *http.Request) {
 			if m.Owner != 0 {
 				v.Owner = s.userName(r.Context(), m.Owner)
 			}
+			for _, ln := range s.storedLanes(r.Context(), s.workerTenant(r.Context(), m.Name)) {
+				if ln.Worker == m.Name {
+					v.Lanes = append(v.Lanes, api.LinkLane{ID: ln.ID, Name: ln.Name, Origin: ln.Origin})
+				}
+			}
 			out.Workers = append(out.Workers, v)
 		}
 	case cfg.Controller != "" || s.hasLinkFile():
@@ -255,6 +265,7 @@ func (s *Server) workerView(m store.Worker) api.ClusterWorker {
 		v.Online, v.Since, v.RunsGoing, v.Waiting = true, l.since, l.runs, l.waiting
 		v.DaemonID = l.daemonID
 		v.Repos, v.Agents, v.ReposTruncated = slices.Clone(l.repos), slices.Clone(l.agents), l.truncated
+		v.WaitingTruncated, v.LanesTruncated = l.itemsTrunc, l.lanesTrunc
 	}
 	s.cluster.mu.Unlock()
 	return v
@@ -506,7 +517,8 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	// (workerTenant).
 	err = writeFrame(ctx, conn, api.LinkFrame{
 		Type: api.FrameHello, DaemonID: s.DaemonID(), Version: version.Version, APILevel: api.ClusterAPILevel,
-		Capabilities: []string{api.CapStatus}, Tenant: s.tenantSlugs(ctx)[s.workerTenant(ctx, m.Name)],
+		Capabilities: []string{api.CapStatus, api.CapEvents}, Tenant: s.tenantSlugs(ctx)[s.workerTenant(ctx, m.Name)],
+		FeedAfter: s.feedAfter(ctx, ms, m.Name, hello.DaemonID, hello.FeedEpoch),
 	})
 	if err != nil {
 		return "could not answer the hello"
@@ -564,12 +576,17 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 		select {
 		case f := <-frames:
 			s.cluster.mu.Lock()
-			if f.Type == api.FrameReply {
+			switch f.Type {
+			case api.FrameReply:
 				l.deliver(f)
-			} else {
+			case api.FrameEvents, api.FrameWaiting:
+			default:
 				l.apply(f)
 			}
 			s.cluster.mu.Unlock()
+			if f.Type == api.FrameEvents || f.Type == api.FrameWaiting {
+				s.takeEvents(ctx, ms, m.Name, l, f)
+			}
 		case err := <-readErr:
 			if ctx.Err() != nil {
 				return "link closed"

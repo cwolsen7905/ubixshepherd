@@ -126,7 +126,16 @@ func (m workerStore) RevokeWorker(ctx context.Context, name string) error {
 }
 
 func (m workerStore) RemoveWorker(ctx context.Context, name string) error {
-	return m.exec(ctx, `DELETE FROM cluster_members WHERE name = ?`, name)
+	if err := m.exec(ctx, `DELETE FROM cluster_members WHERE name = ?`, name); err != nil {
+		return err
+	}
+	// What it filed stays in the tenant's feed; its cursor and lanes go with it.
+	for _, q := range []string{`DELETE FROM worker_feed WHERE worker = ?`, `DELETE FROM worker_lanes WHERE worker = ?`} {
+		if _, err := m.s.db.ExecContext(ctx, q, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // exec runs a write that must touch one worker.
@@ -150,4 +159,82 @@ func (m workerStore) SetOwner(ctx context.Context, name string, user int64) erro
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+func (m workerStore) FileWorkerFeed(ctx context.Context, worker, source string, tenant int64, items []store.WorkerFeedItem) (int, error) {
+	tx, err := m.s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n := 0
+	for _, it := range items {
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO worker_feed (worker, source, seq, tenant_id, filed) VALUES (?, ?, ?, ?, ?)`, worker, source, it.Seq, tenant, now())
+		if err != nil {
+			return 0, err
+		}
+		if k, _ := res.RowsAffected(); k == 0 {
+			continue
+		}
+		created := it.Created
+		if created.IsZero() {
+			created = time.Now()
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO feed (kind, text, ref, created, tenant_id) VALUES (?, ?, 0, ?, ?)`, it.Kind, it.Text, tstr(created), tenant); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, tx.Commit()
+}
+
+func (m workerStore) WorkerFeedAfter(ctx context.Context, worker, source string) (int64, bool, error) {
+	var seq sql.NullInt64
+	var any int
+	err := m.s.db.QueryRowContext(ctx, `SELECT (SELECT MAX(seq) FROM worker_feed WHERE worker = ? AND source = ?),
+		EXISTS (SELECT 1 FROM worker_feed WHERE worker = ?)`, worker, source, worker).Scan(&seq, &any)
+	return seq.Int64, any == 1, err
+}
+
+func (m workerStore) PutWorkerLanes(ctx context.Context, worker string, tenant int64, lanes []store.WorkerLane) error {
+	tx, err := m.s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM worker_lanes WHERE worker = ?`, worker); err != nil {
+		return err
+	}
+	for _, l := range lanes {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO worker_lanes (worker, lane, name, origin, tenant_id, updated) VALUES (?, ?, ?, ?, ?, ?)`,
+			worker, l.ID, l.Name, l.Origin, tenant, now()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (m workerStore) AddWorkerLane(ctx context.Context, worker string, tenant int64, l store.WorkerLane) error {
+	_, err := m.s.db.ExecContext(ctx, `INSERT INTO worker_lanes (worker, lane, name, origin, tenant_id, updated) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (worker, lane) DO UPDATE SET name = excluded.name, tenant_id = excluded.tenant_id, updated = excluded.updated,
+		origin = CASE WHEN excluded.origin != '' THEN excluded.origin ELSE worker_lanes.origin END`,
+		worker, l.ID, l.Name, l.Origin, tenant, now())
+	return err
+}
+
+func (m workerStore) WorkerLanes(ctx context.Context, tenant int64) ([]store.WorkerLane, error) {
+	rows, err := m.s.db.QueryContext(ctx, `SELECT worker, lane, name, origin FROM worker_lanes WHERE tenant_id = ? ORDER BY worker, lane`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []store.WorkerLane
+	for rows.Next() {
+		var l store.WorkerLane
+		if err := rows.Scan(&l.Worker, &l.ID, &l.Name, &l.Origin); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }

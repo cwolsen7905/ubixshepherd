@@ -17,6 +17,7 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/auth"
 	"github.com/ubixsys/ubixshepherd/internal/crook"
+	"github.com/ubixsys/ubixshepherd/internal/fold"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
@@ -294,6 +295,9 @@ func (s *Server) workerActCall(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	out.Online, out.Status, out.Body, out.AsOf = true, f.Status, f.Body, &now
+	if wp == api.PathLanes && f.Status == http.StatusOK {
+		s.recordLane(ctx, name, f.Body)
+	}
 	if f.Status >= 300 {
 		var e api.Error
 		if json.Unmarshal(f.Body, &e) == nil {
@@ -360,14 +364,28 @@ type errNoRoute struct {
 func (e errNoRoute) Error() string { return e.why }
 
 // routeWorker chooses the worker for an action on a repo, by its origin: the lane's own
-// worker when the lane has one (pinned), which must be online and have the repo; else
-// the caller's own worker (the one they own); else the first online worker of the
-// tenant, by name, with the repo and the agent.
-func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned string) (api.WorkerRoute, error) {
+// worker when the lane has one (pinned, or found by its name in the lanes the store
+// records), which must be online and have the repo; else the caller's own worker (the one
+// they own); else the first online worker of the tenant, by name, with the repo and the
+// agent.
+func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane string) (api.WorkerRoute, error) {
 	p := principalOf(ctx)
 	norm := workspace.NormalizeRemote(origin)
 	if norm == "" {
 		return api.WorkerRoute{}, errNoRoute{http.StatusBadRequest, fmt.Sprintf("%q is not a repo's origin", origin)}
+	}
+	if lane != "" && pinned == "" {
+		for _, l := range s.storedLanes(ctx, p.tenant) {
+			if l.Name == lane && (l.Origin == norm || l.Origin == "") {
+				if pinned != "" && pinned != l.Worker {
+					return api.WorkerRoute{}, errNoRoute{http.StatusConflict, fmt.Sprintf("lane %s of %s matches more than one worker (%s and %s); name the worker", lane, norm, pinned, l.Worker)}
+				}
+				pinned = l.Worker
+			}
+		}
+		if pinned == "" {
+			return api.WorkerRoute{}, errNoRoute{http.StatusNotFound, fmt.Sprintf("no worker in this tenant has lane %s of %s", lane, norm)}
+		}
 	}
 	ws, err := s.servingWorkers(ctx, p.tenant, norm, agent)
 	if err != nil {
@@ -412,15 +430,15 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned string) 
 	return out, nil
 }
 
-// clusterRoute is GET /v1/cluster/route?origin=&agent=&worker=: which worker serves the
-// repo for the caller (routeWorker). worker names the lane's own worker, when there is a
-// lane.
+// clusterRoute is GET /v1/cluster/route?origin=&agent=&worker=&lane=: which worker serves
+// the repo for the caller (routeWorker). worker names the lane's own worker, when there is
+// a lane; lane names the lane, whose worker the store records.
 func (s *Server) clusterRoute(w http.ResponseWriter, r *http.Request) {
 	if s.workers(w) == nil {
 		return
 	}
 	q := r.URL.Query()
-	out, err := s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"))
+	out, err := s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"), q.Get("lane"))
 	var nr errNoRoute
 	switch {
 	case errors.As(err, &nr):
@@ -433,8 +451,9 @@ func (s *Server) clusterRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // localStartRefused says why a controller does not start an agent of its own on a lane:
-// its repo is served by a worker in the caller's tenant, so the run belongs there. ""
-// lets it start (a daemon that is no controller, or a repo no online worker has).
+// its repo is served by a worker in the caller's tenant, so the run belongs there: one
+// online that reports the repo, or one the store records a lane of the repo on, online or
+// not. "" lets it start (a daemon that is no controller, or a repo no worker has).
 func (s *Server) localStartRefused(ctx context.Context, laneID int64) string {
 	if !s.LiveConfig().Cluster.IsController() || laneID == 0 {
 		return ""
@@ -447,10 +466,34 @@ func (s *Server) localStartRefused(ctx context.Context, laneID int64) string {
 	if err != nil {
 		return ""
 	}
-	ws, err := s.servingWorkers(ctx, principalOf(ctx).tenant, workspace.NormalizeRemote(repo.Remote), "")
-	if err != nil || len(ws) == 0 {
+	origin := workspace.NormalizeRemote(repo.Remote)
+	if origin == "" {
 		return ""
 	}
-	name := ws[0].name
+	name := ""
+	if ws, err := s.servingWorkers(ctx, principalOf(ctx).tenant, origin, ""); err == nil && len(ws) > 0 {
+		name = ws[0].name
+	}
+	for _, sl := range s.storedLanes(ctx, principalOf(ctx).tenant) {
+		if name == "" && sl.Origin == origin {
+			name = sl.Worker
+		}
+	}
+	if name == "" {
+		return ""
+	}
 	return fmt.Sprintf("%s is served by worker %s, so its runs start there and not on the controller: shepherd --worker %s lane run ..., or POST %s/%s%sruns", repo.Name, name, name, api.PathClusterWorkers, name, api.WorkerActSuffix)
+}
+
+// recordLane records a lane just opened through a worker as that worker's, so it routes
+// there before the worker's next waiting frame names it with its origin.
+func (s *Server) recordLane(ctx context.Context, worker string, body json.RawMessage) {
+	var l fold.Opened
+	ms := s.workerStore()
+	if ms == nil || json.Unmarshal(body, &l) != nil || l.ID == 0 {
+		return
+	}
+	if err := ms.AddWorkerLane(ctx, worker, s.workerTenant(ctx, worker), store.WorkerLane{ID: l.ID, Name: l.Name}); err != nil {
+		s.Log.Warn("record a lane opened through a worker", "worker", worker, "err", err)
+	}
 }
