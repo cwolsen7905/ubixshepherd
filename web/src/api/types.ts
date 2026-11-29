@@ -58,6 +58,8 @@ export interface WebSession {
   role: string
   expires?: string
   allow_settings?: boolean
+  /** Who signed in, by name: set only on a hosted daemon's public listener. */
+  user?: string
 }
 
 export interface Origin {

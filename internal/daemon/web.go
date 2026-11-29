@@ -722,7 +722,8 @@ func signinPage(w http.ResponseWriter, code int, msg string) {
 }
 
 // webSessionInfo answers GET /v1/web/session: who the caller is, and for a browser its
-// CSRF token, which it sends on every write.
+// CSRF token, which it sends on every write. On the public listener it also names the
+// session's user, for the page's "Signed in as" line.
 func (s *Server) webSessionInfo(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r.Context())
 	out := api.WebSession{Role: p.Role}
@@ -730,9 +731,30 @@ func (s *Server) webSessionInfo(w http.ResponseWriter, r *http.Request) {
 		s.web.mu.Lock()
 		out.CSRF, out.Expires, out.AllowSettings = p.web.csrf, p.web.expires.UTC(), p.web.allowSettings
 		out.MaxExpires = p.web.created.Add(webSessionMaxAge).UTC()
+		user := p.web.user
 		s.web.mu.Unlock()
+		if isPublic(r) {
+			out.User = s.userName(r.Context(), user)
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// userName is the name a user signs in with, or "" when the directory cannot say. A store
+// that keeps no users has one person, the owner.
+func (s *Server) userName(ctx context.Context, id int64) string {
+	dir := s.users()
+	if dir == nil {
+		if id == auth.OwnerID {
+			return auth.AccountName
+		}
+		return ""
+	}
+	u, err := dir.User(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return u.Name
 }
 
 // webSignout ends the caller's own browser session and clears its cookie.

@@ -121,8 +121,9 @@ use pushes the expiry out), and never past 90 days from the login that made it, 
 a fresh login is needed however often it was used. A token that is unknown, revoked or
 expired gets one answer, "log in again", which says nothing of its age.
 
-Logging out ends one session. "Sign out everywhere" ends every session and every device
-token of the user who asks, and no one else's. Both are rows in the store, so they hold
+Logging out (Sign out in the web UI, `POST /v1/web/signout`) ends one session.
+"Sign out everywhere" ends every session and every device token of the user who asks, and
+no one else's. Both are rows in the store, so they hold
 across a restart.
 
 ### Tenants and roles
@@ -245,10 +246,12 @@ credentials, forge tokens and git push keys.
 
 | Where | What |
 |---|---|
+| The sidebar's footer, "Signed in as" | Names the user this browser signed in as, and Sign out ends this browser's session only: your other sessions and device tokens keep working, and the sign-in page shows, ready for you or another user. No confirm, as nothing else ends. Shown only on a hosted daemon |
 | Settings, "Signed-in devices" | Lists your own device tokens by name and times, revokes one, or signs you out everywhere. Shown only on a hosted daemon |
 | `shepherd account sign-out-all` | The owner's sign-out, from the daemon's machine |
 | `shepherd user signout <name>` | Another user's, from the daemon's machine |
 | `GET /v1/devices`, `POST /v1/devices/{id}/revoke`, `POST /v1/web/signout-all` | The routes behind them, for a session or a device token |
+| `GET /v1/web/session`, `POST /v1/web/signout` | This browser's session, whose `user` names who signed in (on the public listener only), and its own sign-out |
 
 A sign-in link (`shepherd web`) is not accepted on the public listener: sessions there come
 only from the login. Worker and desk tokens are refused there too. A device token has the web
@@ -285,7 +288,8 @@ Hosted mode's tests run a daemon with a fake agent that prints secrets, sign in 
 public handler, and read every route a signed-in person can, the feed and the daemon's log:
 none of the daemon's tokens, the password, recovery codes, TOTP secret and key, their
 hashes or the agent's secret appears. They also cover logout and sign-out-everywhere across a
-restart, the 404 for the operator token, and a TLS listener started from a certificate. With
+restart, a logout that leaves the user's other sessions and device tokens working and names
+the user in the session answer, the 404 for the operator token, and a TLS listener started from a certificate. With
 two users, each lists only their own device tokens, signing out everywhere ends only the
 caller's, an unknown user gets the wrong-password answer, and a removed user's session and
 token stop working.

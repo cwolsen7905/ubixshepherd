@@ -286,6 +286,13 @@ a.sh-ws { color: var(--sh-ink); text-decoration: none; min-width: 0; }
 .sh-help-btn { flex: none; width: 20px; height: 20px; border: 1px solid var(--sh-control); border-radius: 5px; background: none; display: grid; place-items: center; font: 600 var(--sh-t-meta) var(--sh-font); color: var(--sh-muted); cursor: pointer; padding: 0; }
 .sh-help-btn:hover { color: var(--sh-ink); border-color: var(--sh-ink); }
 
+/* Account (hosted only): who signed in, and Sign out for this browser */
+.sh-account { display: grid; gap: 4px; border-top: 1px solid var(--sh-rule); padding-top: 8px; }
+.sh-account-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.sh-account-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sh-muted); }
+.sh-account-who strong { color: var(--sh-ink); font-weight: 600; }
+.sh-account-fail { margin: 0; color: var(--sh-broken); }
+
 /* Status counts (four, never hidden; zero is faint) */
 .sh-counts { display: flex; gap: 12px; align-items: center; margin-top: -4px; position: relative; }
 .sh-counts-item { position: relative; }
