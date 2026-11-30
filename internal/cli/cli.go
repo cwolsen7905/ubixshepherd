@@ -154,6 +154,8 @@ func commands() []command {
 			"shepherd user add <name> [--role R] [--tenant T] [--password-stdin] | list [--json] | role <name> <tenant> <role|none> | set-password <name> [--password-stdin] | signout <name> | remove <name>", runUser},
 		{"tenant", "List the tenants you are in, or, as an owner of the default tenant, add, rename and remove them",
 			"shepherd tenant list [--json] | add <slug> [--name N] [--owner USER] | rename <slug> --name N | remove <slug> [--force]", runTenant},
+		{"settings", "The tenant's own settings in the store: show them with where each came from, or import them once from a config.yaml",
+			"shepherd settings show [--json] | import <config.yaml> [--dry-run] [--confirm] [--json]", runSettings},
 		{"version", "Print the version", "shepherd version", runVersion},
 	}
 }

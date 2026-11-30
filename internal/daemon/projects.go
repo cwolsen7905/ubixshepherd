@@ -45,7 +45,7 @@ type projectData struct {
 }
 
 func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
-	d := &projectData{cfg: s.LiveConfig(), laneRepo: map[int64]string{}, laneName: map[int64]string{}, running: map[int64]bool{},
+	d := &projectData{cfg: s.cfgFor(ctx), laneRepo: map[int64]string{}, laneName: map[int64]string{}, running: map[int64]bool{},
 		budgets: map[string]dispatch.BudgetLine{}, today: map[string]float64{}}
 	wss, err := s.db(ctx).Workspaces(ctx)
 	if err != nil {

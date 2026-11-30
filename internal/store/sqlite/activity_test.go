@@ -69,7 +69,7 @@ func TestLaneForgeTimesMigrate(t *testing.T) {
 	}
 	// Step the schema back over the forge-times migration, which is the twentieth to last
 	// (then repos.removed, next_items, gate_results, keep_going, topics, cost_estimated, the approval columns, desk_questions, the chat relabel, threads_seen, the artifact tables, the next-up guard columns and the restart reason and held starts the crook verdict log, the check files, the hosted account tables, the desk turn log, the owner-blocked threads column, tenants, users, who acted, worker owners and workers' events), as a daemon one release old left it.
-	last := len(migrations) - 27
+	last := len(migrations) - 28
 	undoTenants(t, db)
 	if _, err := db.db.ExecContext(ctx, `DROP TABLE desk_turn_log`); err != nil {
 		t.Fatal(err)

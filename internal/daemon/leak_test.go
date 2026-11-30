@@ -21,6 +21,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -121,6 +122,12 @@ func seedWorld(t *testing.T, st store.Store, tag string) tenantWorld {
 	ok(err)
 	w.art = art.ID
 	ok(st.PutLaneForge(ctx, store.LaneForge{LaneID: w.lane, MR: 4000 + int(w.lane), MRState: "opened"}))
+	// The tenant's own settings: a repo profile whose brief and gate carry the secret.
+	ss := st.(store.SettingsStore)
+	cur, err := ss.TenantSettings(ctx)
+	ok(err)
+	_, err = ss.PutTenantSettings(ctx, "repos:\n  repo-"+tag+":\n    brief: rules "+sec+"\n    gate: make "+sec+"\nprojects:\n  cfgproj-"+tag+":\n    repos: [repo-"+tag+"]\ndesk:\n  model: m-"+tag+"\n", cur.Version, "alice")
+	ok(err)
 	return w
 }
 
@@ -147,7 +154,7 @@ func (w tenantWorld) asVictim(answer string, vic tenantWorld) string {
 // words are what names the world's rows that no request of the suite sends, so an answer
 // that holds one shows a row.
 func (w tenantWorld) words() []string {
-	return []string{w.secret, "br4nch-" + w.tag, "/w0rktree-" + w.tag, "/ws-" + w.tag + "\"", "m-" + w.tag, "file-" + w.tag, "src-" + w.tag, "docs/a-" + w.tag}
+	return []string{w.secret, "br4nch-" + w.tag, "/w0rktree-" + w.tag, "/ws-" + w.tag + "\"", "m-" + w.tag, "file-" + w.tag, "src-" + w.tag, "docs/a-" + w.tag, "cfgproj-" + w.tag}
 }
 
 // fingerprint is what a tenant holds, read through its own view, so the suite can tell
@@ -177,6 +184,7 @@ func fingerprint(t *testing.T, st store.Store, w tenantWorld) string {
 	add(st.Topics(ctx))
 	add(st.Questions(ctx, w.ws, ""))
 	add(st.Artifact(ctx, w.art))
+	add(st.(store.SettingsStore).TenantSettings(ctx))
 	b, _ := json.Marshal(parts)
 	return string(b)
 }
@@ -259,7 +267,16 @@ func leakDaemon(t *testing.T, seed func(st store.Store), opts ...func(*Server)) 
 	// other start-up passes to finish (quiesce) before it compares.
 	cfg := config.Default()
 	cfg.Desk.Wake = config.WakeNever
-	s, err := NewServer(st, cfg, "/cfg", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// The same file under both daemons of a comparison, so the default tenant's settings
+	// lie over the same config, and any answer that names the file names the same one.
+	cfgPath := filepath.Join(os.TempDir(), "shepherd-leak-config.yaml")
+	const cfgText = "desk:\n  wake: never\n"
+	if b, err := os.ReadFile(cfgPath); err != nil || string(b) != cfgText {
+		if err := os.WriteFile(cfgPath, []byte(cfgText), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := NewServer(st, cfg, cfgPath, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

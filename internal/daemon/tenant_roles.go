@@ -134,6 +134,11 @@ var routeRules = map[string]routeRule{
 	"GET " + api.PathConfig:         deployAdmin,
 	"POST " + api.PathConfigPreview: deployAdmin,
 	"PUT " + api.PathConfig:         deployOwner,
+	// A tenant's own settings are the tenant's: a viewer reads them, an admin changes them.
+	"GET " + api.PathTenantSettings:         viewer,
+	"POST " + api.PathTenantSettingsPreview: admin,
+	"PUT " + api.PathTenantSettings:         admin,
+	"POST " + api.PathTenantSettingsImport:  admin,
 
 	"GET " + api.PathProjects:                            viewer,
 	"GET " + api.PathProjects + "/{name}":                viewer,

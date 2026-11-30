@@ -53,6 +53,8 @@ var tableTenancy = map[string]tableTenure{
 	// a worker is in one tenant, and so are these.
 	"worker_feed":  {kind: rootTable, sharedKeys: []string{"worker, source, seq"}},
 	"worker_lanes": {kind: rootTable, sharedKeys: []string{"worker, lane"}},
+	// A tenant's settings: one row each, keyed by the tenant.
+	"tenant_settings": {kind: rootTable},
 
 	"repos":              {kind: childTable, parent: "workspaces", via: "workspace_id"},
 	"lanes":              {kind: childTable, parent: "repos", via: "repo_id", refs: refs("origin_run", "runs")},

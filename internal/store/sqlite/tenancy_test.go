@@ -159,7 +159,7 @@ func undoTenants(t *testing.T, db *DB) {
 	ctx := context.Background()
 	undoUsers(t, db)
 	for name, ten := range tableTenancy {
-		if ten.kind != rootTable || name == "memberships" || name == "worker_feed" || name == "worker_lanes" { // undoUsers dropped them
+		if ten.kind != rootTable || name == "memberships" || name == "worker_feed" || name == "worker_lanes" || name == "tenant_settings" { // undoUsers dropped them
 			continue
 		}
 		for _, q := range []string{`DROP INDEX ` + name + `_tenant`, `ALTER TABLE ` + name + ` DROP COLUMN tenant_id`} {
@@ -196,10 +196,10 @@ func undoUsers(t *testing.T, db *DB) {
 // undoActedBy takes out the columns that record who acted (runs.started_by and
 // crook_verdicts.user_id), and the worker owner and the workers' events after them
 // (cluster_members.owner, worker_feed, worker_lanes), for tests that step the schema back
-// over them.
+// over them, and the tenants' settings that came after.
 func undoActedBy(t *testing.T, db *DB) {
 	t.Helper()
-	for _, q := range []string{`DROP TABLE worker_feed`, `DROP TABLE worker_lanes`, `ALTER TABLE cluster_members DROP COLUMN owner`, `ALTER TABLE runs DROP COLUMN started_by`, `ALTER TABLE crook_verdicts DROP COLUMN user_id`} {
+	for _, q := range []string{`DROP TABLE tenant_settings`, `DROP TABLE worker_feed`, `DROP TABLE worker_lanes`, `ALTER TABLE cluster_members DROP COLUMN owner`, `ALTER TABLE runs DROP COLUMN started_by`, `ALTER TABLE crook_verdicts DROP COLUMN user_id`} {
 		if _, err := db.db.ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}

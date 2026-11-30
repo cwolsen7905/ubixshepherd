@@ -32,7 +32,7 @@ func (s *Server) listRepos(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) repoViews(ctx context.Context) ([]api.RepoView, error) {
-	cfg := s.LiveConfig()
+	cfg := s.cfgFor(ctx)
 	wss, err := s.db(ctx).Workspaces(ctx)
 	if err != nil {
 		return nil, err
