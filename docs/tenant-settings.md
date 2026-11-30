@@ -89,3 +89,34 @@ risky lines and saves nothing. A save is refused with 409 when the settings chan
 the etag was read, 422 when the result would not load over the file, and 428 until every
 risky path is in `confirm`. Previewing, saving and importing are an admin's of the tenant,
 or the operator token's; the front desk and agents are refused every one of these routes.
+
+## Runs on a worker
+
+A controller holds no checkouts: its workers run the agents. When the tenant keeps
+settings in the controller's store, every action the controller sends a worker carries the
+tenant's repo profiles: its defaults, and the profile of each of the worker's repos (by the
+name the worker reports) that the tenant names. The worker runs on them capped by its own
+config, so a controller can lower what agents may do on a worker and never raise it.
+
+The worker keeps the profiles it was sent, in memory and in its store, and runs every lane
+on them until an action brings different ones; a restart takes them up again. An action
+from a tenant that keeps no settings carries none, and the worker goes back to its own
+config. The feed says each time the profiles in force change. Settings that do not load at
+the controller refuse the action with 409, so a worker never runs on less than the person
+set.
+
+The cap takes, for each repo, the controller's profile and the worker's own effective one:
+
+| Setting | What the worker runs on |
+| --- | --- |
+| `autonomy.push`, `merge`, `tag`, `deploy` | The lower of the two, on the scale `human` < `shepherd` and `after_approval` < `agent` |
+| `agent.permission_mode` | The lower of the two, on the scale `default` < `acceptEdits` < `auto` < `bypassPermissions` |
+| `autonomy.plan_first` | On when either has it on (unset is on) |
+| `autonomy.merge_bots`, `forbid` | Both lists, so neither loses a guard |
+| `agents` | Those both allow; an empty list allows all, so the other's applies; none in common allows none |
+| `max_runs` | The smaller of the two that are set |
+| `agent.model`, `agent.effort` | The controller's choice for an agent it names, the worker's for the rest; a model must still pass the worker's model rules |
+| Everything else | The worker's own: its gate and setup commands, branches, worktree root, standards and brief run on its machine |
+
+A value either scale does not know ranks above every value it knows, so an unknown mode
+from a newer controller is capped to the worker's.

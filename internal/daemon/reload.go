@@ -74,8 +74,11 @@ func (s *Server) ReloadConfig(ctx context.Context) error {
 
 // applyConfig puts cfg in force for the server, its Fold and its Runner. Each holds it
 // behind an atomic pointer and reads it once per operation, so a reload never races
-// one going.
-func (s *Server) applyConfig(cfg config.Config) {
+// one going. cfg is this daemon's own config; on a worker that holds its controller's
+// repo profiles, what is in force is cfg capped by them (ctrlprofiles.go).
+func (s *Server) applyConfig(local config.Config) {
+	s.local.Store(&local)
+	cfg := s.capByController(local)
 	s.live.Store(&cfg)
 	if s.Level != nil {
 		s.Level.Set(LogLevel(cfg.Daemon.LogLevel))

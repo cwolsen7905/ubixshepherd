@@ -185,6 +185,9 @@ func (s *Server) serveAct(ctx context.Context, f api.LinkFrame) (api.LinkFrame, 
 	if !ok {
 		return callReply(f.CallID, http.StatusForbidden, fmt.Sprintf("the action names a role this worker does not know (%q)", f.Role)), true
 	}
+	// The tenant's repo profiles at the controller, capped by this worker's own config,
+	// are in force before the action runs (ctrlprofiles.go).
+	s.takeProfiles(ctx, f.Profiles)
 	sum := sha256.Sum256(f.Body)
 	fp := strings.Join([]string{f.Method, f.Path, hex.EncodeToString(sum[:]), f.User, f.Role, f.Actor}, "\x00")
 	e, first, ok := s.cluster.acts.claim(f.Key, fp, time.Now())
@@ -289,10 +292,15 @@ func (s *Server) workerActCall(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
 		wp += "?" + r.URL.RawQuery
 	}
+	profiles, ok := s.actProfiles(w, ctx, name)
+	if !ok {
+		return
+	}
 	out := api.WorkerRead{Worker: name}
 	f, err := s.callWorker(ctx, name, api.CapAct, api.LinkFrame{
 		Method: http.MethodPost, Path: wp, Body: body, Key: key,
 		User: s.userName(ctx, p.actingUser()), Role: string(p.role), Actor: actor,
+		Profiles: profiles,
 	})
 	switch {
 	case errors.As(err, new(errOffline)):

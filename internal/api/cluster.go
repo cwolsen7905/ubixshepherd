@@ -37,9 +37,41 @@ const (
 // same key is done once, and answered with the first answer.
 const IdempotencyHeader = "Idempotency-Key"
 
-// MaxCallBody is the largest request body an action carries down the link, so a call
-// frame always fits the worker's LinkReadLimit.
-const MaxCallBody = 48 << 10
+// MaxCallBody is the largest request body an action carries down the link, and
+// MaxLinkProfiles the most its profiles (LinkFrame.Profiles) come to, so a call frame
+// always fits the worker's LinkReadLimit.
+const (
+	MaxCallBody     = 48 << 10
+	MaxLinkProfiles = 12 << 10
+)
+
+// LinkProfiles are a tenant's repo profiles as a controller sends them with an action:
+// its defaults, and the profile of each repo of the worker's that the tenant names, each
+// with its defaults filled in. Version is the tenant's settings version.
+type LinkProfiles struct {
+	Tenant   string                 `json:"tenant"`
+	Version  int64                  `json:"version"`
+	Defaults LinkProfile            `json:"defaults"`
+	Repos    map[string]LinkProfile `json:"repos,omitempty"`
+}
+
+// LinkProfile is the part of a repo profile a controller sends: what agents may do
+// unasked and how they run. The worker keeps everything else of the profile (its gate and
+// setup commands, branches, paths and brief) from its own config.
+type LinkProfile struct {
+	Push           string            `json:"push,omitempty"`
+	Merge          string            `json:"merge,omitempty"`
+	Tag            string            `json:"tag,omitempty"`
+	Deploy         string            `json:"deploy,omitempty"`
+	PlanFirst      bool              `json:"plan_first"`
+	MergeBots      []string          `json:"merge_bots,omitempty"`
+	PermissionMode string            `json:"permission_mode,omitempty"`
+	Model          map[string]string `json:"model,omitempty"`
+	Effort         map[string]string `json:"effort,omitempty"`
+	Agents         []string          `json:"agents,omitempty"`
+	MaxRuns        int               `json:"max_runs,omitempty"`
+	Forbid         []string          `json:"forbid,omitempty"`
+}
 
 // ClusterAPILevel is what this build tells a controller or worker about the link's own
 // wire: it moves when a frame changes in a way an older peer cannot read.
@@ -245,6 +277,11 @@ type LinkFrame struct {
 	User  string `json:"user,omitempty"`
 	Role  string `json:"role,omitempty"`
 	Actor string `json:"actor,omitempty"`
+	// Profiles, on an action, are the tenant's repo profiles at the controller, from the
+	// tenant's settings in its store, for the repos the worker reports. The worker runs on
+	// them capped by its own config (docs/tenant-settings.md). Absent when the tenant keeps
+	// no settings: the worker then runs on its own config alone.
+	Profiles *LinkProfiles `json:"profiles,omitempty"`
 	// FeedEpoch, on a worker's hello and its events frames, names the run of feed ids its
 	// store gives: a new store, or one whose ids went back, has a new epoch. FeedAfter, on
 	// a controller's hello that names CapEvents, is the last of the worker's feed ids it

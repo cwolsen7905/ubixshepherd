@@ -28,6 +28,8 @@ var rawStoreAllowed = map[string]string{
 	"clusterlink.go:*":                     "the worker link is the deployment's",
 	"clusterwords.go:*":                    "the cluster's words are the deployment's",
 	"clusterevents.go:*":                   "a worker's events, feed epoch and cursor are its default tenant's (ForTenant) and the link's, outside any request",
+	"ctrlprofiles.go:takeProfiles":         "a worker keeps its controller's profiles in its default tenant's settings (ForTenant), as the link's, outside any request's tenant",
+	"ctrlprofiles.go:loadProfiles":         "start-up: reads the controller's profiles a worker kept, from its default tenant's settings (ForTenant)",
 	"tenantsettings.go:withTenantSettings": "the config the daemon runs on is the default tenant's (ForTenant), read at start and on a reload, outside any request's tenant",
 	"widen.go:*":                           "the widen route's {id} is checked by owned; the file is held by another lane",
 }
