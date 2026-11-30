@@ -345,3 +345,42 @@ func TestDaemonGoneIsFalseForAnUnreadableRuntimeFile(t *testing.T) {
 		t.Error("a missing runtime file means gone")
 	}
 }
+
+// Stop returns only once the daemon's process has ended, not when it removes its runtime
+// file: a service manager asked to start the daemon while the old process lingers finds
+// the service running and does nothing, and the restart then waits for a daemon that is
+// never started.
+func TestStopWaitsForTheProcessToEnd(t *testing.T) {
+	proc := exec.Command("sleep", "1")
+	if err := proc.Start(); err != nil {
+		t.Skip("no sleep command")
+	}
+	exited := make(chan struct{})
+	go func() { proc.Wait(); close(exited) }()
+	l := paths.Layout{Home: t.TempDir()}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == api.PathStatus {
+			json.NewEncoder(w).Encode(api.Status{PID: proc.Process.Pid})
+			return
+		}
+		// Asked to stop: the runtime file goes at once, the process a moment later.
+		os.Remove(l.Runtime())
+		w.WriteHeader(http.StatusAccepted)
+		io.WriteString(w, "{}")
+	}))
+	t.Cleanup(ts.Close)
+	rt, _ := json.Marshal(api.Runtime{Addr: strings.TrimPrefix(ts.URL, "http://"), Token: "t"})
+	os.WriteFile(l.Runtime(), rt, 0o600)
+	var out bytes.Buffer
+	t0 := time.Now()
+	if err := daemonStop(context.Background(), Env{Stdout: &out, Stderr: io.Discard, Layout: l, Cwd: l.Home}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(t0); d < 700*time.Millisecond {
+		t.Errorf("stop returned after %s, while the daemon's process was still running", d)
+	}
+	<-exited
+	if !strings.Contains(out.String(), "stopped") {
+		t.Errorf("out = %q", out.String())
+	}
+}

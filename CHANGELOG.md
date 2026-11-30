@@ -272,6 +272,16 @@ protocol) is listed under **Interface changes** in the release that makes it.
   that process lives and the file stays fresh, up to 30 minutes, prints what it waits for,
   and does not start a second daemon meanwhile. A file left by a killed daemon goes stale
   within 30 seconds and is ignored.
+- `shepherd daemon restart` with the daemon registered with launchd or systemd no longer
+  reports "started the daemon (through launchd) but it did not answer" for a new daemon
+  that comes up healthy a few seconds later. `daemon stop` returned once the old daemon
+  removed its runtime file, while its process was still closing its store; the manager,
+  asked to start the service then, found it running and did nothing, and the daemon came
+  back only if the manager restarted it after its throttle. Stop now also waits for the
+  process to end. A start through the manager also keeps waiting, past the usual 10
+  seconds and up to 2 minutes, while launchd or systemd reports the daemon's process
+  running or a start of it scheduled, which covers the time before the daemon writes
+  `daemon.starting`, and says so.
 - Replacing the binary never rewrites it in place, which on macOS gets the next run of it
   killed (the old code signature stays cached). `shepherd update upgrade` keeps the
   previous binary as a new file, the install script and `make install` clear a leftover
