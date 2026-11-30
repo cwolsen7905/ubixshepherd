@@ -47,6 +47,35 @@ func TestFeedShowsTheNewestItems(t *testing.T) {
 	}
 }
 
+// Feed text is printed on one line with no control character left to drive the
+// terminal; --json keeps the text as it is, escaped by JSON.
+func TestFeedStripsControlCharacters(t *testing.T) {
+	h := newHarness(t, "", false)
+	raw := "red \x1b[31mtext\x1b[0m\rover\tab\nnext \x07bell \u009bcsi \x7fdel"
+	if err := h.srv.Store.AddFeed(context.Background(), store.FeedCommit, raw, 0); err != nil {
+		t.Fatal(err)
+	}
+	if code := h.run("feed"); code != 0 {
+		t.Fatalf("feed: %d %q", code, h.err)
+	}
+	out := strings.TrimSuffix(h.out.String(), "\n")
+	for _, c := range out {
+		if c < 0x20 || c == 0x7f || (c >= 0x80 && c <= 0x9f) {
+			t.Fatalf("control character %U printed: %q", c, out)
+		}
+	}
+	if !strings.Contains(out, "red \uFFFD[31mtext\uFFFD[0m\uFFFDover ab next \uFFFDbell \uFFFDcsi \uFFFDdel") {
+		t.Errorf("text = %q", out)
+	}
+	if code := h.run("feed", "--json"); code != 0 {
+		t.Fatalf("feed --json: %d %q", code, h.err)
+	}
+	var e api.FeedEvent
+	if err := json.Unmarshal(h.out.Bytes(), &e); err != nil || e.Text != raw {
+		t.Errorf("json keeps the text: %q %v", e.Text, err)
+	}
+}
+
 // --follow prints what came before, then each new item, until the context ends.
 func TestFeedFollowPrintsNewItems(t *testing.T) {
 	h := newHarness(t, "", false)

@@ -116,7 +116,23 @@ func printFeedItem(env Env, e api.FeedEvent, asJSON bool) error {
 		_, err = fmt.Fprintln(env.Stdout, string(b))
 		return err
 	}
-	text := strings.ReplaceAll(strings.TrimSpace(e.Text), "\n", " ")
+	text := terminalSafe(strings.TrimSpace(e.Text))
 	_, err := fmt.Fprintf(env.Stdout, "%s  %-17s %s\n", e.Created.Local().Format("2006-01-02 15:04:05"), e.Event, text)
 	return err
+}
+
+// terminalSafe makes text one line that cannot drive the terminal: a line break or tab
+// becomes a space, and any other control character (ESC, a carriage return, the rest of
+// C0, DEL and C1) becomes U+FFFD, so feed text quoting agent output cannot move the
+// cursor, recolour or rewrite what is shown.
+func terminalSafe(text string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return ' '
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
+			return '\uFFFD'
+		}
+		return r
+	}, text)
 }
