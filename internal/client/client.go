@@ -204,30 +204,36 @@ func (c *Client) CloseLane(ctx context.Context, id int64, force bool) (fold.Clos
 	return out, c.do(ctx, http.MethodPost, api.PathLaneClose(id), api.CloseLane{Force: force}, &out)
 }
 
+// long runs call on a copy of c whose requests wait up to d, for an action that runs a
+// gate. The copy keeps where c sends requests (its worker too) and how, and numbers its
+// actions on from c's, so an action through a worker keeps its key.
+func (c *Client) long(d time.Duration, call func(*Client) error) error {
+	c.mu.RLock()
+	l := &Client{
+		Name: c.Name, Tenant: c.Tenant, Worker: c.Worker, ActKey: c.ActKey, RetryHint: c.RetryHint,
+		base: c.base, token: c.token, runtime: c.runtime, host: c.host, hostedURL: c.hostedURL,
+		workspace: c.workspace, repo: c.repo,
+		http: &http.Client{Transport: c.http.Transport, Timeout: d},
+	}
+	c.mu.RUnlock()
+	start := c.acts.Load()
+	l.acts.Store(start)
+	defer func() { c.acts.Add(l.acts.Load() - start) }()
+	return call(l)
+}
+
 // ShipLane pushes a lane's committed work after the daemon runs the repo's gate, so it
 // waits as long as a gate may take.
 func (c *Client) ShipLane(ctx context.Context, id int64) (dispatch.Shipped, error) {
 	var out dispatch.Shipped
-	c.mu.RLock()
-	long := &Client{
-		Name: c.Name, Tenant: c.Tenant, base: c.base, token: c.token, runtime: c.runtime, host: c.host,
-		http: &http.Client{Timeout: dispatch.GateTimeout + 5*time.Minute},
-	}
-	c.mu.RUnlock()
-	return out, long.do(ctx, http.MethodPost, api.PathLaneShip(id), struct{}{}, &out)
+	return out, c.long(dispatch.GateTimeout+5*time.Minute, func(l *Client) error { return l.do(ctx, http.MethodPost, api.PathLaneShip(id), struct{}{}, &out) })
 }
 
 // GateLane runs the repo's gate on the lane's head in the daemon and records the result.
 // It waits as long as a gate may take.
 func (c *Client) GateLane(ctx context.Context, id int64) (fold.GateRun, error) {
 	var out fold.GateRun
-	c.mu.RLock()
-	long := &Client{
-		Name: c.Name, Tenant: c.Tenant, base: c.base, token: c.token, runtime: c.runtime, host: c.host,
-		http: &http.Client{Timeout: fold.GateTimeout + 5*time.Minute},
-	}
-	c.mu.RUnlock()
-	return out, long.do(ctx, http.MethodPost, api.PathLaneGate(id), struct{}{}, &out)
+	return out, c.long(fold.GateTimeout+5*time.Minute, func(l *Client) error { return l.do(ctx, http.MethodPost, api.PathLaneGate(id), struct{}{}, &out) })
 }
 
 func (c *Client) FoldGC(ctx context.Context, workspaceID int64) ([]fold.Stale, error) {
@@ -316,13 +322,7 @@ func (c *Client) RunDiagnoses(ctx context.Context, id int64) ([]api.Diagnosis, e
 // may take as long as shipping a lane does.
 func (c *Client) FixRun(ctx context.Context, id int64, req api.RunFix) (dispatch.FixResult, error) {
 	var out dispatch.FixResult
-	c.mu.RLock()
-	long := &Client{
-		Name: c.Name, Tenant: c.Tenant, base: c.base, token: c.token, runtime: c.runtime, host: c.host,
-		http: &http.Client{Timeout: dispatch.GateTimeout + 5*time.Minute},
-	}
-	c.mu.RUnlock()
-	return out, long.do(ctx, http.MethodPost, api.PathRunFix(id), req, &out)
+	return out, c.long(dispatch.GateTimeout+5*time.Minute, func(l *Client) error { return l.do(ctx, http.MethodPost, api.PathRunFix(id), req, &out) })
 }
 
 func (c *Client) RunLog(ctx context.Context, id, offset int64) (api.RunLog, error) {

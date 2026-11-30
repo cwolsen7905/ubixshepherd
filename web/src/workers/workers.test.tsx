@@ -172,6 +172,46 @@ describe("a worker's work", () => {
     expect(sent[0]?.body).toEqual({ lane_id: 4, agent: 'copilot', prompt: 'fix the flaky test' })
     expect(sent[0]?.key).toBeTruthy()
   })
+
+  it("ships a lane on its own worker with the person's lantern button, and retries with the same key", async () => {
+    const f = fakeController({
+      reads: { work: { ...workerReads({ lanes: [workerLane()] }), 'runs?lane_id=4&limit=50': { body: [] } } },
+      acts: { work: { 'lanes/4/ship': [{ status: 504, error: 'work did not answer within 10s' }, { body: { lane: 'fix-login', commits: 2, pushed: true, mr: 7, message: 'pushed 2 commits and opened !7' } }] } },
+    })
+    render(<WorkerLaneView worker="work" id={4} />)
+    const u = userEvent.setup()
+    const ship = await screen.findByRole('button', { name: 'Ship lane' })
+    expect(ship.className).toContain('sh-btn--warn')
+    await u.click(ship)
+    await u.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/pushed 2 commits and opened !7/)).toBeInTheDocument()
+    const sent = callsTo(f, /act\/lanes\/4\/ship$/)
+    expect(sent).toHaveLength(2)
+    expect(sent[0]?.key).toBeTruthy()
+    expect(sent[1]?.key).toBe(sent[0]?.key)
+    expect(callsTo(f, /cluster\/route/)).toHaveLength(0)
+  })
+
+  it('closes a lane on its own worker only after a destructive confirm, with force when asked', async () => {
+    const f = fakeController({
+      reads: { work: { ...workerReads({ lanes: [workerLane()] }), 'runs?lane_id=4&limit=50': { body: [] } } },
+      acts: { work: { 'lanes/4/close': [{ body: { lane: workerLane(), branch_deleted: false } }] } },
+    })
+    render(<WorkerLaneView worker="work" id={4} />)
+    const u = userEvent.setup()
+    await u.click(await screen.findByRole('button', { name: 'Close lane' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Close lane fix-login on work\?/)).toBeInTheDocument()
+    expect(callsTo(f, /act\/lanes\/4\/close/)).toHaveLength(0)
+    await u.click(within(dialog).getByRole('checkbox'))
+    const confirm = within(dialog).getByRole('button', { name: 'Close lane' })
+    expect(confirm.className).toContain('sh-btn--broken')
+    await u.click(confirm)
+    await waitFor(() => expect(callsTo(f, /act\/lanes\/4\/close$/)).toHaveLength(1))
+    const sent = callsTo(f, /act\/lanes\/4\/close$/)
+    expect(sent[0]?.body).toEqual({ force: true })
+    expect(sent[0]?.key).toBeTruthy()
+  })
 })
 
 describe('ids per daemon', () => {

@@ -11,6 +11,16 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Close and ship a worker's lane from the controller.** A worker now takes
+  `POST /v1/lanes/{id}/close` and `POST /v1/lanes/{id}/ship` through the link, as the person
+  who asked and once per idempotency key, like its other actions. `shepherd --worker NAME
+  lane close` and `lane ship` work, and the web UI's page for a worker's lane has Ship lane
+  and Close lane, the close after a confirm that can force it. A ship runs the repo's gate
+  on the worker for up to 25 minutes rather than the one minute other actions have; the
+  controller still answers after 10 seconds, and a retry with the same key gets the ship's
+  answer without shipping twice. A key is now kept while its action runs, and for 10
+  minutes after it ends. See [docs/cluster.md](docs/cluster.md#acting-on-a-worker).
+
 - **A worker's events reach the controller.** While linked, a worker sends its run
   outcomes, decisions and their answers, requests, gate results and lane changes up the link.
   The controller files each once in the worker's tenant's feed ("on work: ..."), by the
@@ -229,6 +239,10 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Fixed
 
+- `shepherd --worker NAME lane ship`, `lane gate` and `run fix` go through the worker. They
+  wait as long as a gate may take on a client of their own, which dropped the worker and
+  sent the request to the controller itself. That client now also keeps a hosted daemon's
+  transport and its sign-in message.
 - The Helm chart refuses an `image.tag` that is not text, saying to quote it, instead of
   rendering an image name the cluster cannot pull. A development image's sha tag can be all
   digits, which YAML and `--set` read as a number. `bin/deploy-hosted.sh` now passes the tag
@@ -255,6 +269,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Interface changes
 
+- Cluster: a worker's `act` capability takes two more actions, `POST /v1/lanes/{id}/close`
+  and `POST /v1/lanes/{id}/ship`. An older worker refuses them with 403.
 - CLI: `shepherd user` (new), and `shepherd login --user`.
 - HTTP API: `GET` and `POST /v1/users`, and `POST /v1/users/{name}/password`, `/role`,
   `/signout` and `/remove`, operator only, on loopback. `POST /v1/web/login` and

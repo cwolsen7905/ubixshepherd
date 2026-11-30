@@ -323,7 +323,7 @@ func TestWorkerRefusesCallsNotOnItsList(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct{ method, path string }{
 		{"HEAD", api.PathLanes}, {"DELETE", api.PathWebSessions}, {"PUT", api.PathRuns},
-		{"POST", api.PathLanes + "/1/close"}, {"POST", api.PathRuns + "/1/fix"}, {"POST", api.PathRepos},
+		{"POST", api.PathLanes + "/1/scope"}, {"POST", api.PathLanes + "/1/gate"}, {"POST", api.PathRuns + "/1/fix"}, {"POST", api.PathRepos},
 		{"POST", api.PathRequests + "/1/route"}, {"POST", api.PathQuestions + "/1/skip"}, {"POST", api.PathConfigPreview},
 		{"GET", api.PathRuns + "/1/stop"}, {"POST", api.PathDecisions},
 		{"GET", api.PathRuns + "/../config"}, {"GET", "/v1/%63onfig"}, {"GET", "//v1/lanes"},
@@ -366,7 +366,7 @@ func TestLinkCallListIsReadOnlyRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(linkCallPaths[api.CapAct]) != 6 {
+	if len(linkCallPaths[api.CapAct]) != 8 {
 		t.Fatalf("the act list grew: %v", linkCallPaths[api.CapAct])
 	}
 	p := principal{Role: RoleLinkCall, tenant: store.DefaultTenantID, tenantSlug: "default", role: linkCallRole}
