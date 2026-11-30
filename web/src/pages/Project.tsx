@@ -7,10 +7,12 @@ import { Work } from '../components/Work'
 import { age as ageOf, duration, runCost, since, usd } from '../format'
 import { useKeys, useNow } from '../hooks'
 import { UNASSIGNED } from '../model/projects'
-import { go, href } from '../router'
+import { go, href, withOpen } from '../router'
 import { isOpenNow, openHref, useHashOpen } from '../components/BacklogOpen'
 import { useProject } from '../state/projects'
-import type { BriefView, LaneView, ProjectBrief } from '../api/types'
+import type { BriefView, LaneView, ProjectBrief, ProjectWorkerLane, ProjectWorkerRepo } from '../api/types'
+import { WorkerChip } from '../workers/parts'
+import { WorkerHeld } from './Projects'
 import { Count, EmptyState, ErrorState, GroupHeader, ListRow, LoadingRows } from '../ui'
 import './Projects.css'
 
@@ -99,6 +101,39 @@ function LaneRow({ lane, now }: { lane: LaneView; now: number }) {
       selected={isOpenNow(open)}
       href={openHref(open)}
     />
+  )
+}
+
+/** A controller's workers' share of the project: the repos they hold and their open lanes, each with its worker. */
+function OnWorkers({ repos, lanes, now }: { repos: ProjectWorkerRepo[]; lanes: ProjectWorkerLane[]; now: number }) {
+  if (repos.length === 0 && lanes.length === 0) return null
+  return (
+    <section aria-labelledby="project-workers" data-component="ProjectOnWorkers">
+      <GroupHeader
+        variant="section"
+        label={<span id="project-workers">On workers</span>}
+        hint={<Count count={lanes.length} label="open lanes on workers" />}
+      />
+      <WorkerHeld repos={repos} />
+      {lanes.map((l) => {
+        const open = { kind: 'lane' as const, id: l.id, worker: l.worker }
+        return (
+          <ListRow
+            key={`${l.worker}#${l.id}`}
+            variant="lane"
+            glyph="●"
+            tone="live"
+            glyphLabel="open"
+            title={l.name}
+            titleAttr={`${l.repo || l.origin}:${l.name} on ${l.worker}`}
+            sub={l.repo || l.origin}
+            badge={<WorkerChip worker={l.worker} now={now} />}
+            selected={isOpenNow(open)}
+            onSelect={() => go(withOpen(window.location.hash, open))}
+          />
+        )
+      })}
+    </section>
   )
 }
 
@@ -211,6 +246,8 @@ export function ProjectPage({ name }: { name: string | null }) {
           <LaneRow key={l.id} lane={l} now={now} />
         ))}
       </section>
+
+      <OnWorkers repos={data.worker_repos ?? []} lanes={data.worker_lanes ?? []} now={now} />
 
       <section aria-labelledby="project-runs">
         <GroupHeader

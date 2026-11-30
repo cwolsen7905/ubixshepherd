@@ -14,6 +14,7 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 	"github.com/ubixsys/ubixshepherd/internal/project"
 	"github.com/ubixsys/ubixshepherd/internal/store"
+	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
 
 // recentProjectRuns is how many runs a project's detail carries.
@@ -35,6 +36,12 @@ type projectData struct {
 	requests  []api.RequestView
 	budgets   map[string]dispatch.BudgetLine
 	today     map[string]float64 // dollars today by repo
+	// On a controller: the repos its workers hold and the lanes it stored for them, in
+	// the caller's tenant, and the project each normalised origin is in
+	// (projectworkers.go).
+	workerRepos   []api.ProjectWorkerRepo
+	workerLanes   []api.ProjectWorkerLane
+	originProject map[string]string
 }
 
 func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
@@ -44,6 +51,7 @@ func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
 	if err != nil {
 		return nil, err
 	}
+	local := map[string]string{} // the store's repos' normalised origins, by name
 	for _, ws := range wss {
 		repos, err := s.db(ctx).Repos(ctx, ws.ID)
 		if err != nil {
@@ -51,6 +59,7 @@ func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
 		}
 		for _, rp := range repos {
 			d.repos = append(d.repos, rp.Name)
+			local[rp.Name] = workspace.NormalizeRemote(rp.Remote)
 			lanes, err := s.db(ctx).Lanes(ctx, rp.ID)
 			if err != nil {
 				return nil, err
@@ -139,6 +148,19 @@ func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
 	for _, rs := range roll.Repos {
 		d.today[rs.Repo] = rs.USD + rs.Credits*credit
 	}
+	tenant := principalOf(ctx).tenant
+	held, online := s.heldRepos(ctx, tenant)
+	d.workerRepos = held
+	heldName := map[[2]string]string{} // a worker's name for a repo, by worker and origin
+	for _, r := range held {
+		heldName[[2]string{r.Worker, r.Origin}] = r.Name
+	}
+	for _, l := range s.storedLanes(ctx, tenant) {
+		o := workspace.NormalizeRemote(l.Origin)
+		d.workerLanes = append(d.workerLanes, api.ProjectWorkerLane{Worker: l.Worker, ID: l.ID, Name: l.Name, Origin: o,
+			Repo: heldName[[2]string{l.Worker, o}], Online: online[l.Worker]})
+	}
+	d.originProject = projectOrigins(d.cfg, local, held)
 	return d, nil
 }
 
@@ -169,6 +191,7 @@ func (d *projectData) detail(name string) api.ProjectDetail {
 	if out.Repos == nil {
 		out.Repos = []string{}
 	}
+	out.WorkerRepos, out.WorkerLanes = d.workerMembers(name)
 	for _, l := range d.lanes {
 		if !in(l.Repo) {
 			continue
@@ -228,7 +251,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	for _, n := range names {
 		out.Projects = append(out.Projects, d.detail(n).ProjectSummary)
 	}
-	if len(d.members("")) > 0 {
+	if wr, wl := d.workerMembers(""); len(d.members("")) > 0 || len(wr) > 0 || len(wl) > 0 {
 		out.Projects = append(out.Projects, d.detail("").ProjectSummary)
 	}
 	writeJSON(w, http.StatusOK, out)

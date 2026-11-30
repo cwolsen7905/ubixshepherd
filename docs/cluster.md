@@ -315,8 +315,8 @@ address.
 
 | View | What a worker adds |
 |---|---|
-| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you |
-| Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it |
+| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you, under the project its repo's origin is in ([web-projects.md](web-projects.md#projects-on-a-controller)) |
+| Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it. Each project also lists the worker repos and lanes its members match by origin |
 | Runs | **Runs on workers**: each worker's newest runs |
 | Inbox | A worker's open decisions and its requests that no rule could route, as the controller's `GET /v1/waiting` lists them, under **Answer** with the controller's own |
 | Settings, Workers | Each worker's owner and open lanes (kept while it is offline), and how many lanes and waiting items its last waiting frame left out; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |

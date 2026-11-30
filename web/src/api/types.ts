@@ -665,6 +665,27 @@ export interface ProjectSummary {
   waiting: number
   spend_today: number
   budget?: ProjectBudget
+  /** On a controller: the repos its online workers hold that are in the project, matched by origin. */
+  worker_repos?: ProjectWorkerRepo[]
+  /** On a controller: the open lanes it stored for its workers that are in the project. */
+  worker_lanes?: ProjectWorkerLane[]
+}
+
+/** A repo a worker holds: the worker's own name for it and its normalised origin. */
+export interface ProjectWorkerRepo {
+  worker: string
+  name: string
+  origin: string
+}
+
+/** An open lane on a worker, by the worker's own id; repo is the worker's name for it while online. */
+export interface ProjectWorkerLane {
+  worker: string
+  id: number
+  name: string
+  origin: string
+  repo?: string
+  online: boolean
 }
 
 export interface ProjectList {

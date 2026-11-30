@@ -32,6 +32,27 @@ On a controller, the list ends with **Repos on workers**: each worker's repos by
 with the worker's chip. Selecting one opens a lane in it, on the worker the controller
 routes the repo to ([cluster.md](cluster.md#in-the-web-ui)).
 
+### Projects on a controller
+
+A controller holds no checkouts: the repos of its projects are on its workers. A project
+member matches a worker's repo by normalised origin (host and path, lowercase, without
+`.git`, a user or a port, so `git@gitlab.example.com:group/app.git` and
+`https://GitLab.example.com/group/app` are one repo), in this order:
+
+| The member is | It matches |
+|---|---|
+| The name of a repo of the controller's own that has an origin remote | That remote alone |
+| Written as a remote: `gitlab.example.com/group/app`, or its SSH or HTTPS URL | That origin |
+| Any other name | Each worker repo the worker calls by that name, and every repo with the same origin on another worker |
+
+An origin is in at most one project, the first by name that matches it. On the Projects
+list each project's row shows its repos on workers with each worker's chip, and its open
+lanes count the workers' too. A project's page adds **On workers**: those repos, and the
+workers' open lanes, each with its worker, opening by the worker's own id. A worker's repos
+are known while it is online; its open lanes are the ones the controller stores, so they
+stay while it is offline. Only the workers of the caller's tenant count. Unassigned holds
+the worker repos and lanes no project matches.
+
 ## Board grouped by project
 
 The Board's rows are unchanged; they sit under a header per project with a summary
@@ -46,9 +67,10 @@ an empty project is information.
   `shepherd.board.view`), as are the collapsed groups. With no project configured the
   toggle is not shown and the Board is flat as before.
 - Keyboard navigation (`j`/`k`) skips rows of collapsed groups.
-- On a controller, **On workers** below the groups lists each worker's open lanes, each
-  with its worker's chip; they open by the worker's own id
-  ([cluster.md](cluster.md#in-the-web-ui)).
+- On a controller, a worker's open lane sits under its project, in an **On workers** list
+  with its worker's chip, and counts in the project's open lanes. **On workers, in no
+  project** below the groups lists the rest (all of them in the flat view, as **On
+  workers**). They open by the worker's own id ([cluster.md](cluster.md#in-the-web-ui)).
 - Closed lanes stay in the flat **Finished** history below the groups: they carry no
   attention state, and that list is a range filter more than a status.
 
@@ -66,7 +88,12 @@ refused to agents' worker tokens.
 
 Unassigned has its own path so that no project name can clash with it. A project's
 summary is built from the daemon's own reads (lanes, runs, decisions, requests, spend
-rollup and the live configuration); nothing new is stored.
+rollup and the live configuration); nothing new is stored. On a controller, every summary
+also has `worker_repos` (each `worker`, the worker's `name` for the repo and its `origin`)
+and `worker_lanes` (each `worker`, `id`, `name`, `origin`, `repo` while the worker is
+online, and `online`), from its workers' last repos frames and its stored lanes;
+Unassigned is listed when only a worker's repo or lane is in no project. `lanes` and the
+other counts stay the controller's own.
 
 ## The chat dock
 
