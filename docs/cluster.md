@@ -175,6 +175,8 @@ refuses anything else with 403, whatever the controller asks:
 | Action | The worker's route |
 |---|---|
 | Open a lane | `POST /v1/lanes` |
+| Close a lane (`force` to close one not yet merged) | `POST /v1/lanes/{id}/close` |
+| Ship a lane: the repo's gate, the push and the merge request, as `shepherd lane ship` | `POST /v1/lanes/{id}/ship` |
 | Start a run, or continue one (`continue`) | `POST /v1/runs` |
 | Stop a run | `POST /v1/runs/{id}/stop` |
 | Answer a decision | `POST /v1/decisions/{id}/answer` |
@@ -208,10 +210,13 @@ refuses anything else with 403, whatever the controller asks:
   timeout gets its answer rather than doing it twice. A key keeps an answer the action's
   handler completed, whatever its status. A failure of the link's own before the handler
   ran (the worker's API not up yet, no token) is not kept, so a retry with the key does the
-  action. A handler that runs out of its own minute partway may have acted: its key keeps
+  action. A handler that runs out of its own time partway may have acted: its key keeps
   `504` "whether it took effect is unknown" and never runs it again, so check the lane or
-  run before acting with a new key. When 2000 keys are held and none has finished, a new
-  action is answered `503` until one does. Keys are not kept across a worker's
+  run before acting with a new key. That time is a minute, except for a ship, which runs
+  the repo's gate first and has 25 minutes; its answer comes back through a retry with
+  its key, which waits for it rather than shipping again. A key is kept while its action
+  runs, however long, and for 10 minutes after. When 2000 keys are held and none has
+  finished, a new action is answered `503` until one does. Keys are not kept across a worker's
   restart: a restart ends the runs an action would have touched, and a retry then is a new
   action the person can see the outcome of.
 - **A body is at most 48 KiB**, so a call always fits the worker's 64 KiB frame limit.
@@ -255,6 +260,8 @@ machine's:
 $ shepherd --host https://shepherd.example.com --worker work --workspace ws --repo app \
     lane run feat-x --agent claude "fix the flaky test"
 $ shepherd --worker work decision answer 12 "use the second option"
+$ shepherd --worker work --workspace ws --repo app lane ship feat-x
+$ shepherd --worker work --workspace ws --repo app lane close feat-x
 ```
 
 Each command line names its actions with a key: `--idempotency-key K` before the command,
@@ -315,8 +322,8 @@ address.
 
 | View | What a worker adds |
 |---|---|
-| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you |
-| Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it |
+| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you, under the project its repo's origin is in ([web-projects.md](web-projects.md#projects-on-a-controller)) |
+| Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it. Each project also lists the worker repos and lanes its members match by origin |
 | Runs | **Runs on workers**: each worker's newest runs |
 | Inbox | A worker's open decisions and its requests that no rule could route, as the controller's `GET /v1/waiting` lists them, under **Answer** with the controller's own |
 | Settings, Workers | Each worker's owner and open lanes (kept while it is offline), and how many lanes and waiting items its last waiting frame left out; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |
@@ -332,11 +339,13 @@ address.
   repo you selected (your own first). A first task, when given, starts the lane's run in
   the same action.
 - **On a lane** you start a run, continue the latest one, or stop the one going (after a
-  confirm), answer its decisions and close its requests. Each goes to the lane's own
-  worker. Starting and continuing ask the route first: by the lane's name (`lane=`) when
-  the controller has stored the lane, else by its worker (`worker=`). A lane whose worker
-  is offline or lost the repo, or whose name the controller has on another worker, is
-  refused with the route's `409` and nothing is sent.
+  confirm), answer its decisions and close its requests. You ship the lane (the worker's
+  gate, push and merge request), and close it after a confirm that can force a close of
+  work that is not merged. Each goes to the lane's own worker. Starting and continuing
+  ask the route first: by the lane's name (`lane=`) when the controller has stored the
+  lane, else by its worker (`worker=`). A lane whose worker is offline or lost the repo,
+  or whose name the controller has on another worker, is refused with the route's `409`
+  and nothing is sent.
 - **Every action has an `Idempotency-Key`**, made when you first try it and kept for its
   retries. Opening a lane with a first task sends `K.1` and `K.2`, as the CLI does. An
   answer that is not a success says why in words: `503` not sent (offline, not queued),

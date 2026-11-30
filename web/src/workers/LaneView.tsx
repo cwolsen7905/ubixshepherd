@@ -1,8 +1,8 @@
 // A worker's lane: what it is, its runs, what waits on the person in it, and the actions a
-// person takes on it there (start, continue or stop a run). Every action goes to the lane's
-// own worker: a lane stays on the worker that opened it.
+// person takes on it there (start, continue or stop a run, ship or close the lane). Every
+// action goes to the lane's own worker: a lane stays on the worker that opened it.
 import { useEffect, useState } from 'react'
-import type { RunView } from '../api/types'
+import type { LaneClosed, LaneShipped, RunView } from '../api/types'
 import { since } from '../format'
 import { useNow } from '../hooks'
 import { href } from '../router'
@@ -109,6 +109,11 @@ export function WorkerLaneView({ worker, id, full = false }: { worker: string; i
             <WorkerRunRow key={r.id} worker={{ info: { name: worker }, fresh }} run={r} now={now} href={href.workerLog(worker, r.id)} />
           ))}
         </ul>
+      </section>
+
+      <section className="sh-worker-section" aria-label="Lane">
+        <GroupHeader label="Lane" />
+        <LaneActions found={found} running={running} onDone={runsRead.reload} />
       </section>
 
       {requests.length > 0 && (
@@ -239,6 +244,68 @@ function RunActions({ found, agents, stored, latest, onDone }: { found: WorkerLa
           if (id) void stop.run((key) => actOnWorker(worker, `runs/${id}/stop`, {}, key)).then((ok) => ok !== null && onDone())
         }}
       />
+    </div>
+  )
+}
+
+/**
+ * Ship the lane (the worker runs the repo's gate, pushes and opens or updates the merge
+ * request) or close it (its worktree goes, after a confirm that can force a close of work
+ * not yet merged). Both go straight to the lane's own worker. Shipping is the person's
+ * commit action; closing is destructive.
+ */
+function LaneActions({ found, running, onDone }: { found: WorkerLane; running: boolean; onDone: () => void }) {
+  const { worker, lane } = found
+  const [closing, setClosing] = useState(false)
+  const [force, setForce] = useState(false)
+  const ship = useWorkerAction<LaneShipped>()
+  const close = useWorkerAction<LaneClosed>()
+  const busy = ship.busy || close.busy
+
+  return (
+    <div className="sh-worker-lane-actions" data-component="WorkerLaneActions">
+      <div className="sh-actions">
+        <Button
+          variant="attention"
+          disabled={busy || running}
+          title={running ? 'Ship when the run ends' : `Runs the repo's gate on ${worker}, then pushes and opens or updates the merge request`}
+          onClick={() => {
+            if (ship.done || (ship.error && !ship.error.retryable)) ship.reset()
+            void ship.run((key) => actOnWorker<LaneShipped>(worker, `lanes/${lane.id}/ship`, {}, key)).then((r) => {
+              if (r) {
+                onDone()
+                void clusterWork.refresh()
+              }
+            })
+          }}
+        >
+          Ship lane
+        </Button>
+        <Button variant="danger" disabled={busy} onClick={() => setClosing(true)}>
+          Close lane
+        </Button>
+      </div>
+      <WorkerAnswer error={ship.error} busy={ship.busy} done={ship.done ? ship.done.message || `Shipped lane ${lane.name} on ${worker}.` : null} onRetry={() => void ship.retry()} />
+      <WorkerAnswer error={close.error} busy={close.busy} done={close.done ? `Closed lane ${close.done.lane.name} on ${worker}.` : null} onRetry={() => void close.retry()} />
+      <Confirm
+        open={closing}
+        title={`Close lane ${lane.name} on ${worker}?`}
+        items={[`Its worktree on ${worker} is removed.`, 'Its branch is deleted only when it is merged into its base.']}
+        confirmLabel="Close lane"
+        tone="danger"
+        onCancel={() => setClosing(false)}
+        onConfirm={() => {
+          setClosing(false)
+          if (close.error && !close.error.retryable) close.reset()
+          void close.run((key) => actOnWorker<LaneClosed>(worker, `lanes/${lane.id}/close`, { force }, key)).then((r) => {
+            if (r) void clusterWork.refresh()
+          })
+        }}
+      >
+        <label className="sh-worker-force">
+          <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Close although neither git nor the forge shows it merged, discarding uncommitted changes
+        </label>
+      </Confirm>
     </div>
   )
 }

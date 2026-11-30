@@ -45,6 +45,27 @@ describe("a worker's work", () => {
     expect(document.querySelector('[data-component="WorkerLanes"]')).toBeTruthy()
   })
 
+  it("shows a project's worker lanes under it, and the rest below the groups", async () => {
+    fakeController({ reads: { work: workerReads({ lanes: [workerLane({ id: 1, name: 'in-shop' }), workerLane({ id: 2, name: 'in-none' })] }) } })
+    const inShop = new Set(['work#1'])
+    render(
+      <>
+        <WorkerLanes only={inShop} project="shop" />
+        <WorkerLanes except={inShop} />
+        <WorkerLanes only={new Set(['work#9'])} project="web" />
+      </>,
+    )
+    const shop = (await screen.findByText('in-shop')).closest('[data-component="WorkerLanes"]') as HTMLElement
+    expect(shop).toHaveAttribute('data-project', 'shop')
+    expect(within(shop).queryByText('in-none')).toBeNull()
+    const rest = screen.getByText('in-none').closest('[data-component="WorkerLanes"]') as HTMLElement
+    expect(rest).not.toHaveAttribute('data-project')
+    expect(within(rest).getByText('On workers, in no project')).toBeInTheDocument()
+    expect(within(rest).queryByText('in-shop')).toBeNull()
+    // A project none of whose lanes is read shows nothing.
+    expect(document.querySelector('[data-project="web"]')).toBeNull()
+  })
+
   it('says a stale read is offline, with when it was last seen', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-28T12:05:00Z') })
     fakeController({
@@ -170,6 +191,46 @@ describe("a worker's work", () => {
     expect(await screen.findByText(/Started run 12 on work/)).toBeInTheDocument()
     const sent = callsTo(f, /act\/runs$/)
     expect(sent[0]?.body).toEqual({ lane_id: 4, agent: 'copilot', prompt: 'fix the flaky test' })
+    expect(sent[0]?.key).toBeTruthy()
+  })
+
+  it("ships a lane on its own worker with the person's lantern button, and retries with the same key", async () => {
+    const f = fakeController({
+      reads: { work: { ...workerReads({ lanes: [workerLane()] }), 'runs?lane_id=4&limit=50': { body: [] } } },
+      acts: { work: { 'lanes/4/ship': [{ status: 504, error: 'work did not answer within 10s' }, { body: { lane: 'fix-login', commits: 2, pushed: true, mr: 7, message: 'pushed 2 commits and opened !7' } }] } },
+    })
+    render(<WorkerLaneView worker="work" id={4} />)
+    const u = userEvent.setup()
+    const ship = await screen.findByRole('button', { name: 'Ship lane' })
+    expect(ship.className).toContain('sh-btn--warn')
+    await u.click(ship)
+    await u.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText(/pushed 2 commits and opened !7/)).toBeInTheDocument()
+    const sent = callsTo(f, /act\/lanes\/4\/ship$/)
+    expect(sent).toHaveLength(2)
+    expect(sent[0]?.key).toBeTruthy()
+    expect(sent[1]?.key).toBe(sent[0]?.key)
+    expect(callsTo(f, /cluster\/route/)).toHaveLength(0)
+  })
+
+  it('closes a lane on its own worker only after a destructive confirm, with force when asked', async () => {
+    const f = fakeController({
+      reads: { work: { ...workerReads({ lanes: [workerLane()] }), 'runs?lane_id=4&limit=50': { body: [] } } },
+      acts: { work: { 'lanes/4/close': [{ body: { lane: workerLane(), branch_deleted: false } }] } },
+    })
+    render(<WorkerLaneView worker="work" id={4} />)
+    const u = userEvent.setup()
+    await u.click(await screen.findByRole('button', { name: 'Close lane' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Close lane fix-login on work\?/)).toBeInTheDocument()
+    expect(callsTo(f, /act\/lanes\/4\/close/)).toHaveLength(0)
+    await u.click(within(dialog).getByRole('checkbox'))
+    const confirm = within(dialog).getByRole('button', { name: 'Close lane' })
+    expect(confirm.className).toContain('sh-btn--broken')
+    await u.click(confirm)
+    await waitFor(() => expect(callsTo(f, /act\/lanes\/4\/close$/)).toHaveLength(1))
+    const sent = callsTo(f, /act\/lanes\/4\/close$/)
+    expect(sent[0]?.body).toEqual({ force: true })
     expect(sent[0]?.key).toBeTruthy()
   })
 })
