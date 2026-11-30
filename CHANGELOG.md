@@ -229,6 +229,11 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Fixed
 
+- A controller installed with the Helm chart can enrol workers without a config edit. The
+  chart's new `seed.clusterRole` value (default `controller`) sets `SHEPHERD_CLUSTER_ROLE`,
+  and the image's entrypoint then seeds `cluster.role: controller` into a new home's
+  `config.yaml`. A home seeded earlier keeps its file: add the role by hand, as
+  [docs/kubernetes.md](docs/kubernetes.md) says.
 - The Helm chart refuses an `image.tag` that is not text, saying to quote it, instead of
   rendering an image name the cluster cannot pull. A development image's sha tag can be all
   digits, which YAML and `--set` read as a number. `bin/deploy-hosted.sh` now passes the tag

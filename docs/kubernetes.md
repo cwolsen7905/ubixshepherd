@@ -28,6 +28,7 @@ The pod starts on loopback only; the public listener, and so readiness, comes up
 | `image.repository`, `imagePullSecrets` | | Another registry, and the pull Secrets it needs |
 | `seed.publicUrl` | yes | The public `https://` address. Seeds `config.yaml` on an empty volume only |
 | `seed.trustedProxies` | yes | The ingress controller's pod addresses. Seeds `config.yaml` on an empty volume only |
+| `seed.clusterRole` | | `cluster.role` for the seeded `config.yaml`: `controller` (the default), so `shepherd worker add` works on a new install, or `""` to leave it unset |
 | `ingress.host`, `ingress.tls.secretName` | yes, with the Ingress | The host name and the Secret holding its certificate |
 | `ingress.clusterIssuer` | | A cert-manager issuer to make that certificate |
 | `persistence.storageClass`, `persistence.size` | | The data volume. Use block or local storage: SQLite needs working file locks, which NFS does not reliably give |
@@ -76,7 +77,10 @@ such as one still waiting for its owner account; the job then fails and says to 
 old pod.
 
 The `seed` values are read only when the home has no `config.yaml`. After the first start,
-change `daemon.public` in Settings or in the home's `config.yaml`.
+change `daemon.public` in Settings or in the home's `config.yaml`. A home seeded before the
+chart set `seed.clusterRole` has no `cluster.role`, and `shepherd worker add` is refused
+there: add `cluster:` with `role: controller` to its `config.yaml` (in Settings, or by hand)
+and run `shepherd daemon reload`.
 
 ### Moving from the old manifests
 

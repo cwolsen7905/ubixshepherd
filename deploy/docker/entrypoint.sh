@@ -3,7 +3,8 @@
 # Read only when config.yaml does not exist yet:
 # - a worker: SHEPHERD_CONTROLLER_URL, the https address of the controller it links to;
 # - otherwise a hosted controller: SHEPHERD_PUBLIC_URL and SHEPHERD_TRUSTED_PROXIES (a comma
-#   list of addresses or CIDRs of the reverse proxy).
+#   list of addresses or CIDRs of the reverse proxy), and optionally SHEPHERD_CLUSTER_ROLE
+#   (controller, so workers can be enrolled without editing config.yaml first).
 set -eu
 home="${SHEPHERD_HOME:?SHEPHERD_HOME is not set}"
 seeds="${SHEPHERD_SEED_DIR:-/usr/share/shepherd}"
@@ -22,6 +23,11 @@ if [ ! -e "$home/config.yaml" ]; then
     sed -e "s|@PUBLIC_URL@|$(sed_value "$SHEPHERD_PUBLIC_URL")|" \
         -e "s|@TRUSTED_PROXIES@|$(sed_value "$SHEPHERD_TRUSTED_PROXIES")|" \
         "$seeds/config.seed.yaml" > "$home/config.yaml.tmp"
+    case "${SHEPHERD_CLUSTER_ROLE:-}" in
+      "") ;;
+      controller) printf 'cluster:\n  role: controller\n' >> "$home/config.yaml.tmp" ;;
+      *) echo "shepherd: SHEPHERD_CLUSTER_ROLE must be controller or empty" >&2; rm -f "$home/config.yaml.tmp"; exit 1 ;;
+    esac
   fi
   mv "$home/config.yaml.tmp" "$home/config.yaml"
   echo "shepherd: seeded $home/config.yaml"
