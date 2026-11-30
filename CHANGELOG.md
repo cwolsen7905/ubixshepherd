@@ -260,6 +260,11 @@ protocol) is listed under **Interface changes** in the release that makes it.
 - `shepherd init` in a folder with no git repo below it says how to give Shepherd one:
   clone a repo there, run init in the folder that holds your repos, or `shepherd repo add`
   once a workspace exists.
+- A controller installed with the Helm chart can enrol workers without a config edit. The
+  chart's new `seed.clusterRole` value (default `controller`) sets `SHEPHERD_CLUSTER_ROLE`,
+  and the image's entrypoint then seeds `cluster.role: controller` into a new home's
+  `config.yaml`. A home seeded earlier keeps its file: add the role by hand, as
+  [docs/kubernetes.md](docs/kubernetes.md) says.
 - `shepherd daemon restart` no longer reports a failure while the new daemon is still
   migrating its store. A starting daemon writes `daemon.starting` in the home (its pid and
   what it is doing, such as "migrating the store (step 2 of 3)"), refreshed every few
