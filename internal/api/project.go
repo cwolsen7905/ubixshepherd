@@ -124,6 +124,33 @@ type ProjectSummary struct {
 	SpendToday float64 `json:"spend_today"`
 	// Budget is the project's own limit and period; nil on Unassigned, which has none.
 	Budget *ProjectBudgetView `json:"budget,omitempty"`
+	// WorkerRepos and WorkerLanes are, on a controller, the repos its online workers hold
+	// and the open lanes it has stored for its workers, in the caller's tenant, that are in
+	// the project: matched by normalised origin, never by a checkout of the controller's.
+	// Unassigned has those in no project. Lanes, Running and the other counts are the
+	// controller's own.
+	WorkerRepos []ProjectWorkerRepo `json:"worker_repos,omitempty"`
+	WorkerLanes []ProjectWorkerLane `json:"worker_lanes,omitempty"`
+}
+
+// ProjectWorkerRepo is a repo a worker holds: the worker, its own name for the repo, and
+// the repo's normalised origin (host/path, lowercase).
+type ProjectWorkerRepo struct {
+	Worker string `json:"worker"`
+	Name   string `json:"name"`
+	Origin string `json:"origin"`
+}
+
+// ProjectWorkerLane is an open lane the controller has stored for a worker: its id and
+// name there, its repo's normalised origin, the worker's name for that repo while the
+// worker is online ("" otherwise), and whether the worker is online.
+type ProjectWorkerLane struct {
+	Worker string `json:"worker"`
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Origin string `json:"origin"`
+	Repo   string `json:"repo,omitempty"`
+	Online bool   `json:"online"`
 }
 
 // ProjectList answers GET /v1/projects: the configured projects by name, then

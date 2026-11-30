@@ -54,8 +54,12 @@ function Problems({ workers }: { workers: WorkerWork[] }) {
   )
 }
 
-/** Each worker's open lanes, newest activity first. On the Board. */
-export function WorkerLanes({ globalKeys = false }: { globalKeys?: boolean }) {
+/**
+ * Each worker's open lanes, newest activity first. On the Board: under a project, `only`
+ * names that project's lanes (by worker and id) and the list shows nothing when none is
+ * read; below the groups, `except` leaves out those already shown under one.
+ */
+export function WorkerLanes({ globalKeys = false, only, except, project }: { globalKeys?: boolean; only?: Set<string>; except?: Set<string>; project?: string }) {
   const work = useClusterWork()
   // What waits on the person comes up the link into the controller's own list.
   const waiting = useAttention()
@@ -64,13 +68,16 @@ export function WorkerLanes({ globalKeys = false }: { globalKeys?: boolean }) {
   const rows = useMemo(
     () =>
       work.workers.flatMap((w) =>
-        w.lanes.map((l) => {
+        w.lanes.filter((l) => {
+          const k = workerKey(w.info.name, l.lane.id)
+          return (!only || only.has(k)) && !except?.has(k)
+        }).map((l) => {
           const latest = w.runs.filter((r) => r.run.lane_id === l.lane.id).sort((a, b) => b.run.id - a.run.id)[0]?.run
           const asks = (waiting?.items ?? []).filter((it) => it.worker === w.info.name && it.lane === l.lane.name && (!it.repo || it.repo === l.lane.repo)).length
           return { w, l, latest, asks }
         }),
       ),
-    [work.workers, waiting],
+    [work.workers, waiting, only, except],
   )
   const enter = useCallback((i: number) => {
     const r = rows[i]
@@ -78,13 +85,15 @@ export function WorkerLanes({ globalKeys = false }: { globalKeys?: boolean }) {
   }, [rows])
   const keys = useListKeys(rows.length, enter, globalKeys)
   if (!work.controller || shown(work.workers).length === 0) return null
+  if (only && rows.length === 0) return null
+  const headId = project === undefined ? 'worker-lanes-h' : `worker-lanes-h-${project}`
   return (
-    <section className="sh-worker-section" aria-labelledby="worker-lanes-h" data-component="WorkerLanes">
-      <div role="heading" aria-level={2}>
-        <GroupHeader id="worker-lanes-h" label="On workers" hint={`${rows.length} open ${rows.length === 1 ? 'lane' : 'lanes'}`} />
+    <section className="sh-worker-section" aria-labelledby={headId} data-component="WorkerLanes" data-project={project}>
+      <div role="heading" aria-level={project === undefined ? 2 : 3}>
+        <GroupHeader id={headId} label={project === undefined && except?.size ? 'On workers, in no project' : 'On workers'} hint={`${rows.length} open ${rows.length === 1 ? 'lane' : 'lanes'}`} />
       </div>
-      <Problems workers={work.workers} />
-      {rows.length === 0 && <p className="sh-worker-note">No open lane on any worker.</p>}
+      {!only && <Problems workers={work.workers} />}
+      {rows.length === 0 && <p className="sh-worker-note">{except?.size ? 'No other open lane on a worker.' : 'No open lane on any worker.'}</p>}
       <ul className="sh-worker-list" onKeyDown={keys.onKeyDown}>
         {rows.map(({ w, l, latest, asks }, i) => {
           const o: Open = { kind: 'lane', id: l.lane.id, worker: w.info.name }

@@ -1,7 +1,7 @@
 // Projects on the board and on their own pages. Membership is the daemon's (GET
 // /v1/projects); the counts beside each group come from the same items the rows are, so a
 // group's summary never disagrees with what sits under it.
-import type { ProjectBudget, ProjectSummary } from '../api/types'
+import type { ProjectBudget, ProjectSummary, ProjectWorkerLane } from '../api/types'
 import type { BoardItem } from './board'
 
 export const VIEW_KEY = 'shepherd.board.view'
@@ -18,8 +18,13 @@ export interface ProjectGroup {
   title: string
   unassigned: boolean
   items: BoardItem[]
+  /** The project's lanes on workers (a controller's), by the worker's own id; none on Unassigned. */
+  workerLanes: ProjectWorkerLane[]
   summary: GroupSummary
 }
+
+/** The key of a worker's lane: ids are per daemon, so the worker's name is part of it. */
+export const workerLaneKey = (l: Pick<ProjectWorkerLane, 'worker' | 'id'>) => `${l.worker}#${l.id}`
 
 export interface GroupSummary {
   /** Open lanes, as the daemon counts them (including idle ones the board has no row for). */
@@ -57,10 +62,14 @@ export function groupByProject(items: BoardItem[], projects: ProjectSummary[]): 
   }
   const make = (p: ProjectSummary | undefined, name: string): ProjectGroup => {
     const its = buckets.get(name) ?? []
+    // A worker's lane sits under its project; one in no project stays with the other
+    // workers' lanes below the groups, so Unassigned holds the controller's own alone.
+    const workerLanes = name === '' ? [] : (p?.worker_lanes ?? [])
+    const own = p?.lanes ?? new Set(its.filter((i) => i.group !== 'done' && i.laneId !== undefined).map((i) => i.laneId)).size
     return {
-      name, title: name || UNASSIGNED, unassigned: name === '', items: its,
+      name, title: name || UNASSIGNED, unassigned: name === '', items: its, workerLanes,
       summary: {
-        open: p?.lanes ?? new Set(its.filter((i) => i.group !== 'done' && i.laneId !== undefined).map((i) => i.laneId)).size,
+        open: own + workerLanes.length,
         running: its.filter((i) => i.group === 'working' || (i.group === 'broken' && i.detail.endsWith(', fixing'))).length,
         waiting: its.filter((i) => i.group === 'needs').length,
         spend: p ? p.spend_today : null,

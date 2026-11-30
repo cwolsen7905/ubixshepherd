@@ -7,7 +7,7 @@ import { useHistory } from '../state/history'
 import type { Range } from '../router'
 import { canDismiss, counts, countsText, GROUP_NAMES, latestRuns, type BoardItem, type Group } from '../model/board'
 import {
-  collapseKey, groupByProject, type ProjectGroup, readView, summaryText, writeView, type BoardView,
+  collapseKey, groupByProject, type ProjectGroup, readView, summaryText, workerLaneKey, writeView, type BoardView,
 } from '../model/projects'
 import { useProjectList } from '../state/projects'
 import { projectHref } from './Projects'
@@ -131,6 +131,10 @@ export function BoardPage({
   const [quietOpen, setQuietOpen] = useState(false)
   const quiet = useMemo(() => groups.filter(isQuiet), [groups])
   const active = useMemo(() => groups.filter((g) => !isQuiet(g)), [groups])
+  // Each project's lanes on workers, by worker and id, and all of them: those sit under
+  // their project, and the list below the groups keeps the rest.
+  const workerKeys = useMemo(() => new Map(groups.map((g) => [g.name, new Set(g.workerLanes.map(workerLaneKey))])), [groups])
+  const groupedWorkerKeys = useMemo(() => new Set([...workerKeys.values()].flatMap((s) => [...s])), [workerKeys])
   const shown = grouped ? active.reduce((n, g) => n + g.items.length, 0) : items.length
   const total = shown + done.length
   const choose = (v: BoardView) => {
@@ -324,7 +328,10 @@ export function BoardPage({
                   )}
                 />
                 <div className="project-group-body">
-                  {g.items.length === 0 ? <p className="project-group-empty faint">Nothing needs attention here.</p> : renderGroups(g.items as Row[], showRepoFor(g))}
+                  {g.items.length === 0
+                    ? g.workerLanes.length === 0 && <p className="project-group-empty faint">Nothing needs attention here.</p>
+                    : renderGroups(g.items as Row[], showRepoFor(g))}
+                  {g.workerLanes.length > 0 && <WorkerLanes only={workerKeys.get(g.name)} project={g.name} />}
                 </div>
               </section>
             )
@@ -356,7 +363,7 @@ export function BoardPage({
           )}
         </section>
       )}
-      <WorkerLanes globalKeys={total === 0} />
+      <WorkerLanes globalKeys={total === 0} except={grouped ? groupedWorkerKeys : undefined} />
       <FinishedSection lanes={done} range={range} loading={closed.loading && closed.data === null} error={closed.error} onRetry={closed.reload} offset={shown} now={now} selected={clamped} onSelect={setSel} rows={rows} />
     </div>
   )

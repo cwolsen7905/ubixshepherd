@@ -45,6 +45,27 @@ describe("a worker's work", () => {
     expect(document.querySelector('[data-component="WorkerLanes"]')).toBeTruthy()
   })
 
+  it("shows a project's worker lanes under it, and the rest below the groups", async () => {
+    fakeController({ reads: { work: workerReads({ lanes: [workerLane({ id: 1, name: 'in-shop' }), workerLane({ id: 2, name: 'in-none' })] }) } })
+    const inShop = new Set(['work#1'])
+    render(
+      <>
+        <WorkerLanes only={inShop} project="shop" />
+        <WorkerLanes except={inShop} />
+        <WorkerLanes only={new Set(['work#9'])} project="web" />
+      </>,
+    )
+    const shop = (await screen.findByText('in-shop')).closest('[data-component="WorkerLanes"]') as HTMLElement
+    expect(shop).toHaveAttribute('data-project', 'shop')
+    expect(within(shop).queryByText('in-none')).toBeNull()
+    const rest = screen.getByText('in-none').closest('[data-component="WorkerLanes"]') as HTMLElement
+    expect(rest).not.toHaveAttribute('data-project')
+    expect(within(rest).getByText('On workers, in no project')).toBeInTheDocument()
+    expect(within(rest).queryByText('in-shop')).toBeNull()
+    // A project none of whose lanes is read shows nothing.
+    expect(document.querySelector('[data-project="web"]')).toBeNull()
+  })
+
   it('says a stale read is offline, with when it was last seen', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-28T12:05:00Z') })
     fakeController({

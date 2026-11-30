@@ -1,7 +1,7 @@
 import type { BoardItem } from './board'
 import {
   budgetUse, collapseKey, COLLAPSED_KEY, groupByProject, projectOfRepo, readCollapsed, readView, summaryText, VIEW_KEY,
-  writeCollapsed, writeView,
+  workerLaneKey, writeCollapsed, writeView,
 } from './projects'
 import { project, unassigned } from '../test/fixtures'
 
@@ -24,6 +24,18 @@ describe('groupByProject', () => {
     expect(groups[0]?.summary).toEqual({ open: 3, running: 1, waiting: 1, spend: 1.2 })
     expect(groups[1]?.items).toEqual([])
     expect(groups[2]?.items.map((i) => i.key)).toEqual(['a'])
+  })
+
+  it("puts a worker's lane under its project, counted as open, and keeps Unassigned's on the workers' list", () => {
+    const onWork = { worker: 'work', id: 4, name: 'fix-site', origin: 'gitlab.example.com/group/site', repo: 'site', online: true }
+    const groups = groupByProject([], [
+      project({ name: 'web', repos: ['site'], lanes: 0, spend_today: 0, worker_lanes: [onWork] }),
+      unassigned({ lanes: 0, worker_lanes: [{ ...onWork, id: 5 }] }),
+    ])
+    expect(groups.map((g) => g.title)).toEqual(['web'])
+    expect(groups[0]?.workerLanes).toEqual([onWork])
+    expect(groups[0]?.summary.open).toBe(1)
+    expect(workerLaneKey(onWork)).toBe('work#4')
   })
 
   it('treats a repo no project names as Unassigned, even before the daemon lists it', () => {
