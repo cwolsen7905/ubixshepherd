@@ -114,3 +114,29 @@ func TestActionsThroughAWorkerCarryKeys(t *testing.T) {
 		t.Fatalf("keys sent:\n%s", strings.Join(keys, "\n"))
 	}
 }
+
+// A ship, which waits as long as a gate, goes through the worker too, numbered on from
+// the client's other actions, and a close after it keeps counting.
+func TestShipThroughAWorkerKeepsItsKey(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.URL.Path+" "+r.Header.Get("Idempotency-Key"))
+		w.Write([]byte(`{"worker":"work","online":true,"status":200,"body":{}}`))
+	}))
+	defer srv.Close()
+	c := &Client{base: srv.URL, http: srv.Client(), Worker: "work", ActKey: "k1"}
+	ctx := context.Background()
+	if err := c.StopRun(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ShipLane(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CloseLane(ctx, 4, false); err != nil {
+		t.Fatal(err)
+	}
+	want := "/v1/cluster/workers/work/act/runs/3/stop k1.1\n/v1/cluster/workers/work/act/lanes/4/ship k1.2\n/v1/cluster/workers/work/act/lanes/4/close k1.3"
+	if got := strings.Join(sent, "\n"); got != want {
+		t.Fatalf("sent:\n%s", got)
+	}
+}
