@@ -43,6 +43,9 @@ import (
 // Server serves the API over a store.
 type Server struct {
 	Store store.Store
+	// OnListening, when set, is called once Run has written the runtime file, so clients
+	// can reach the daemon.
+	OnListening func()
 	// questionMu orders the replies, skips and answers aimed at one desk question (see deskTurn).
 	questionMu keyedMutex
 	// Config is the config the daemon started with; read LiveConfig, which a reload
@@ -2132,6 +2135,9 @@ func (s *Server) Run(ctx context.Context, runtimePath string) error {
 		return err
 	}
 	defer os.Remove(runtimePath)
+	if s.OnListening != nil {
+		s.OnListening()
+	}
 
 	s.addr.Store(&rt.Addr)
 	// Log Crook's verdicts from here on; Runner.Recover below already asks it.

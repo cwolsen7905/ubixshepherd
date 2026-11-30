@@ -11,6 +11,31 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
+// OpenNotify reports each migration it applies, numbered from one, and none on a store
+// that is already up to date.
+func TestOpenNotifyReportsEachMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	var steps []int
+	db, err := OpenNotify(context.Background(), path, func(step, total int) {
+		if total != len(migrations) {
+			t.Errorf("total %d, want %d", total, len(migrations))
+		}
+		steps = append(steps, step)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if len(steps) != len(migrations) || steps[0] != 1 || steps[len(steps)-1] != len(migrations) {
+		t.Errorf("steps %v, want 1..%d", steps, len(migrations))
+	}
+	db, err = OpenNotify(context.Background(), path, func(int, int) { t.Error("migrated an up-to-date store") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+}
+
 // upgradeSeed is data written once the database is at schema version `at`, using only
 // the tables and columns that version has, so each later migration carries it forward.
 type upgradeSeed struct {

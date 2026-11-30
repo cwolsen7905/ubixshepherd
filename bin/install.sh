@@ -65,6 +65,9 @@ tar -xzf "$tmp/$name.tar.gz" -C "$tmp"
 [ -f "$tmp/$name/shepherd" ] || die "the archive does not hold shepherd"
 
 mkdir -p "$PREFIX"
+# Never copy over the installed binary: macOS kills a binary rewritten in place (its old
+# code signature stays cached). Write a new file beside it and rename it over the old one.
+rm -f "$PREFIX/.shepherd.new"
 cp "$tmp/$name/shepherd" "$PREFIX/.shepherd.new"
 chmod 755 "$PREFIX/.shepherd.new"
 # A browser download is quarantined on macOS; curl's is not. Clearing is harmless.

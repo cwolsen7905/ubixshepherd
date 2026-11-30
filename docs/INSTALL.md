@@ -42,8 +42,15 @@ If `shepherd` is not found, `~/.local/bin` is not on your `PATH`: add
 
 ```sh
 tar -xzf shepherd-v0.1.0-beta.1-darwin-arm64.tar.gz
-install -m 755 shepherd-v0.1.0-beta.1-darwin-arm64/shepherd ~/.local/bin/shepherd
+install -m 755 shepherd-v0.1.0-beta.1-darwin-arm64/shepherd ~/.local/bin/.shepherd.new
+mv -f ~/.local/bin/.shepherd.new ~/.local/bin/shepherd
 ```
+
+To upgrade, do the same and then `shepherd daemon restart`. Put the new binary beside the
+old one and rename it into place, as above, rather than copying over the installed file
+(`cp new ~/.local/bin/shepherd`): macOS caches a binary's code signature, and a binary
+rewritten in place is killed the next time it runs, daemon included. The install script,
+`make install` and `shepherd update upgrade` all replace it this way.
 
 **macOS Gatekeeper.** A file downloaded in a browser carries a quarantine flag, and
 macOS refuses to open an unsigned binary with it ("cannot be opened because the developer
@@ -147,8 +154,9 @@ source install the notice says what to run instead. Set `update.auto: true` in
 `config.yaml` to have the daemon do it without a click
 ([update-check.md](update-check.md#upgrading)).
 
-Or by hand: install the newer release over the old one (re-run the script, or copy the
-new binary into place), then restart the daemon so it runs the new build:
+Or by hand: install the newer release over the old one (re-run the script, or put the
+new binary beside the old one and rename it into place, as in [By hand](#macos-and-linux)),
+then restart the daemon so it runs the new build:
 
 ```sh
 shepherd daemon check           # does the new build accept your config.yaml?
@@ -159,6 +167,9 @@ shepherd version
 While in beta, interfaces may change between releases: read that release's **Interface
 changes** in [CHANGELOG.md](../CHANGELOG.md) before upgrading. Shepherd's schema changes
 are migrations appended to its store, so your data carries across; there is no downgrade.
+A restart after an upgrade can take a while when the new build migrates a large store:
+`daemon restart` (and any command that starts the daemon) keeps waiting, up to 30
+minutes, while the daemon says it is still starting, and prints what it is doing.
 
 ## Uninstall
 
