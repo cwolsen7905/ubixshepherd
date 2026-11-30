@@ -72,3 +72,44 @@ func TestSeedValuesAreCopiedAsWritten(t *testing.T) {
 		}
 	}
 }
+
+// The chart passes seed.clusterRole as SHEPHERD_CLUSTER_ROLE: controller seeds a controller
+// that can enrol workers, and unset or empty leaves the role out.
+func TestControllerSeedTakesTheClusterRole(t *testing.T) {
+	public := []string{"SHEPHERD_PUBLIC_URL=https://shepherd.example.com", "SHEPHERD_TRUSTED_PROXIES=10.0.0.0/8"}
+	if cfg := loadSeed(t, append(public, "SHEPHERD_CLUSTER_ROLE=controller")...); !cfg.Cluster.IsController() {
+		t.Fatalf("SHEPHERD_CLUSTER_ROLE=controller: cluster = %+v, want a controller", cfg.Cluster)
+	}
+	for _, env := range [][]string{public, append(public, "SHEPHERD_CLUSTER_ROLE=")} {
+		if cfg := loadSeed(t, env...); cfg.Cluster.IsController() {
+			t.Fatalf("%v: seeded a controller role", env)
+		}
+	}
+}
+
+// Any other role stops the start and leaves no config behind, so the next start seeds again.
+func TestControllerSeedRefusesAnotherRole(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the entrypoint is a POSIX shell script")
+	}
+	seeds, err := filepath.Abs(filepath.Join("..", "..", "deploy", "docker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	cmd := exec.Command("sh", filepath.Join(seeds, "entrypoint.sh"), "true")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "SHEPHERD_HOME=" + home, "SHEPHERD_SEED_DIR=" + seeds,
+		"SHEPHERD_PUBLIC_URL=https://shepherd.example.com", "SHEPHERD_TRUSTED_PROXIES=10.0.0.0/8", "SHEPHERD_CLUSTER_ROLE=worker"}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("SHEPHERD_CLUSTER_ROLE=worker started:\n%s", out)
+	}
+	if !strings.Contains(string(out), "SHEPHERD_CLUSTER_ROLE must be controller or empty") {
+		t.Errorf("output does not say why:\n%s", out)
+	}
+	for _, name := range []string{"config.yaml", "config.yaml.tmp"} {
+		if _, err := os.Stat(filepath.Join(home, name)); !os.IsNotExist(err) {
+			t.Errorf("%s left behind (stat: %v)", name, err)
+		}
+	}
+}

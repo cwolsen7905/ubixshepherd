@@ -16,6 +16,9 @@
 {{- fail "seed.publicUrl must start with https://" -}}
 {{- end -}}
 {{- $proxies = required "seed.trustedProxies is required: the ingress controller's pod addresses" .Values.seed.trustedProxies -}}
+{{- if not (has (.Values.seed.clusterRole | default "") (list "controller" "")) -}}
+{{- fail "seed.clusterRole must be controller or empty" -}}
+{{- end -}}
 {{- end -}}
 # One replica: the home lock refuses a second daemon, and the volume is ReadWriteOnce.
 apiVersion: apps/v1
@@ -112,6 +115,9 @@ spec:
             {{- else }}
             - {name: SHEPHERD_PUBLIC_URL, value: {{ $url | quote }}}
             - {name: SHEPHERD_TRUSTED_PROXIES, value: {{ $proxies | quote }}}
+            {{- with .Values.seed.clusterRole }}
+            - {name: SHEPHERD_CLUSTER_ROLE, value: {{ . | quote }}}
+            {{- end }}
           ports:
             - {name: https, containerPort: 8443}
             {{- end }}

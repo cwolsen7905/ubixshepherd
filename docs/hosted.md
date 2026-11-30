@@ -338,8 +338,9 @@ its own registry, tagged `dev` and with the commit's short sha; pin a deployment
 | `/data/home/cli/` | The `glab`, `gh` and agent CLI config directories. Seeded once from the seeds above, never overwritten, so a refreshed token or a login done with `exec` survives a restart; delete a file, and restart, to take a rotated seed |
 
 On an empty home the entrypoint writes a `config.yaml` with `daemon.public` set from
-`SHEPHERD_PUBLIC_URL` and `SHEPHERD_TRUSTED_PROXIES` (the reverse proxy's addresses); after
-that the file is yours. The public listener opens once you run `shepherd account set` inside the
+`SHEPHERD_PUBLIC_URL` and `SHEPHERD_TRUSTED_PROXIES` (the reverse proxy's addresses), and
+`cluster.role: controller` when `SHEPHERD_CLUSTER_ROLE=controller` (the Helm chart sets it);
+after that the file is yours. The public listener opens once you run `shepherd account set` inside the
 container (`docker compose exec shepherd shepherd account set`, or `kubectl -n shepherd exec -it
 shepherd-0 -- shepherd account set`). An agent CLI that logs in interactively is logged in
 once the same way, and its state kept in `/data/home/cli`.

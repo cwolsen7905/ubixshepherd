@@ -32,6 +32,9 @@ seed:
   # the controller's own range, never the whole pod network unless the NetworkPolicy
   # below admits only the ingress controller.
   trustedProxies: ""
+  # mode: controller only. Seeds cluster.role, so `shepherd worker add` works on a new
+  # install. Set it to "" for a controller that will never take workers.
+  clusterRole: controller
   # Required for mode: worker. The controller's https address. The worker links once
   # `shepherd cluster join <controllerUrl> <code>` has been run in it (docs/kubernetes.md).
   controllerUrl: ""
