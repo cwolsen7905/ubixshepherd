@@ -240,6 +240,16 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Fixed
 
+- `shepherd daemon restart` no longer reports a failure while the new daemon is still
+  migrating its store. A starting daemon writes `daemon.starting` in the home (its pid and
+  what it is doing, such as "migrating the store (step 2 of 3)") until it listens; a
+  command waiting for it keeps waiting while that process lives, up to 30 minutes, prints
+  what it waits for, and does not start a second daemon meanwhile.
+- Replacing the binary never rewrites it in place, which on macOS gets the next run of it
+  killed (the old code signature stays cached). `shepherd update upgrade` keeps the
+  previous binary as a new file, the install script and `make install` clear a leftover
+  temporary file first, and [docs/INSTALL.md](docs/INSTALL.md) installs and upgrades by
+  hand with a rename instead of a copy over the old file.
 - The Helm chart refuses an `image.tag` that is not text, saying to quote it, instead of
   rendering an image name the cluster cannot pull. A development image's sha tag can be all
   digits, which YAML and `--set` read as a number. `bin/deploy-hosted.sh` now passes the tag

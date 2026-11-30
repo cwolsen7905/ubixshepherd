@@ -745,7 +745,12 @@ type DB struct {
 var _ store.Store = (*DB)(nil)
 
 // Open opens or creates the database at path and brings its schema up to date.
-func Open(ctx context.Context, path string) (*DB, error) {
+func Open(ctx context.Context, path string) (*DB, error) { return OpenNotify(ctx, path, nil) }
+
+// OpenNotify is Open, calling migrating (when not nil) before each schema migration it
+// applies, with its step and the number of steps, so a caller can say a slow start is a
+// migration.
+func OpenNotify(ctx context.Context, path string, migrating func(step, steps int)) (*DB, error) {
 	dsn := "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -754,14 +759,14 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	// One writer keeps SQLite's locking simple; the daemon is the only client.
 	db.SetMaxOpenConns(1)
 	s := &DB{db: db}
-	if err := s.migrate(ctx); err != nil {
+	if err := s.migrate(ctx, migrating); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
 	return s, nil
 }
 
-func (s *DB) migrate(ctx context.Context) error {
+func (s *DB) migrate(ctx context.Context, migrating func(step, steps int)) error {
 	var v int
 	if err := s.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 		return err
@@ -770,6 +775,9 @@ func (s *DB) migrate(ctx context.Context) error {
 		return fmt.Errorf("schema version %d is newer than this binary knows (%d)", v, len(migrations))
 	}
 	for i := v; i < len(migrations); i++ {
+		if migrating != nil {
+			migrating(i-v+1, len(migrations)-v)
+		}
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err

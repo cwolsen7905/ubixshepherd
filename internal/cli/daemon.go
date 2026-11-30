@@ -176,6 +176,11 @@ func daemonServe(ctx context.Context, env Env, restart *bool) error {
 	if err := os.MkdirAll(l.Home, 0o700); err != nil {
 		return err
 	}
+	// Until it listens, say this daemon is starting, so a command waiting for it (a
+	// restart, an autostart) keeps waiting through a long store migration.
+	since := time.Now()
+	_ = writeStarting(l, "starting", since)
+	defer clearStarting(l)
 	if wrote, err := config.WriteTemplate(l.Config()); err != nil {
 		return err
 	} else if wrote {
@@ -191,7 +196,9 @@ func daemonServe(ctx context.Context, env Env, restart *bool) error {
 	if err != nil {
 		return err
 	}
-	st, err := sqlite.Open(ctx, l.Store())
+	st, err := sqlite.OpenNotify(ctx, l.Store(), func(step, steps int) {
+		_ = writeStarting(l, fmt.Sprintf("migrating the store (step %d of %d)", step, steps), since)
+	})
 	if err != nil {
 		return err
 	}
@@ -232,6 +239,7 @@ func daemonServe(ctx context.Context, env Env, restart *bool) error {
 		srv.ForgeWatch = func() api.ForgeWatch { return forgeWatch(w) }
 		go w.Run(ctx)
 	}
+	clearStarting(l)
 	err = srv.Run(ctx, l.Runtime())
 	*restart = srv.RestartRequested()
 	return err
@@ -271,7 +279,12 @@ func startDaemon(ctx context.Context, env Env, auto bool) (*client.Client, error
 	}
 	mgr, _ := serviceFor()
 	how := ""
-	if mgr != nil && mgr.Installed() {
+	if s, ok := readStarting(l); ok {
+		// A daemon is already on its way up (migrating its store, say): wait for it
+		// rather than start a second one.
+		fmt.Fprintf(env.Stderr, "a daemon is already starting (%s); waiting for it\n", s)
+		how = fmt.Sprintf("pid %d", s.PID)
+	} else if mgr != nil && mgr.Installed() {
 		if err := mgr.Start(); err != nil {
 			return nil, err
 		}
@@ -285,6 +298,10 @@ func startDaemon(ctx context.Context, env Env, auto bool) (*client.Client, error
 	}
 	c, err := waitForDaemon(ctx, env, 10*time.Second)
 	if err != nil {
+		if s, ok := readStarting(l); ok {
+			return nil, fmt.Errorf("started the daemon (%s) but it is still starting after %s (%s); it was left running. "+
+				"Check again with `shepherd daemon status`, and see %s", how, startingLimit, s, l.Log())
+		}
 		if out := consoleSince(l, from); out != "" {
 			return nil, fmt.Errorf("started the daemon (%s) but it did not answer; it said:\n%s\nsee %s", how, out, l.Console())
 		}
@@ -361,15 +378,28 @@ func spawn(env Env) (int, error) {
 	return pid, cmd.Process.Release()
 }
 
+// waitForDaemon waits up to limit for the daemon to answer, and past it, up to
+// startingLimit, while a daemon says it is still starting (see daemon_starting.go),
+// saying so on stderr when what it does changes and every startingNote.
 func waitForDaemon(ctx context.Context, env Env, limit time.Duration) (*client.Client, error) {
-	deadline := time.Now().Add(limit)
+	begun := time.Now()
+	deadline := begun.Add(limit)
+	var said string
+	var saidAt time.Time
 	for {
 		c, err := connect(ctx, env)
 		if err == nil {
 			return c, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, err
+			s, ok := readStarting(env.Layout)
+			if !ok || time.Since(begun) > startingLimit {
+				return nil, err
+			}
+			if s.Phase != said || time.Since(saidAt) >= startingNote {
+				fmt.Fprintf(env.Stderr, "the daemon is still starting (%s); waiting\n", s)
+				said, saidAt = s.Phase, time.Now()
+			}
 		}
 		select {
 		case <-ctx.Done():

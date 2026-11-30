@@ -197,3 +197,31 @@ func TestCheckerRemembersAFailure(t *testing.T) {
 		t.Error("clearing the failure lost the dismissal")
 	}
 }
+
+// copyFile replaces a file with a new one rather than writing into it, so a binary that
+// has run is never rewritten in place (macOS kills the next process run from one).
+func TestCopyFileWritesANewFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("hard links and in-place rewrites are a Unix concern")
+	}
+	dir := t.TempDir()
+	from, to, link := filepath.Join(dir, "new"), filepath.Join(dir, "dest"), filepath.Join(dir, "link")
+	if err := os.WriteFile(from, []byte("new"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(to, link); err != nil {
+		t.Skip("no hard links here")
+	}
+	if err := copyFile(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(to); string(b) != "new" {
+		t.Errorf("dest = %q, want new", b)
+	}
+	if b, _ := os.ReadFile(link); string(b) != "old" {
+		t.Errorf("the old file was rewritten in place: %q", b)
+	}
+}

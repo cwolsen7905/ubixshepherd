@@ -293,12 +293,18 @@ func Restore(exe string) error {
 	return os.Rename(tmp.Name(), exe)
 }
 
+// copyFile writes a new file at to, never into the old one: an existing file is removed
+// first. On macOS a binary rewritten in place keeps its old code signature in the kernel's
+// cache, and the next process run from it is killed.
 func copyFile(from, to string) error {
 	in, err := os.Open(from)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
+	if err := os.Remove(to); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
 	if err != nil {
 		return err
