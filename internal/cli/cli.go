@@ -135,6 +135,8 @@ func commands() []command {
 		{"mcp", "Serve Shepherd's operator tools over MCP on stdio, for Claude Code and other agents",
 			"shepherd mcp   (register: claude mcp add --scope user shepherd -- shepherd mcp)", runMCP},
 		{"status", "Show the daemon, its workspaces, and where you are", "shepherd status [--json]", runStatus},
+		{"feed", "Show the daemon's feed: what happened recently, and with --follow what happens next",
+			"shepherd feed [--limit N] [--follow] [--json]", runFeed},
 		{"where", "Show the workspace, repo and lane for a directory", "shepherd where [dir] [--json]", runWhere},
 		{"host", "List the machines this one can reach, and check that one answers",
 			"shepherd host list | check [NAME]", runHost},

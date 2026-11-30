@@ -1,0 +1,102 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ubixsys/ubixshepherd/internal/api"
+	"github.com/ubixsys/ubixshepherd/internal/store"
+)
+
+func TestFeedShowsTheNewestItems(t *testing.T) {
+	h := newHarness(t, "", false)
+	if code := h.run("feed"); code != 0 || !strings.Contains(h.out.String(), "the feed is empty") {
+		t.Fatalf("empty feed: %d %q %q", code, h.out, h.err)
+	}
+	ctx := context.Background()
+	for i := 1; i <= 5; i++ {
+		if err := h.srv.Store.AddFeed(ctx, store.FeedCommit, fmt.Sprintf("commit %d\nsecond line", i), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := h.run("feed", "--limit", "3"); code != 0 {
+		t.Fatalf("feed: %d %q", code, h.err)
+	}
+	lines := strings.Split(strings.TrimSpace(h.out.String()), "\n")
+	if len(lines) != 3 || !strings.Contains(lines[0], "commit 3 second line") || !strings.Contains(lines[2], "commit 5") {
+		t.Errorf("want the newest three, oldest first, one line each: %q", h.out)
+	}
+	if !strings.Contains(lines[0], api.EventKind(store.FeedCommit)) {
+		t.Errorf("the line does not name its event: %q", lines[0])
+	}
+	if code := h.run("feed", "--limit", "2", "--json"); code != 0 {
+		t.Fatalf("feed --json: %d %q", code, h.err)
+	}
+	var e api.FeedEvent
+	if err := json.Unmarshal([]byte(strings.SplitN(h.out.String(), "\n", 2)[0]), &e); err != nil || e.Text != "commit 4\nsecond line" || e.Event == "" {
+		t.Errorf("json line: %+v %v (%q)", e, err, h.out)
+	}
+	if code := h.run("feed", "--limit", "-1"); code == 0 {
+		t.Error("a negative limit was taken")
+	}
+}
+
+// --follow prints what came before, then each new item, until the context ends.
+func TestFeedFollowPrintsNewItems(t *testing.T) {
+	h := newHarness(t, "", false)
+	bg := context.Background()
+	if err := h.srv.Store.AddFeed(bg, store.FeedCommit, "before", 0); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(bg, 10*time.Second)
+	defer cancel()
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		h.srv.Store.AddFeed(bg, store.FeedCommit, "after", 0)
+	}()
+	out := &lockedBuffer{}
+	env := h.env
+	env.Stdout = out
+	done := make(chan int, 1)
+	go func() { done <- Run(ctx, env, []string{"feed", "--follow"}) }()
+	for !strings.Contains(out.String(), "after") {
+		select {
+		case code := <-done:
+			t.Fatalf("follow ended early: %d %q", code, out)
+		case <-ctx.Done():
+			t.Fatalf("no new item printed: %q", out)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Errorf("a follow ended by the context: %d", code)
+	}
+	if !strings.Contains(out.String(), "before") {
+		t.Errorf("follow did not show the newest items first: %q", out)
+	}
+}
+
+// lockedBuffer is a bytes.Buffer safe to write from one goroutine and read from another.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}

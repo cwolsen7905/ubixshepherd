@@ -222,7 +222,7 @@ func firstOf(s ...string) string {
 // directory, which is the daemon's path and not this machine's, until the desk moves
 // into the daemon.
 var remoteOK = map[string]bool{
-	"status": true, "where": true, "lane": true, "run": true, "decision": true,
+	"status": true, "feed": true, "where": true, "lane": true, "run": true, "decision": true,
 	"request": true, "tag": true, "keep-going": true, "update": true, "stats": true, "mcp": true, "host": true, "version": true,
 	"login": true, "logout": true,
 }

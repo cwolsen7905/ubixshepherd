@@ -99,6 +99,36 @@ claim `data-shepherd-0` is reused with the home and workspace on it. The seeded
 manifests took a VolumeSnapshot after each store backup; the chart does that only with
 `backup.snapshot.enabled: true` (and `backup.snapshot.className`), so set it to keep them.
 
+## Managing users
+
+Accounts are managed on the daemon's own machine, with the operator token in its home, so
+in a cluster they run inside the pod's `shepherd` container with `kubectl exec`. They never
+work over `--host` or from a laptop. Use `-it` for the commands that ask for a password,
+since a password is typed twice on a terminal and never given as a flag:
+
+```sh
+# the owner account (user owner): set its password, or reset a lost one
+kubectl -n shepherd exec -it shepherd-0 -c shepherd -- shepherd account set
+# another person: add them; prints their TOTP enrolment and recovery codes once
+kubectl -n shepherd exec -it shepherd-0 -c shepherd -- shepherd user add alice --role admin
+# list users with their roles in each tenant
+kubectl -n shepherd exec shepherd-0 -c shepherd -- shepherd user list
+# change a role: owner, admin, member or viewer, in a tenant by its slug; none removes it
+kubectl -n shepherd exec shepherd-0 -c shepherd -- shepherd user role alice default member
+# reset a user's password: also a new second factor and recovery codes, and signs them out
+kubectl -n shepherd exec -it shepherd-0 -c shepherd -- shepherd user set-password alice
+# sign a user out everywhere, or remove them
+kubectl -n shepherd exec shepherd-0 -c shepherd -- shepherd user signout alice
+kubectl -n shepherd exec shepherd-0 -c shepherd -- shepherd user remove alice
+```
+
+From a script, `--password-stdin` reads one line instead
+(`printf '%s\n' "$pw" | kubectl -n shepherd exec -i shepherd-0 -c shepherd -- shepherd user set-password alice --password-stdin`).
+Setting or resetting a password prints the new TOTP enrolment and recovery codes once: hand
+them to the person over a private channel, and they sign in at `https://shepherd.example.com`.
+What each role may do, and tenants, are in [hosted.md](hosted.md#users) and
+[Tenants and roles](hosted.md#tenants-and-roles).
+
 ## Worker pods
 
 A worker pod is a Shepherd daemon that runs in the cluster for its toolchain and its

@@ -11,6 +11,14 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **`shepherd feed`** prints the daemon's feed through the HTTP API: the newest items
+  (`--limit`, default 20), one line each with its time and event, then with `--follow` each
+  new one as it happens; `--json` prints one object per line. It works with `--host`. The
+  newest items are also the `feed_recent` MCP tool. See [docs/cli.md](docs/cli.md).
+- [docs/kubernetes.md](docs/kubernetes.md) says how to manage users in a hosted pod with
+  `kubectl exec ... -c shepherd -- shepherd ...`: set or reset the owner's password, add
+  users, set roles, reset a password, sign out and remove; the README's Read next table
+  links it.
 - **Close and ship a worker's lane from the controller.** A worker now takes
   `POST /v1/lanes/{id}/close` and `POST /v1/lanes/{id}/ship` through the link, as the person
   who asked and once per idempotency key, like its other actions. `shepherd --worker NAME
@@ -249,6 +257,9 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Fixed
 
+- `shepherd init` in a folder with no git repo below it says how to give Shepherd one:
+  clone a repo there, run init in the folder that holds your repos, or `shepherd repo add`
+  once a workspace exists.
 - `shepherd --worker NAME lane ship`, `lane gate` and `run fix` go through the worker. They
   wait as long as a gate may take on a client of their own, which dropped the worker and
   sent the request to the controller itself. That client now also keeps a hosted daemon's
@@ -279,6 +290,7 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Interface changes
 
+- CLI: `shepherd feed` (new). MCP: the `feed_recent` operator tool (new).
 - Cluster: a worker's `act` capability takes two more actions, `POST /v1/lanes/{id}/close`
   and `POST /v1/lanes/{id}/ship`. An older worker refuses them with 403.
 - CLI: `shepherd user` (new), and `shepherd login --user`.
