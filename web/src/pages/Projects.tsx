@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { config as configApi } from '../api/client'
-import type { ConfigDoc, ProjectSummary } from '../api/types'
+import type { ConfigDoc, ProjectSummary, ProjectWorkerRepo } from '../api/types'
 import { go, href } from '../router'
 import { useKeys } from '../hooks'
 import { getAt } from '../model/settings'
@@ -10,6 +10,7 @@ import { useProjectList } from '../state/projects'
 import { BudgetMeter } from '../components/BudgetMeter'
 import { EmptyState, ErrorState, LoadingRows } from '../ui'
 import { WorkerRepos } from '../workers/lists'
+import { WorkerChip } from '../workers/parts'
 import './Projects.css'
 
 export const projectHref = (p: Pick<ProjectSummary, 'name' | 'unassigned'>) => (p.unassigned ? href.unassigned() : href.project(p.name))
@@ -22,10 +23,27 @@ export function mergeRule(doc: ConfigDoc | null, repo: string): string {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** The header summary: projects, distinct repos and open lanes. */
+/** Open lanes: the daemon's own and, on a controller, those on its workers. */
+export const openLanes = (p: ProjectSummary) => p.lanes + (p.worker_lanes?.length ?? 0)
+
+/** The header summary: projects, distinct repos (a repo on workers once, by origin) and open lanes. */
 function summary(list: ProjectSummary[]): string {
-  const repos = new Set(list.flatMap((p) => p.repos)).size
-  return `${plural(list.length, 'project')} · ${plural(repos, 'repo')} · ${list.reduce((n, p) => n + p.lanes, 0)} open lanes`
+  const repos = new Set(list.flatMap((p) => p.repos)).size + new Set(list.flatMap((p) => (p.worker_repos ?? []).map((r) => r.origin))).size
+  return `${plural(list.length, 'project')} · ${plural(repos, 'repo')} · ${list.reduce((n, p) => n + openLanes(p), 0)} open lanes`
+}
+
+/** The repos workers hold for a project, each with the worker that holds it. */
+export function WorkerHeld({ repos }: { repos: ProjectWorkerRepo[] }) {
+  if (repos.length === 0) return null
+  return (
+    <ul className="sh-project-repos" aria-label="Repos on workers" data-component="WorkerHeld">
+      {repos.map((r) => (
+        <li key={`${r.worker}#${r.origin}#${r.name}`} title={r.origin}>
+          <code>{r.name}</code> <WorkerChip worker={r.worker} now={0} />
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 /** Every project: its repos, merge rule per repo, open lanes, spend and needs-you count. */
@@ -112,9 +130,8 @@ export function ProjectsPage() {
                   </a>
                 </td>
                 <td>
-                  {p.repos.length === 0 ? (
-                    <span className="sh-faint">no repos</span>
-                  ) : (
+                  {p.repos.length === 0 && (p.worker_repos?.length ?? 0) === 0 && <span className="sh-faint">no repos</span>}
+                  {p.repos.length > 0 && (
                     <ul className="sh-project-repos" aria-label="Repos">
                       {p.repos.map((r) => (
                         <li key={r}>
@@ -123,8 +140,9 @@ export function ProjectsPage() {
                       ))}
                     </ul>
                   )}
+                  <WorkerHeld repos={p.worker_repos ?? []} />
                 </td>
-                <td className="num">{p.lanes}</td>
+                <td className="num">{openLanes(p)}</td>
                 <td className="sh-project-spend">
                   <BudgetMeter budget={p.budget} today={p.spend_today} />
                 </td>
@@ -138,7 +156,7 @@ export function ProjectsPage() {
         </div>
       )}
       <WorkerRepos globalKeys={list.length === 0} />
-      <p className="sh-project-note">Repos grouped as the configuration groups them. Repos in no project are listed as {UNASSIGNED}.</p>
+      <p className="sh-project-note">Repos grouped as the configuration groups them; a repo on a worker joins its project by its origin. Repos in no project are listed as {UNASSIGNED}.</p>
     </div>
   )
 }

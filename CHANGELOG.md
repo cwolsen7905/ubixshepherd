@@ -11,6 +11,17 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Projects on a controller include the repos its workers hold.** A controller holds no
+  checkouts, so its projects looked empty. A project member now matches a worker's repo by
+  normalised origin (the SSH and HTTPS forms, with or without `.git`, in any case of host,
+  are one repo): through the remote of a controller repo by that name, a member written as
+  a remote (`gitlab.example.com/group/app`), or the name the worker gives the repo. The
+  Projects list and a project's page show those repos and the workers' open lanes with
+  each one's worker, and the Board shows a worker's lanes under their project, keeping
+  only the rest under **On workers, in no project**. Only the caller's tenant's workers
+  count. Interface changes: `worker_repos` and `worker_lanes` on `GET /v1/projects`,
+  `GET /v1/projects/{name}` and `GET /v1/unassigned`, and Unassigned is listed when only a
+  worker's repo or lane is in no project.
 - **A worker's events reach the controller.** While linked, a worker sends its run
   outcomes, decisions and their answers, requests, gate results and lane changes up the link.
   The controller files each once in the worker's tenant's feed ("on work: ..."), by the

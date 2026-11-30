@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ConfigDoc, ProjectDetail, ProjectList, ProjectWork } from '../api/types'
+import { parse } from '../router'
 import { LiveProvider } from '../state/context'
 import { Live, type Api, type Clock } from '../state/live'
 import { decision, lane, project, request, run, spend, status, unassigned } from '../test/fixtures'
@@ -100,6 +101,27 @@ describe('ProjectsPage', () => {
     expect(screen.getByRole('link', { name: 'shop' })).toHaveAttribute('href', '#/projects/shop')
   })
 
+  it("lists the repos a controller's workers hold under their project, each with its worker, and counts their lanes", async () => {
+    const site = { worker: 'work', name: 'site', origin: 'gitlab.example.com/group/site' }
+    daemon({
+      projects: [
+        project({ lanes: 1, worker_repos: [site, { ...site, worker: 'home' }], worker_lanes: [{ worker: 'work', id: 4, name: 'fix-site', origin: site.origin, repo: 'site', online: true }] }),
+        unassigned(),
+      ],
+    })
+    await show(<ProjectsPage />)
+    const shop = screen.getByRole('link', { name: 'shop' }).closest('tr') as HTMLElement
+    const held = within(shop).getByRole('list', { name: 'Repos on workers' })
+    const rows = within(held).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveAttribute('title', site.origin)
+    expect(within(rows[0] as HTMLElement).getByText('work')).toBeInTheDocument()
+    expect(within(rows[1] as HTMLElement).getByText('home')).toBeInTheDocument()
+    expect(shop.querySelectorAll('[data-component="WorkerChip"]')).toHaveLength(2)
+    expect(within(shop).getByText('2')).toBeInTheDocument()
+    expect(screen.getByText(/2 projects · 3 repos · 3 open lanes/)).toBeInTheDocument()
+  })
+
   it('summarises projects, repos and open lanes in the header', async () => {
     daemon({ projects: [project({ lanes: 3 }), unassigned()] })
     await show(<ProjectsPage />)
@@ -151,6 +173,33 @@ describe('ProjectsPage', () => {
 })
 
 describe('ProjectPage', () => {
+  it("shows the project's repos and open lanes on workers, each naming its worker, and opens a lane by the worker's id", async () => {
+    window.location.hash = '#/projects/shop'
+    const origin = 'gitlab.example.com/group/site'
+    daemon({ projects: [] }, {
+      ...detail,
+      worker_repos: [{ worker: 'work', name: 'site', origin }],
+      worker_lanes: [{ worker: 'work', id: 4, name: 'fix-site', origin, repo: 'site', online: true }, { worker: 'home', id: 4, name: 'fix-copy', origin, online: false }],
+    })
+    await show(<ProjectPage name="shop" />)
+    const section = (await screen.findByText('On workers')).closest('section') as HTMLElement
+    expect(section).toHaveAttribute('data-component', 'ProjectOnWorkers')
+    expect(within(section).getByRole('list', { name: 'Repos on workers' })).toBeInTheDocument()
+    expect(within(section).getByText('fix-site')).toBeInTheDocument()
+    expect(within(section).getByText('fix-copy')).toBeInTheDocument()
+    expect(within(section).getByText('home')).toBeInTheDocument()
+    expect(within(section).getByText(origin)).toBeInTheDocument()
+    fireEvent.click(within(section).getByText('fix-copy'))
+    expect(parse(window.location.hash).open).toEqual({ kind: 'lane', id: 4, worker: 'home' })
+  })
+
+  it('has no workers section when no worker holds a repo of the project', async () => {
+    daemon({ projects: [] })
+    await show(<ProjectPage name="shop" />)
+    await screen.findByRole('heading', { name: 'shop' })
+    expect(document.querySelector('[data-component="ProjectOnWorkers"]')).toBeNull()
+  })
+
   it('shows lanes with MR badges, runs, what waits, spend and both briefs', async () => {
     daemon({ projects: [] })
     await show(<ProjectPage name="shop" />)
