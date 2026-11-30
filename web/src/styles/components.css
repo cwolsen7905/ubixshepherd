@@ -615,6 +615,8 @@ p.sh-bots-note { margin: var(--sh-s6) 0 0; max-width: var(--sh-measure); }
 .sh-worker-form { display: grid; gap: var(--sh-s3); max-width: var(--sh-measure); margin: var(--sh-s4) 0; }
 .sh-worker-form label { font-size: var(--sh-t-small); color: var(--sh-muted); }
 .sh-worker-form select { justify-self: start; }
+.sh-worker-lane-actions { max-width: var(--sh-measure); }
+.sh-worker-force { display: flex; gap: var(--sh-s3); align-items: baseline; font-size: var(--sh-t-small); color: var(--sh-muted); }
 .sh-worker-page { max-width: 60rem; }
 .sh-worker-runs { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; }
 .sh-worker-log { max-height: 60vh; overflow: auto; }

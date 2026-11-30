@@ -39,7 +39,20 @@ var (
 	// and actKeysMax how many it keeps at most.
 	actKeyTTL  = 10 * time.Minute
 	actKeysMax = 2000
+	// actLongWait are the actions a worker lets run longer than linkCallMaxWait, by their
+	// pattern: shipping a lane runs the repo's gate first (fold.GateTimeout), which must
+	// not be cut off partway. The controller still answers after linkCallTimeout, and a
+	// retry with the same key gets the answer once the worker has it.
+	actLongWait = map[string]time.Duration{
+		"POST " + api.PathLanes + "/{id}/ship": fold.GateTimeout + 5*time.Minute,
+	}
 )
+
+// actWait is how long a worker lets an action's handler run.
+func actWait(method, path string) time.Duration {
+	_, pat := allowedCall(method, path)
+	return max(linkCallMaxWait, actLongWait[pat])
+}
 
 // actKeys are the actions a worker has taken by idempotency key, in memory: a repeat
 // within actKeyTTL is answered with the first answer and does nothing.
@@ -70,6 +83,17 @@ func (k *actKeys) drop(key string, e *actEntry) {
 	}
 }
 
+// live says the entry still answers for its key: its action is still running (a ship can
+// run longer than actKeyTTL), or ended less than actKeyTTL ago. Called with k.mu held.
+func (e *actEntry) live(now time.Time) bool {
+	select {
+	case <-e.done:
+		return now.Sub(e.at) < actKeyTTL
+	default:
+		return true
+	}
+}
+
 // claim returns the entry for key, whether this call is the first with it, and whether
 // the claim fit in the key cache. A first call fills the entry's reply and closes done.
 func (k *actKeys) claim(key, fp string, now time.Time) (*actEntry, bool, bool) {
@@ -78,11 +102,11 @@ func (k *actKeys) claim(key, fp string, now time.Time) (*actEntry, bool, bool) {
 	if k.by == nil {
 		k.by = map[string]*actEntry{}
 	}
-	if e, ok := k.by[key]; ok && now.Sub(e.at) < actKeyTTL {
+	if e, ok := k.by[key]; ok && e.live(now) {
 		return e, false, true
 	}
 	for id, e := range k.by {
-		if now.Sub(e.at) >= actKeyTTL {
+		if !e.live(now) {
 			delete(k.by, id)
 		}
 	}
@@ -121,7 +145,10 @@ func (k *actKeys) pin(key string, e *actEntry, r api.LinkFrame, ran, timedOut bo
 		r = callReply(r.CallID, http.StatusGatewayTimeout, fmt.Sprintf("the action ran out of time on the worker partway through, so whether it took effect is unknown: check before acting again; this key (%s) will not run it again", key))
 	}
 	e.reply = r
+	k.mu.Lock()
+	e.at = time.Now() // its answer is kept for actKeyTTL from when it ended
 	close(e.done)
+	k.mu.Unlock()
 	return r
 }
 
@@ -144,7 +171,7 @@ func actRole(role string) (auth.Role, bool) {
 // doing the action again. What a key keeps (pinAct):
 //
 //   - an answer the handler completed, whatever its status: the action ran;
-//   - for a handler that ran out of its own time (linkCallMaxWait) partway, that its
+//   - for a handler that ran out of its own time (actWait) partway, that its
 //     outcome is unknown: it may have acted, so the key never runs it again;
 //   - nothing, for a failure of the link's own before the handler ran (the API not up, no
 //     token): nothing was done, so a retry with the key runs it.
@@ -180,7 +207,7 @@ func (s *Server) serveAct(ctx context.Context, f api.LinkFrame) (api.LinkFrame, 
 	p := principal{Role: RoleLinkAct, Human: f.Actor == api.ActorPerson, linkUser: f.User, linkRole: role}
 	done := make(chan api.LinkFrame, 1)
 	go func() {
-		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), linkCallMaxWait)
+		actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), actWait(f.Method, f.Path))
 		defer cancel()
 		r, ran := s.serveLocal(actx, p, f)
 		r = s.cluster.acts.pin(f.Key, e, r, ran, actx.Err() != nil)

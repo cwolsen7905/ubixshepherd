@@ -344,8 +344,8 @@ const (
 	// CapRead says a worker serves calls that read its lanes, runs, decisions and
 	// requests (the paths it lists for it). A worker without it is never sent a call.
 	CapRead = "read"
-	// CapAct says a worker takes actions through the link: open a lane, start, continue
-	// and stop a run, answer a decision or a question, close a request.
+	// CapAct says a worker takes actions through the link: open, close and ship a lane,
+	// start, continue and stop a run, answer a decision or a question, close a request.
 	CapAct = "act"
 	// CapEvents says a worker sends events and waiting frames, and, on a controller's
 	// hello, that the controller files them (with FeedAfter).

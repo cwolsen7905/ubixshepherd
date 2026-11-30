@@ -159,11 +159,17 @@ func (h *controllerRig) act(tok, tenant, worker, path string, body any, key stri
 // openLane opens a lane on the worker through the controller.
 func (h *controllerRig) openLane(t *testing.T, tok string, w *actingWorker) int64 {
 	t.Helper()
-	code, got, raw := h.act(tok, "", "work", api.PathLanes, fold.OpenRequest{RepoID: w.repo, Name: "feat-x", Scope: []string{"src/**"}}, "")
+	return h.openNamed(t, tok, w, "feat-x", "src/**")
+}
+
+// openNamed opens the lane named, with the scope, on the worker through the controller.
+func (h *controllerRig) openNamed(t *testing.T, tok string, w *actingWorker, name, scope string) int64 {
+	t.Helper()
+	code, got, raw := h.act(tok, "", "work", api.PathLanes, fold.OpenRequest{RepoID: w.repo, Name: name, Scope: []string{scope}}, "")
 	var l fold.Opened
 	json.Unmarshal(got.Body, &l)
 	if code != 200 || l.ID == 0 {
-		t.Fatalf("open a lane through the link: %d %s", code, raw)
+		t.Fatalf("open lane %s through the link: %d %s", name, code, raw)
 	}
 	return l.ID
 }
@@ -314,6 +320,74 @@ func TestRepeatedKeyActsOnce(t *testing.T) {
 	}
 }
 
+// A lane opened through the controller is shipped and closed there too: each is the
+// worker's own action, taken as the person, once per key, and Crook on the worker names
+// the person who shipped.
+func TestLaneCloseAndShipThroughTheLink(t *testing.T) {
+	fastLink(t)
+	h := newControllerRig(t)
+	w := newActingWorker(t, h, nil)
+	linkAs(t, h, w.node, "work")
+	crook.SetRecorder(syncCrook{&crookRecorder{st: w.s.Store}}, nil)
+	tok := h.deskFor(t, "olive", true)
+	lane := h.openLane(t, tok, w)
+
+	// Ship is the worker's own: its rules refuse a repo that has not opted in to
+	// Shepherd pushing, with the worker's answer, not the link's 403.
+	ship := fmt.Sprintf("%s/%d/ship", api.PathLanes, lane)
+	code, got, raw := h.act(tok, "", "work", ship, map[string]any{}, "ship-1")
+	if code != http.StatusConflict || !got.Online || strings.Contains(got.Error, "does not serve") || !strings.Contains(got.Error, "feat-x") {
+		t.Fatalf("ship through the link: %d %s", code, raw)
+	}
+	if again, got2, _ := h.act(tok, "", "work", ship, map[string]any{}, "ship-1"); again != code || string(got2.Body) != string(got.Body) {
+		t.Fatalf("the same ship key twice: %d %s", again, got2.Body)
+	}
+
+	// Close: the lane and its worktree go on the worker, once for one key.
+	l, _ := w.st.Lane(context.Background(), lane)
+	closePath := fmt.Sprintf("%s/%d/close", api.PathLanes, lane)
+	c1, a1, raw1 := h.act(tok, "", "work", closePath, api.CloseLane{Force: true}, "close-1")
+	var res fold.CloseResult
+	json.Unmarshal(a1.Body, &res)
+	if c1 != 200 || res.Lane.ID != lane || res.Lane.State != store.LaneClosed {
+		t.Fatalf("close through the link: %d %s", c1, raw1)
+	}
+	if cur, _ := w.st.Lane(context.Background(), lane); cur.State != store.LaneClosed {
+		t.Fatalf("the worker's lane after a close through the link: %+v", cur)
+	}
+	if _, err := os.Stat(l.Worktree); !os.IsNotExist(err) {
+		t.Fatalf("the worktree is still there: %v", err)
+	}
+	if c2, a2, raw2 := h.act(tok, "", "work", closePath, api.CloseLane{Force: true}, "close-1"); c2 != 200 || string(a2.Body) != string(a1.Body) {
+		t.Fatalf("the same close key twice: %d %s", c2, raw2)
+	}
+	// A new key is a new close, which the worker refuses: the lane is closed already.
+	if c3, _, raw3 := h.act(tok, "", "work", closePath, api.CloseLane{Force: true}, "close-2"); c3 == 200 {
+		t.Fatalf("a second close of a closed lane: %d %s", c3, raw3)
+	}
+	vs, _ := w.st.CrookVerdicts(context.Background(), store.CrookFilter{Limit: 200})
+	found := false
+	for _, v := range vs {
+		if strings.Contains(v.Facts, `"controller_user":"olive"`) && v.Action == "lane.ship" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("Crook on the worker did not record the person who shipped the lane: %+v", vs)
+	}
+
+	// The CLI's client, told the worker (--worker), ships and closes as the CLI does.
+	other := h.openNamed(t, tok, w, "feat-z", "lib/**")
+	c := client.New(h.loop.URL, h.s.Token)
+	c.Worker = "work"
+	if _, err := c.ShipLane(context.Background(), other); err == nil || !strings.Contains(err.Error(), "feat-z") {
+		t.Fatalf("ship through the worker's client: %v", err)
+	}
+	if r, err := c.CloseLane(context.Background(), other, true); err != nil || r.Lane.Name != "feat-z" {
+		t.Fatalf("close through the worker's client: %+v %v", r, err)
+	}
+}
+
 // The worker refuses an action off its list, and one whose role is a viewer's, whatever
 // the controller sends; at the controller a viewer is refused before anything is sent,
 // and an action on an offline worker is refused at once and not queued.
@@ -324,14 +398,24 @@ func TestActionsRefused(t *testing.T) {
 	stop := linkAs(t, h, w.node, "work")
 	lane := h.openLane(t, "", w)
 
-	for _, p := range []string{fmt.Sprintf("%s/%d/close", api.PathLanes, lane), api.PathRepos, api.PathWorkspaces, fmt.Sprintf("%s/%d/fix", api.PathRuns, 1)} {
-		code, got, raw := h.act("", "", "work", p, map[string]any{}, "")
+	for _, p := range []string{fmt.Sprintf("%s/%d/scope", api.PathLanes, lane), fmt.Sprintf("%s/%d/gate", api.PathLanes, lane), api.PathRepos, api.PathWorkspaces, fmt.Sprintf("%s/%d/fix", api.PathRuns, 1)} {
+		code, got, raw := h.act("", "", "work", p, map[string]any{"add": []string{"**"}}, "")
 		if code != http.StatusForbidden || !got.Online || !strings.Contains(got.Error, "this worker does not serve POST "+p) {
 			t.Errorf("%s through the controller: %d %s", p, code, raw)
 		}
 	}
+	if l, _ := w.st.Lane(context.Background(), lane); l.State != store.LaneOpen || len(l.Scope) != 1 {
+		t.Fatalf("a refused action changed the lane: %+v", l)
+	}
+	// A viewer's close or ship, sent to the worker raw, is refused there.
+	for _, p := range []string{fmt.Sprintf("%s/%d/close", api.PathLanes, lane), fmt.Sprintf("%s/%d/ship", api.PathLanes, lane)} {
+		reply, _ := w.s.serveCall(context.Background(), api.LinkFrame{Type: api.FrameCall, CallID: "c", DeadlineMS: 5000, Key: "k-viewer-" + p, Method: "POST", Path: p, Body: json.RawMessage(`{"force":true}`), User: "victor", Role: "viewer", Actor: api.ActorPerson})
+		if reply.Status != http.StatusForbidden {
+			t.Fatalf("a viewer's %s at the worker: %d %s", p, reply.Status, reply.Body)
+		}
+	}
 	if l, _ := w.st.Lane(context.Background(), lane); l.State != store.LaneOpen {
-		t.Fatalf("a refused close closed the lane: %+v", l)
+		t.Fatalf("a viewer's close closed the lane: %+v", l)
 	}
 
 	// A viewer at the controller.
