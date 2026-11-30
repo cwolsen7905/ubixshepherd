@@ -242,9 +242,11 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 - `shepherd daemon restart` no longer reports a failure while the new daemon is still
   migrating its store. A starting daemon writes `daemon.starting` in the home (its pid and
-  what it is doing, such as "migrating the store (step 2 of 3)") until it listens; a
-  command waiting for it keeps waiting while that process lives, up to 30 minutes, prints
-  what it waits for, and does not start a second daemon meanwhile.
+  what it is doing, such as "migrating the store (step 2 of 3)"), refreshed every few
+  seconds, until its runtime file is written; a command waiting for it keeps waiting while
+  that process lives and the file stays fresh, up to 30 minutes, prints what it waits for,
+  and does not start a second daemon meanwhile. A file left by a killed daemon goes stale
+  within 30 seconds and is ignored.
 - Replacing the binary never rewrites it in place, which on macOS gets the next run of it
   killed (the old code signature stays cached). `shepherd update upgrade` keeps the
   previous binary as a new file, the install script and `make install` clear a leftover

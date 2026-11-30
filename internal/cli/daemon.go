@@ -178,9 +178,8 @@ func daemonServe(ctx context.Context, env Env, restart *bool) error {
 	}
 	// Until it listens, say this daemon is starting, so a command waiting for it (a
 	// restart, an autostart) keeps waiting through a long store migration.
-	since := time.Now()
-	_ = writeStarting(l, "starting", since)
-	defer clearStarting(l)
+	marker := beginStarting(l, "starting")
+	defer marker.done()
 	if wrote, err := config.WriteTemplate(l.Config()); err != nil {
 		return err
 	} else if wrote {
@@ -197,7 +196,7 @@ func daemonServe(ctx context.Context, env Env, restart *bool) error {
 		return err
 	}
 	st, err := sqlite.OpenNotify(ctx, l.Store(), func(step, steps int) {
-		_ = writeStarting(l, fmt.Sprintf("migrating the store (step %d of %d)", step, steps), since)
+		marker.set(fmt.Sprintf("migrating the store (step %d of %d)", step, steps))
 	})
 	if err != nil {
 		return err
@@ -239,7 +238,9 @@ func daemonServe(ctx context.Context, env Env, restart *bool) error {
 		srv.ForgeWatch = func() api.ForgeWatch { return forgeWatch(w) }
 		go w.Run(ctx)
 	}
-	clearStarting(l)
+	// The marker goes once the runtime file says where the daemon listens, so a waiter
+	// always sees one or the other.
+	srv.OnListening = marker.done
 	err = srv.Run(ctx, l.Runtime())
 	*restart = srv.RestartRequested()
 	return err
