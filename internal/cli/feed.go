@@ -43,7 +43,8 @@ func runFeed(ctx context.Context, env Env, args []string) error {
 		}
 	}
 	if !*follow {
-		if len(items) == 0 && !*asJSON {
+		// --limit 0 asks for no items, so an empty answer says nothing about the feed.
+		if len(items) == 0 && *limit > 0 && !*asJSON {
 			fmt.Fprintln(env.Stdout, "the feed is empty")
 		}
 		return nil

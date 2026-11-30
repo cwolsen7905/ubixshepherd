@@ -42,6 +42,9 @@ func TestFeedShowsTheNewestItems(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.SplitN(h.out.String(), "\n", 2)[0]), &e); err != nil || e.Text != "commit 4\nsecond line" || e.Event == "" {
 		t.Errorf("json line: %+v %v (%q)", e, err, h.out)
 	}
+	if code := h.run("feed", "--limit", "0"); code != 0 || strings.Contains(h.out.String(), "empty") {
+		t.Errorf("--limit 0 on a feed with items: %d %q", code, h.out)
+	}
 	if code := h.run("feed", "--limit", "-1"); code == 0 {
 		t.Error("a negative limit was taken")
 	}
