@@ -464,7 +464,7 @@ shepherd request close 5 --why "no longer needed"          # close a stale one, 
 ### From your own agent (MCP)
 
 `shepherd mcp` serves Shepherd's operator tools over MCP on stdio: `shepherd_status`,
-`shepherd_where`, `lane_list`, `lane_open`, `lane_close`, `lane_ship`, `lane_run`, `run_list`,
+`shepherd_where`, `feed_recent`, `lane_list`, `lane_open`, `lane_close`, `lane_ship`, `lane_run`, `run_list`,
 `run_status`, `run_continue`, `run_stop`, `decision_list`, `decision_answer`,
 `request_list`, `request_route`, `request_close` and `fold_gc`. (`shepherd mcp --worker` is the agents' own set, described above.) Each runs the CLI
 command of the same name. Register it once, then start Claude Code at the workspace root
@@ -566,6 +566,7 @@ tags to GitHub, so GitHub is the public home but not where work lands.
 | [docs/push-gate.md](docs/push-gate.md) | How an agent's push waits for a passing gate on its exact commit, and how it records one |
 | [docs/crook-why.md](docs/crook-why.md) | Why Shepherd did, held or refused something: Crook's verdict log and the `shepherd crook why` commands |
 | [docs/review-bots.md](docs/review-bots.md) | The Review bots page: what a review bot did per repo, and the `review_bots:` config that names it |
+| [docs/kubernetes.md](docs/kubernetes.md) | Running a hosted controller and worker pods with the Helm chart, and managing users in the pod |
 | [docs/update-check.md](docs/update-check.md) | The daily release check: what it asks, the notice, dismissing it, turning it off |
 | [docs/](docs/) | One page per feature: the CLI, config, the desk, keep going, next up, topics, the web UI and more |
 | [docs/naming.md](docs/naming.md) | Why "Shepherd", the names we rejected, and the family vocabulary (Flock, Fold, Crook, Pasture) |

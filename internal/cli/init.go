@@ -69,7 +69,7 @@ func runInit(ctx context.Context, env Env, args []string) error {
 		return err
 	}
 	if len(found) == 0 {
-		return fmt.Errorf("no git repos found under %s (looked %d levels down)", root, workspace.MaxDepth)
+		return noReposFound(root)
 	}
 	picked := make([]bool, len(found))
 	for i, f := range found {
@@ -281,4 +281,15 @@ func parseSelection(s string, n int) ([]int, error) {
 		}
 	}
 	return out, nil
+}
+
+// noReposFound explains, for init in a folder with no repo below it, what init is for and
+// how to give it a repo.
+func noReposFound(root string) error {
+	return fmt.Errorf("no git repos found under %s (looked %d levels down)\n"+
+		"  Shepherd manages git repos that sit below a workspace folder. To give it one:\n"+
+		"    clone or create a repo here (git clone <url>), then run shepherd init again;\n"+
+		"    or run shepherd init in the folder that holds your repos (for example shepherd init ~/git).\n"+
+		"  Once a workspace exists, shepherd repo add <path> adds a repo cloned into it later.",
+		root, workspace.MaxDepth)
 }

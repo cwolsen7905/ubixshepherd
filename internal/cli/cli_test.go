@@ -134,6 +134,19 @@ func TestInitOnlyAndRerunKeepsManaged(t *testing.T) {
 	}
 }
 
+// init in a folder with no repo below it says how to give Shepherd one.
+func TestInitWithNoRepoSaysHowToAddOne(t *testing.T) {
+	h := newHarness(t, "", false)
+	if code := h.run("init", t.TempDir(), "--yes"); code != 1 {
+		t.Fatalf("init in an empty folder: %d", code)
+	}
+	for _, want := range []string{"no git repos found", "git clone", "shepherd init ~/git", "shepherd repo add"} {
+		if !strings.Contains(h.err.String(), want) {
+			t.Errorf("missing %q: %s", want, h.err)
+		}
+	}
+}
+
 func TestInitRefusesWithoutTerminal(t *testing.T) {
 	h := newHarness(t, "", false)
 	root := makeWorkspace(t)

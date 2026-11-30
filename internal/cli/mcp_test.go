@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ubixsys/ubixshepherd/internal/config"
+	"github.com/ubixsys/ubixshepherd/internal/store"
 	"unicode/utf8"
 )
 
@@ -65,7 +66,7 @@ func TestMCPHandshakeAndList(t *testing.T) {
 	for _, tl := range tools {
 		names[tl.(map[string]any)["name"].(string)] = true
 	}
-	for _, n := range []string{"shepherd_status", "lane_open", "lane_close", "lane_widen", "lane_narrow", "lane_ship", "lane_list", "fold_gc", "shepherd_where", "workspace_rename"} {
+	for _, n := range []string{"shepherd_status", "lane_open", "lane_close", "lane_widen", "lane_narrow", "lane_ship", "lane_list", "fold_gc", "shepherd_where", "workspace_rename", "feed_recent"} {
 		if !names[n] {
 			t.Errorf("tool %s missing", n)
 		}
@@ -75,6 +76,28 @@ func TestMCPHandshakeAndList(t *testing.T) {
 	}
 	if resps[3]["error"].(map[string]any)["code"].(float64) != -32700 {
 		t.Errorf("parse error: %v", resps[3])
+	}
+}
+
+// feed_recent runs shepherd feed: the newest 20 items by default, or limit of them.
+func TestMCPFeedRecent(t *testing.T) {
+	h := newHarness(t, "", false)
+	for i := 1; i <= 25; i++ {
+		if err := h.srv.Store.AddFeed(context.Background(), store.FeedCommit, fmt.Sprintf("commit number %d", i), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resps := mcpExchange(t, h.env,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"feed_recent","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"feed_recent","arguments":{"limit":2}}}`,
+	)
+	text, isErr := toolText(t, resps[0])
+	if isErr || strings.Count(text, "commit number") != 20 || strings.Contains(text, "commit number 5\n") || !strings.Contains(text, "commit number 25") {
+		t.Errorf("feed_recent without limit: %v %s", isErr, text)
+	}
+	text, isErr = toolText(t, resps[1])
+	if isErr || strings.Count(text, "commit number") != 2 || !strings.Contains(text, "commit number 24") || !strings.Contains(text, "commit number 25") {
+		t.Errorf("feed_recent limit 2: %v %s", isErr, text)
 	}
 }
 

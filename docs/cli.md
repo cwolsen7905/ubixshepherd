@@ -21,6 +21,20 @@ unchanged.
 
 The same report is the `run_status` MCP tool (`id`).
 
+## feed
+
+```sh
+shepherd feed [--limit N] [--follow] [--json]
+```
+
+Prints the daemon's feed, the same items the web UI and `shepherd chat` show: the newest
+`--limit` items (default 20), oldest first, one line each with its local 24-hour time, its
+event (`run_started`, `commit`, `gate`, `decision_asked` and the rest) and its text. `--follow` then
+prints each new item as it happens, until Ctrl-C, and reconnects if the daemon restarts.
+`--json` prints each item as one line of JSON, as `GET /v1/feed` and the feed stream carry
+it. It reads through the HTTP API, so it also works with `--host`, and shows only the
+current tenant's items. The newest items are also the `feed_recent` MCP tool (`limit`).
+
 ## workspace
 
 ```sh

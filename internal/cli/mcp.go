@@ -103,6 +103,20 @@ func mcpTools() []mcpTool {
 			},
 		},
 		{
+			Name:        "feed_recent",
+			Description: "The daemon's feed, newest last: what happened recently (runs started and ended, commits, gates, decisions, requests, merge requests), one line each with its time and event.",
+			InputSchema: obj(map[string]any{
+				"limit": map[string]any{"type": "integer", "description": "How many of the newest items (default 20)."},
+			}),
+			args: func(a map[string]any) ([]string, error) {
+				out := []string{"feed"}
+				if n, ok := a["limit"].(float64); ok {
+					out = append(out, "--limit", fmt.Sprint(int64(n)))
+				}
+				return out, nil
+			},
+		},
+		{
 			Name:        "lane_list",
 			Description: "Open lanes: repo, name, state, age, scope, and who opened each (the surface, with agent, run, session, pid and directory where known; unknown for lanes from before Shepherd recorded it). Without repo, every repo in the workspace.",
 			InputSchema: obj(map[string]any{"repo": propRepo}),
