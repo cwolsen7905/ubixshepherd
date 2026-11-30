@@ -50,7 +50,9 @@ install: build
 		echo "  nothing was installed and the running daemon was left alone. Fix the config and run make install again."; \
 		exit 1; }
 	@mkdir -p $(PREFIX)
-	@cp bin/shepherd $(PREFIX)/.shepherd.new && mv -f $(PREFIX)/.shepherd.new $(PREFIX)/shepherd
+	@# A new file renamed over the old one, never a copy into it: macOS kills a binary
+	@# rewritten in place, since its old code signature stays cached.
+	@rm -f $(PREFIX)/.shepherd.new && cp bin/shepherd $(PREFIX)/.shepherd.new && mv -f $(PREFIX)/.shepherd.new $(PREFIX)/shepherd
 	@echo "installed $(PREFIX)/shepherd ($(VERSION))"
 	@if SHEPHERD_NO_AUTOSTART=1 $(PREFIX)/shepherd daemon status | grep -q 'running, pid'; then \
 		echo "restarting the daemon: waiting up to $(DRAIN_TIMEOUT) for running agents (they are continued after); DRAIN_TIMEOUT=0 restarts at once"; \

@@ -47,6 +47,10 @@ func (l Layout) Console() string { return filepath.Join(l.Home, "daemon.out") }
 // Runtime is written by a running daemon: its address, pid and access token.
 func (l Layout) Runtime() string { return filepath.Join(l.Home, "daemon.json") }
 
+// Starting is written by a daemon while it starts and does not answer yet: its pid and
+// what it is doing, such as migrating the store.
+func (l Layout) Starting() string { return filepath.Join(l.Home, "daemon.starting") }
+
 // Hosts is the client-side file naming the machines this one can reach (see
 // internal/remote). It is separate from Config, which the daemon reads and which rejects
 // keys it does not know.
