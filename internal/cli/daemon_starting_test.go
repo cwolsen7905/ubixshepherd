@@ -86,7 +86,7 @@ func TestWaitForDaemonWaitsForAStartingDaemon(t *testing.T) {
 	errOut := &bytes.Buffer{}
 	env := Env{Stdout: io.Discard, Stderr: errOut, Layout: l}
 	t0 := time.Now()
-	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond); err == nil {
+	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond, nil); err == nil {
 		t.Fatal("no daemon answered, yet the wait succeeded")
 	}
 	if d := time.Since(t0); d < 500*time.Millisecond {
@@ -107,7 +107,7 @@ func TestWaitForDaemonDoesNotWaitForAnEndedStart(t *testing.T) {
 	l := paths.Layout{Home: t.TempDir()}
 	env := Env{Stdout: io.Discard, Stderr: io.Discard, Layout: l}
 	t0 := time.Now()
-	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond); err == nil {
+	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond, nil); err == nil {
 		t.Fatal("no daemon answered, yet the wait succeeded")
 	}
 	cmd := exec.Command("true")
@@ -117,10 +117,66 @@ func TestWaitForDaemonDoesNotWaitForAnEndedStart(t *testing.T) {
 	if err := os.WriteFile(l.Starting(), []byte(`{"pid":`+strconv.Itoa(cmd.Process.Pid)+`,"phase":"migrating the store"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond); err == nil {
+	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond, nil); err == nil {
 		t.Fatal("no daemon answered, yet the wait succeeded")
 	}
 	if d := time.Since(t0); d > 5*time.Second {
 		t.Errorf("waited %s for a daemon that is not starting", d)
+	}
+}
+
+// Before a daemon writes its marker (launchd holding its start for the throttle, the
+// binary still loading), the service manager saying the daemon is running or scheduled
+// keeps the wait going past its limit, and the wait says so; once the manager says
+// nothing is coming, the wait ends.
+func TestWaitForDaemonWaitsWhileTheServiceManagerStartsIt(t *testing.T) {
+	l := paths.Layout{Home: t.TempDir()}
+	errOut := &bytes.Buffer{}
+	env := Env{Stdout: io.Discard, Stderr: errOut, Layout: l}
+	t0 := time.Now()
+	active := func() bool { return time.Since(t0) < 1500*time.Millisecond }
+	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond, active); err == nil {
+		t.Fatal("no daemon answered, yet the wait succeeded")
+	}
+	if d := time.Since(t0); d < 1400*time.Millisecond || d > 5*time.Second {
+		t.Errorf("waited %s while the manager had the daemon starting for 1.5s", d)
+	}
+	if !strings.Contains(errOut.String(), serviceWaitNote) {
+		t.Errorf("the wait did not say what it waits for: %q", errOut)
+	}
+}
+
+// The manager's word is bounded by serviceLimit: a job it keeps running that never
+// answers is not waited for forever.
+func TestWaitForDaemonStopsWaitingForTheServiceManagerAtItsLimit(t *testing.T) {
+	old := serviceLimit
+	t.Cleanup(func() { serviceLimit = old })
+	serviceLimit = 300 * time.Millisecond
+	l := paths.Layout{Home: t.TempDir()}
+	env := Env{Stdout: io.Discard, Stderr: io.Discard, Layout: l}
+	t0 := time.Now()
+	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond, func() bool { return true }); err == nil {
+		t.Fatal("no daemon answered, yet the wait succeeded")
+	}
+	if d := time.Since(t0); d < 250*time.Millisecond || d > 3*time.Second {
+		t.Errorf("waited %s with serviceLimit 300ms", d)
+	}
+}
+
+// A daemon that answers after the plain limit, while the manager still has it starting,
+// is a start that worked: what launchd's throttle did to a restart.
+func TestWaitForDaemonConnectsToASlowManagedStart(t *testing.T) {
+	env := fakeDaemon(t, 202, "{}")
+	rt, err := os.ReadFile(env.Layout.Runtime())
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(env.Layout.Runtime())
+	go func() {
+		time.Sleep(400 * time.Millisecond)
+		os.WriteFile(env.Layout.Runtime(), rt, 0o600)
+	}()
+	if _, err := waitForDaemon(context.Background(), env, 50*time.Millisecond, func() bool { return true }); err != nil {
+		t.Fatalf("a managed daemon that answered late was reported as failed: %v", err)
 	}
 }

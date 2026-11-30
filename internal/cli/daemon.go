@@ -280,6 +280,12 @@ func startDaemon(ctx context.Context, env Env, auto bool) (*client.Client, error
 	}
 	mgr, _ := serviceFor()
 	how := ""
+	// A managed daemon the manager is still bringing up (a start that waits out its
+	// throttle, a process loading before it writes its starting marker) is waited for.
+	var active func() bool
+	if mgr != nil && mgr.Installed() {
+		active = mgr.Active
+	}
 	if s, ok := readStarting(l); ok {
 		// A daemon is already on its way up (migrating its store, say): wait for it
 		// rather than start a second one.
@@ -297,11 +303,15 @@ func startDaemon(ctx context.Context, env Env, auto bool) (*client.Client, error
 		}
 		how = fmt.Sprintf("pid %d", pid)
 	}
-	c, err := waitForDaemon(ctx, env, 10*time.Second)
+	c, err := waitForDaemon(ctx, env, 10*time.Second, active)
 	if err != nil {
 		if s, ok := readStarting(l); ok {
 			return nil, fmt.Errorf("started the daemon (%s) but it is still starting after %s (%s); it was left running. "+
 				"Check again with `shepherd daemon status`, and see %s", how, startingLimit, s, l.Log())
+		}
+		if active != nil && active() {
+			return nil, fmt.Errorf("started the daemon (%s) but it has not answered after %s, though %s still has it running; it was left running. "+
+				"Check again with `shepherd daemon status`, and see %s and %s", how, serviceLimit, mgr.Name(), l.Console(), l.Log())
 		}
 		if out := consoleSince(l, from); out != "" {
 			return nil, fmt.Errorf("started the daemon (%s) but it did not answer; it said:\n%s\nsee %s", how, out, l.Console())
@@ -381,25 +391,43 @@ func spawn(env Env) (int, error) {
 
 // waitForDaemon waits up to limit for the daemon to answer, and past it, up to
 // startingLimit, while a daemon says it is still starting (see daemon_starting.go),
-// saying so on stderr when what it does changes and every startingNote.
-func waitForDaemon(ctx context.Context, env Env, limit time.Duration) (*client.Client, error) {
+// saying so on stderr when what it does changes and every startingNote. With no marker,
+// it also waits, up to serviceLimit, while active (the service manager, when the daemon
+// is registered with one; nil otherwise) says the daemon's process is running or a start
+// of it is scheduled: a daemon that has not yet written its marker, or that launchd or
+// systemd holds back for its restart throttle.
+func waitForDaemon(ctx context.Context, env Env, limit time.Duration, active func() bool) (*client.Client, error) {
 	begun := time.Now()
 	deadline := begun.Add(limit)
 	var said string
-	var saidAt time.Time
+	var saidAt, askedAt time.Time
+	var isActive bool
 	for {
 		c, err := connect(ctx, env)
 		if err == nil {
 			return c, nil
 		}
 		if time.Now().After(deadline) {
-			s, ok := readStarting(env.Layout)
-			if !ok || time.Since(begun) > startingLimit {
-				return nil, err
-			}
-			if s.Phase != said || time.Since(saidAt) >= startingNote {
-				fmt.Fprintf(env.Stderr, "the daemon is still starting (%s); waiting\n", s)
-				said, saidAt = s.Phase, time.Now()
+			if s, ok := readStarting(env.Layout); ok && time.Since(begun) <= startingLimit {
+				if s.Phase != said || time.Since(saidAt) >= startingNote {
+					fmt.Fprintf(env.Stderr, "the daemon is still starting (%s); waiting\n", s)
+					said, saidAt = s.Phase, time.Now()
+				}
+			} else {
+				if active == nil || time.Since(begun) > serviceLimit {
+					return nil, err
+				}
+				// Asking the manager runs a command: once a second is enough.
+				if time.Since(askedAt) >= time.Second {
+					isActive, askedAt = active(), time.Now()
+				}
+				if !isActive {
+					return nil, err
+				}
+				if said != serviceWaitNote || time.Since(saidAt) >= startingNote {
+					fmt.Fprintln(env.Stderr, serviceWaitNote)
+					said, saidAt = serviceWaitNote, time.Now()
+				}
 			}
 		}
 		select {
@@ -589,10 +617,14 @@ func daemonStop(ctx context.Context, env Env) error {
 	}
 	// A stopping daemon gives its agents up to 15 seconds to end (after 5 for requests in
 	// flight) before it lets go of the runtime file, so restart must wait that long or
-	// it starts a second daemon into the first one's lock.
+	// it starts a second daemon into the first one's lock. The process lives on a moment
+	// after that (it lets go of its lock and closes the store), and a service manager
+	// asked to start the daemon while it does finds the service running and does nothing,
+	// so stop waits for the process to end too.
 	deadline := time.Now().Add(stopWait)
 	for {
-		if _, err := os.Stat(env.Layout.Runtime()); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(env.Layout.Runtime()); errors.Is(err, os.ErrNotExist) &&
+			(st.PID <= 0 || !processAlive(st.PID)) {
 			fmt.Fprintf(env.Stdout, "stopped (pid %d)\n", st.PID)
 			return nil
 		}
@@ -720,7 +752,7 @@ func daemonInstall(ctx context.Context, env Env) error {
 	if mgr.Name() == "systemd" {
 		fmt.Fprintln(w, "To keep it running while you are logged out: loginctl enable-linger $USER")
 	}
-	if _, err := waitForDaemon(ctx, env, 10*time.Second); err != nil {
+	if _, err := waitForDaemon(ctx, env, 10*time.Second, mgr.Active); err != nil {
 		return fmt.Errorf("installed, but the daemon did not answer: %w; see %s and %s", err, spec.Console, spec.Log)
 	}
 	fmt.Fprintln(w, "daemon is running")

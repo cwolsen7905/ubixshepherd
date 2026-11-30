@@ -66,8 +66,15 @@ type Manager interface {
 	Install(Spec) error
 	// Uninstall stops the service and removes the file.
 	Uninstall() error
-	// Start starts an installed service that is not running.
+	// Start starts an installed service that is not running. Neither manager starts a
+	// second copy: while the service's process is still running, Start does nothing.
 	Start() error
+	// Active reports whether the service's process is running or the manager has a
+	// start of it under way or scheduled (launchd holds a restart for its throttle
+	// interval, systemd for RestartSec), so a caller waiting for the daemon to answer
+	// knows the wait is not in vain. Before the daemon writes its starting marker this
+	// is the only sign of it.
+	Active() bool
 }
 
 // runCmd runs a command and returns its combined output; tests replace it.
@@ -119,6 +126,24 @@ func (l Launchd) Installed() bool { return exists(l.File()) }
 func (l Launchd) domain() string  { return "gui/" + strconv.Itoa(l.UID) }
 func (l Launchd) target() string  { return l.domain() + "/" + Label }
 func (l Launchd) Start() error    { return run("launchctl", "kickstart", l.target()) }
+
+// Active reads the job's state from `launchctl print`: "running" while its process is,
+// "spawn scheduled" while a start waits out the throttle, "not running" when there is
+// nothing to wait for. A job that is not loaded is not active.
+func (l Launchd) Active() bool {
+	out, err := runCmd("launchctl", "print", l.target())
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "state = "); ok {
+			v = strings.TrimSpace(v)
+			return v != "" && v != "not running"
+		}
+	}
+	return false
+}
+
 func (l Launchd) Install(s Spec) error {
 	if err := writeFile(l.File(), Plist(s)); err != nil {
 		return err
@@ -193,6 +218,21 @@ func (u Systemd) Name() string    { return "systemd" }
 func (u Systemd) File() string    { return filepath.Join(u.Dir, unitName) }
 func (u Systemd) Installed() bool { return exists(u.File()) }
 func (u Systemd) Start() error    { return run("systemctl", "--user", "start", unitName) }
+
+// Active reads the unit's ActiveState: "activating" covers both a start in progress and
+// a restart waiting out RestartSec.
+func (u Systemd) Active() bool {
+	out, err := runCmd("systemctl", "--user", "show", "--property=ActiveState", "--value", unitName)
+	if err != nil {
+		return false
+	}
+	switch strings.TrimSpace(string(out)) {
+	case "active", "activating", "reloading":
+		return true
+	}
+	return false
+}
+
 func (u Systemd) Install(s Spec) error {
 	if err := writeFile(u.File(), Unit(s)); err != nil {
 		return err

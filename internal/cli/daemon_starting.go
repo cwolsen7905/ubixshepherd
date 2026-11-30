@@ -35,7 +35,15 @@ var (
 	startingBeat = 5 * time.Second
 	// startingStale is how old a refresh may be before the file counts as left behind.
 	startingStale = 30 * time.Second
+	// serviceLimit bounds the wait for a daemon its service manager says is running or
+	// about to start, before it writes the file: launchd holds a start back for its
+	// throttle interval (10 seconds), and loading the binary takes a moment more.
+	serviceLimit = 2 * time.Minute
 )
+
+// serviceWaitNote is what the wait says while only the service manager vouches for the
+// daemon.
+const serviceWaitNote = "the service manager is still starting the daemon; waiting"
 
 // writeStarting records this process as a daemon starting since since, doing phase,
 // refreshed now. It is written whole (a temporary file renamed), so a reader never sees
