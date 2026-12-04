@@ -110,6 +110,9 @@ func runSettings(ctx context.Context, env Env, args []string) error {
 		fmt.Fprint(w, " The daemon runs on them now.")
 	}
 	fmt.Fprintln(w)
+	if done.ApplyError != "" {
+		return fmt.Errorf("the settings were written, but the daemon did not put them in force: %s", done.ApplyError)
+	}
 	return nil
 }
 

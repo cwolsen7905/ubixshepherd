@@ -391,7 +391,7 @@ func (s *Server) tenantSettingsImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.ETag, out.Written = settingsETag(saved.Version), true
-	out.Applied, _ = s.applyIfDefault(ctx)
+	out.Applied, out.ApplyError = s.applyIfDefault(ctx)
 	writeJSON(w, http.StatusOK, out)
 }
 
