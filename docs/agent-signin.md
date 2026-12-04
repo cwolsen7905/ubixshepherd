@@ -35,7 +35,7 @@ that never repeats the value.
 
 ## Signing in
 
-From the web UI: the Sign in action on the desk's error, or Settings. From the CLI, on the
+From the web UI: the Sign in panel (below), from the desk's error, a run's failure or Settings. From the CLI, on the
 daemon's machine or with `--host` against a hosted daemon:
 
 ```sh
@@ -56,6 +56,20 @@ history would show it. `login` and `logout` take `--scope user` or `--scope tena
 A viewer can see the status but not sign in. In a pod, the operator token is the
 `shepherd` container's: `kubectl -n shepherd exec -i shepherd-0 -c shepherd -- shepherd
 agents login claude < token` keeps the tenant's for `default`.
+
+## The Sign in panel
+
+The web UI's side panel for an agent's sign-in (`open=signin:1/claude`), reached from the
+desk's `signin` event (its **Sign in** button), from the run failure's **Sign Claude in**
+fix, and from the agent's row in Settings. Its **Open as page** is Settings with the panel
+across the width.
+
+| Part | What it does |
+|---|---|
+| Kept by Shepherd | What is kept for you and for the tenant: kind and how long ago, never the value, each with **Sign out** (a destructive confirm) where you may remove it |
+| Key or token | A password field. As you paste, the kind is told from the prefix (a setup-token token, which uses the subscription of whoever made it, or an API key, billed to that account), or it says the value is neither |
+| Who it is for | Just me, or everyone in this tenant; shown only to an admin |
+| Sign in | Asks you to confirm the kind, who it is for, and that Shepherd never shows it again; then keeps it and clears the field |
 
 ## How it is kept
 
