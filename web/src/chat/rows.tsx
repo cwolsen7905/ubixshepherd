@@ -163,6 +163,8 @@ export function deskEntry({
     case 'tool':
       return lineEntry(key, '▸', 'muted', 'tool call', <span className="sh-mono">{text}</span>)
     case 'error':
+    case 'signin':
+      // A turn that failed for want of the agent CLI's sign-in says so in plain words.
       return lineEntry(key, '✗', 'bad', 'error', <span role="alert">{text}</span>)
     case 'new':
       return lineEntry(key, '+', 'accent', 'new conversation', <>New conversation {when(e.created, now)}</>)

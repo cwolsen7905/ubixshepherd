@@ -567,6 +567,7 @@ tags to GitHub, so GitHub is the public home but not where work lands.
 | [docs/crook-why.md](docs/crook-why.md) | Why Shepherd did, held or refused something: Crook's verdict log and the `shepherd crook why` commands |
 | [docs/review-bots.md](docs/review-bots.md) | The Review bots page: what a review bot did per repo, and the `review_bots:` config that names it |
 | [docs/kubernetes.md](docs/kubernetes.md) | Running a hosted controller and worker pods with the Helm chart, and managing users in the pod |
+| [docs/agent-signin.md](docs/agent-signin.md) | Signing an agent CLI in from Shepherd, for a daemon nobody can log in to by hand |
 | [docs/update-check.md](docs/update-check.md) | The daily release check: what it asks, the notice, dismissing it, turning it off |
 | [docs/](docs/) | One page per feature: the CLI, config, the desk, keep going, next up, topics, the web UI and more |
 | [docs/naming.md](docs/naming.md) | Why "Shepherd", the names we rejected, and the family vocabulary (Flock, Fold, Crook, Pasture) |

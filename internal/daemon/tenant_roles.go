@@ -32,6 +32,12 @@ var (
 var routeRules = map[string]routeRule{
 	"GET " + api.PathStatus: viewer,
 
+	// Agent sign-ins are the tenant's: a member keeps their own, and the handler holds
+	// the tenant's to an admin (agentsignin.go).
+	"GET " + api.PathAgentSignIns:     viewer,
+	"POST /v1/agents/{agent}/signin":  member,
+	"POST /v1/agents/{agent}/signout": member,
+
 	// The cluster is the deployment's.
 	"GET " + api.PathCluster:                                deployViewer,
 	"POST " + api.PathClusterWorkers:                        deployOwner,

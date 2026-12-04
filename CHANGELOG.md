@@ -11,6 +11,24 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Sign an agent CLI in from Shepherd.** A front desk turn or run that fails because
+  Claude Code is not signed in on the daemon's machine now says "Claude isn't signed in on
+  <machine>": the desk records one `signin` event instead of the CLI's made-up reply and a
+  generic error, and the run gets the diagnosis `not_signed_in` with the fix `sign_in`. A
+  person then pastes an Anthropic API key or a token from `claude setup-token`, with
+  `shepherd agents login claude` (read from standard input, never the command line), and
+  no access to the daemon's container. The daemon keeps it in its home, mode 0600, never
+  in the store or a log, masks the value in everything it redacts, and gives it only to
+  Claude Code's processes, as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, for work of
+  its tenant: the person's own sign-in for their turns and runs, else the tenant's, which
+  an admin sets. Shepherd never gives it to another tenant's work or shows it to another
+  tenant (agents still run as the daemon's OS user; the page says what that means).
+  `shepherd agents` shows the kind and when it was set, never the value, and
+  `shepherd agents logout claude` forgets it.
+  Interface changes: `GET /v1/agents/signin`, `POST /v1/agents/{agent}/signin` and
+  `POST /v1/agents/{agent}/signout`; the desk event kind `signin`; the diagnosis kind
+  `not_signed_in` and fix op `sign_in`; `shepherd agents` with no subcommand lists the
+  sign-ins; the `agent_signins` MCP tool. See [docs/agent-signin.md](docs/agent-signin.md).
 - **`shepherd feed`** prints the daemon's feed through the HTTP API: the newest items
   (`--limit`, default 20), one line each with its time and event, then with `--follow` each
   new one as it happens; `--json` prints one object per line. It works with `--host`. The

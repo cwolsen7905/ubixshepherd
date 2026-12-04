@@ -150,6 +150,10 @@ type Runner struct {
 	widenStep sync.Mutex
 	// lookPath finds an agent's executable; tests replace it.
 	lookPath func(string) (string, error)
+	// SignIn is the agent's sign-in for a run of the tenant started for user (0 for
+	// one Shepherd started on its own): what the agent's process gets, and the
+	// variables it must not inherit (agentauth.Keeper.Env). Nil gives none.
+	SignIn func(ctx context.Context, agent string, tenant, user int64) (set, unset []string, err error)
 
 	mu    sync.Mutex
 	procs map[int64]*proc
@@ -687,6 +691,12 @@ func (r *Runner) start(ctx context.Context, req StartRequest, fromQueue bool) (s
 	if !agentPushes {
 		launch.Env = append(launch.Env, pushBlock(ctx, lane.Worktree)...)
 	}
+	// The agent's sign-in, when Shepherd keeps one for the run's user or its tenant: to
+	// this process alone.
+	if set, unset := r.signIn(ctx, ad.Name, lane.ID, req.StartedBy); len(set) > 0 {
+		launch.Unset = append(launch.Unset, unset...)
+		launch.Env = append(launch.Env, set...)
+	}
 
 	how := "new session"
 	if resume {
@@ -738,6 +748,23 @@ func (r *Runner) start(ctx context.Context, req StartRequest, fromQueue bool) (s
 	return run, nil
 }
 
+// signIn is what an agent's process gets for its sign-in on a run in the lane started for
+// user: none without a SignIn, or when it cannot be read (logged).
+func (r *Runner) signIn(ctx context.Context, agent string, lane, user int64) (set, unset []string) {
+	if r.SignIn == nil {
+		return nil, nil
+	}
+	tenant, err := r.Store.TenantOf(ctx, "lanes", lane)
+	if err == nil {
+		set, unset, err = r.SignIn(ctx, agent, tenant, user)
+	}
+	if err != nil {
+		r.Log.Warn("read the agent's sign-in", "agent", agent, "lane", lane, "err", redact.String(err.Error()))
+		return nil, nil
+	}
+	return set, unset
+}
+
 // powers reads what a repo's profile lets its agents do. Arming a merge is a GitLab
 // command, so it is given only on GitLab.
 func powers(prof config.Profile, remote string) Powers {
@@ -763,8 +790,9 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 	sc.Buffer(make([]byte, 0, 64*1024), 4<<20)
 	var limit Limit
 	lines, limitAt := 0, 0
-	flagged := false  // the run showed a hook bypass, flagged once
-	var ring []string // the end of what the agent printed, to diagnose a bad end from
+	signedOut := false // the CLI said it is not signed in
+	flagged := false   // the run showed a hook bypass, flagged once
+	var ring []string  // the end of what the agent printed, to diagnose a bad end from
 	for sc.Scan() {
 		line := sc.Text()
 		p.lastOut.Store(time.Now().UnixNano())
@@ -773,6 +801,9 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 			if l, ok := ad.Limit(line); ok {
 				limit, limitAt = l, lines
 			}
+		}
+		if ad.SignedOut != nil && !signedOut && ad.SignedOut(line) {
+			signedOut = true
 		}
 		// The latest id an agent reports wins, in case resuming ever moves a session.
 		if id := ad.SessionIn(line); id != "" {
@@ -918,7 +949,7 @@ func (r *Runner) watch(run store.Run, ad Adapter, lane store.Lane, p *proc, out 
 	}
 	var diag store.Diagnosis
 	if d, ok := classifyEnd(endInfo{Run: run, Agent: ad.Name, Stopped: stopped, Idled: idled && !stopped, Closing: run.State == store.RunInterrupted,
-		Idle: p.idle, Err: procErr, NoChange: noChange, Unfinished: unfinished, Limit: limit, QuotaUntil: quotaUntil, Tail: strings.Join(ring, "\n")}); ok {
+		Idle: p.idle, Err: procErr, NoChange: noChange, Unfinished: unfinished, Limit: limit, QuotaUntil: quotaUntil, SignedOut: signedOut, Tail: strings.Join(ring, "\n")}); ok {
 		diag = r.diagnose(ctx, run, d)
 	}
 	r.Log.Info("run ended", "run", run.ID, "state", run.State, "exit", code, "commits", run.Commits, "outside", len(run.Outside))
