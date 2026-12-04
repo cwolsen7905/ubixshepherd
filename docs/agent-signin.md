@@ -64,7 +64,8 @@ agents login claude < token` keeps the tenant's for `default`.
 | Where | A file in the daemon's home, `agent-signins/t<tenant>/<agent>.json` for a tenant's and `agent-signins/t<tenant>/u<user>/<agent>.json` for a user's, mode 0600 in directories of mode 0700. Never in the store, so a store backup does not carry it. |
 | Logs and redaction | Never logged. Once set or read, the exact value is added to what `internal/redact` masks, on top of its `sk-ant-` pattern, so agent output, run logs, desk events and error answers that contain it show `[REDACTED]`. |
 | Who gets it | Only that agent CLI's process, for work of the tenant: the run's or desk turn's user's sign-in, else the tenant's. The variables the CLI reads a credential from that the daemon's own environment holds (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN`) are dropped from that process, so the one given wins. Nothing is set in the daemon. |
-| Other tenants | Never read or use it: paths are by tenant id, and every route works in the caller's tenant. The route leak suite seeds sign-ins in another tenant and checks no route shows or changes them. |
+| Other tenants | Shepherd never gives it to another tenant's work or shows it to another tenant: paths are by tenant id, and every route works in the caller's tenant. The route leak suite seeds sign-ins in another tenant and checks no route shows or changes them. |
+| The limit | This keeps tenants apart through Shepherd, not against an agent process. Agents of every tenant run as the daemon's OS user, so an agent's shell could read the files under the daemon's home, or another run's environment, as it could read the operator token in `daemon.json` today. Where tenants must not trust each other's agents, give each its own daemon or worker. |
 | With none kept | The CLI signs in as it would without Shepherd: its own login in its config directory, or the daemon's environment. |
 
 ## The API

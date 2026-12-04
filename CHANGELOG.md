@@ -21,8 +21,10 @@ protocol) is listed under **Interface changes** in the release that makes it.
   in the store or a log, masks the value in everything it redacts, and gives it only to
   Claude Code's processes, as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, for work of
   its tenant: the person's own sign-in for their turns and runs, else the tenant's, which
-  an admin sets. Another tenant never reads or uses it. `shepherd agents` shows the kind
-  and when it was set, never the value, and `shepherd agents logout claude` forgets it.
+  an admin sets. Shepherd never gives it to another tenant's work or shows it to another
+  tenant (agents still run as the daemon's OS user; the page says what that means).
+  `shepherd agents` shows the kind and when it was set, never the value, and
+  `shepherd agents logout claude` forgets it.
   Interface changes: `GET /v1/agents/signin`, `POST /v1/agents/{agent}/signin` and
   `POST /v1/agents/{agent}/signout`; the desk event kind `signin`; the diagnosis kind
   `not_signed_in` and fix op `sign_in`; `shepherd agents` with no subcommand lists the

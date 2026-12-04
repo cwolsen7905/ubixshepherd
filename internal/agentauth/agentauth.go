@@ -6,7 +6,9 @@
 // in its home, mode 0600, never in the store and never in a log, and adds the value to
 // what redact masks. It is kept for one user of one tenant, or for the whole tenant, and
 // handed only to that agent CLI's process, for work of that tenant: the user's own when
-// the work is theirs, else the tenant's. Another tenant never reads it.
+// the work is theirs, else the tenant's. Shepherd never gives it to another tenant's work
+// or shows it through its routes. It is not a boundary against an agent process: agents
+// of every tenant run as the daemon's OS user, which can read the daemon's home.
 //
 // The table of agents is general; only Claude Code is in it today.
 package agentauth

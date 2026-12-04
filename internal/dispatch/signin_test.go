@@ -73,9 +73,32 @@ exit 1
 
 // A run that fails for another reason while its output mentions logging in is not taken
 // for a missing sign-in.
+// The agent's own work (a tool's output, its reply) says "Not logged in" and
+// "Please run /login" here, and the run fails for another reason.
 func TestLoginWordsInWorkAreNotSignedOut(t *testing.T) {
-	d, ok := classifyEnd(endInfo{Run: store.Run{ID: 1, State: store.RunFailed}, Agent: "claude", Err: "exit status 1"})
-	if !ok || d.Kind == store.DiagNotSignedIn {
-		t.Errorf("kind = %s", d.Kind)
+	f := newFixture(t, "quick")
+	agent := filepath.Join(t.TempDir(), "login-words")
+	os.WriteFile(agent, []byte(`#!/bin/sh
+cat >/dev/null
+echo '{"type":"user","message":{"content":[{"type":"tool_result","content":"Error: Not logged in · Please run /login"}]}}'
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"The page says Not logged in; please run /login is its hint."}]}}'
+echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"the build failed"}'
+exit 1
+`), 0o755)
+	f.runner.lookPath = func(string) (string, error) { return agent, nil }
+	run, err := f.runner.Start(context.Background(), StartRequest{LaneID: f.lane.ID, Agent: "claude", Prompt: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = f.wait(t, run.ID)
+	if run.State != store.RunFailed {
+		t.Fatalf("state = %s", run.State)
+	}
+	ds, err := f.runner.Store.Diagnoses(context.Background(), run.ID)
+	if err != nil || len(ds) == 0 {
+		t.Fatalf("diagnoses = %v, %v", ds, err)
+	}
+	if ds[0].Kind == store.DiagNotSignedIn {
+		t.Errorf("login words in the agent's work were taken for a missing sign-in: %q", ds[0].Summary)
 	}
 }
