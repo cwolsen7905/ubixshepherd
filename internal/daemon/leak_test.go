@@ -267,14 +267,12 @@ func leakDaemon(t *testing.T, seed func(st store.Store), opts ...func(*Server)) 
 	// other start-up passes to finish (quiesce) before it compares.
 	cfg := config.Default()
 	cfg.Desk.Wake = config.WakeNever
-	// The same file under both daemons of a comparison, so the default tenant's settings
-	// lie over the same config, and any answer that names the file names the same one.
-	cfgPath := filepath.Join(os.TempDir(), "shepherd-leak-config.yaml")
-	const cfgText = "desk:\n  wake: never\n"
-	if b, err := os.ReadFile(cfgPath); err != nil || string(b) != cfgText {
-		if err := os.WriteFile(cfgPath, []byte(cfgText), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	// Each daemon has its own config file with the same text, so the default tenant's
+	// settings lie over the same config in both; volatile hides the file's directory in an
+	// answer that names it.
+	cfgPath := filepath.Join(t.TempDir(), leakConfigName)
+	if err := os.WriteFile(cfgPath, []byte("desk:\n  wake: never\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	s, err := NewServer(st, cfg, cfgPath, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -533,9 +531,13 @@ func target(pattern string, v tenantWorld) (method, path string, body map[string
 	return method, path, body
 }
 
+// leakConfigName is the name of each leak daemon's config file, in a directory of its own.
+const leakConfigName = "shepherd-leak-config.yaml"
+
 // volatile are the parts of an answer that differ between two daemons for reasons of
 // their own: times, ports, tokens and process ids.
 var volatile = []*regexp.Regexp{
+	regexp.MustCompile(`[^"\s]*` + regexp.QuoteMeta(leakConfigName)),
 	regexp.MustCompile(`\d{4}-\d\d-\d\d[T ][0-9:.]+(Z|[+-]\d\d:?\d\d)?( [A-Z]{3,4})?`),
 	regexp.MustCompile(`127\.0\.0\.1:\d+`),
 	regexp.MustCompile(`shepherd_\d+`),
