@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ubixsys/ubixshepherd/internal/agentauth"
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/api/runtimefile"
 	"github.com/ubixsys/ubixshepherd/internal/config"
@@ -130,6 +131,9 @@ type Server struct {
 	// the status detail; nil leaves it out of the answer. They must not block.
 	QuotaHolds func() []api.QuotaHold
 	ForgeWatch func() api.ForgeWatch
+	// signInKeeper keeps the agent sign-ins (agentsignin.go), made by signIns.
+	signInMu     sync.Mutex
+	signInKeeper *agentauth.Keeper
 	// routes are the patterns Handler registered through guard, for the tests that walk
 	// every route.
 	routes []string
@@ -380,6 +384,11 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+api.PathDeskStatus, web, s.deskStatus)
 	handle("POST "+api.PathDeskInterrupt, web, s.deskInterrupt)
 	handle("POST "+api.PathDeskNew, web, s.deskNew)
+	// Agent sign-ins (agentsignin.go): the desk may read their kind and time; keeping and
+	// forgetting one are the person's, never the desk's. No route answers a kept value.
+	handle("GET "+api.PathAgentSignIns, desk, s.agentSignIns)
+	handle("POST /v1/agents/{agent}/signin", web, s.agentSignIn)
+	handle("POST /v1/agents/{agent}/signout", web, s.agentSignOut)
 	s.deskAttachRoutes(handle)
 	// Browser sign-in and sessions (api/web.go, web.go). The link's exchange, a GET with
 	// no token, is browserGate's.
@@ -2152,6 +2161,10 @@ func (s *Server) Run(ctx context.Context, runtimePath string) error {
 	if s.Runner != nil {
 		// Each run's agent gets its own worker token, never the operator's.
 		s.Runner.SetCredentials(s)
+		if s.Runner.SignIn == nil {
+			// And the sign-in kept for its user or tenant, if any (agentsignin.go).
+			s.Runner.SignIn = s.AgentEnv
+		}
 		if s.Runner.ArtifactSnapshot == nil && s.Fold != nil {
 			// A version a run's end records is copied at once, not at the next sweep.
 			s.Runner.ArtifactSnapshot = s.Fold.SnapshotKnown

@@ -23,6 +23,7 @@ var rawStoreAllowed = map[string]string{
 	"auth.go:MintDeskTurn":                 "a desk token is minted outside any request, for the tenant of the desk's workspace",
 	"crook.go:startCrookLog":               "the verdict writer: it puts each verdict in the tenant of its request",
 	"feedhub.go:newFeedHub":                "the feed's wake signal reads every tenant's items to wake the desk; streams read through db",
+	"agentsignin.go:deskSignIn":            "a desk turn runs outside any request: it reads the tenant of the desk's workspace to find that tenant's sign-in",
 	"desk.go:background":                   "builds the front desk over the default tenant's view (ForTenant), the one tenant it serves until each has its own",
 	"cluster.go:*":                         "the cluster's routes are deployment routes (routeRules), refused to other tenants; the file is held by another lane",
 	"clusterlink.go:*":                     "the worker link is the deployment's",

@@ -197,6 +197,16 @@ instructions. A message of files alone reaches the desk as
 "See the attached file." Only the person's messages carry files: the desk's tools do
 not, and it cannot write or run anything it is given.
 
+## When Claude isn't signed in
+
+The desk runs Claude Code on the daemon's machine. When Claude Code there has no login, a
+turn records one `signin` event, "Claude isn't signed in on <machine>. Sign it in from
+Settings, or with shepherd agents login claude.", rather than the CLI's own "Not logged
+in" reply and a generic error, and ends `failed`. The web UI offers to sign it in from that
+event. A turn the person sends uses the sign-in Shepherd keeps for them, else the
+tenant's; a turn Shepherd starts on its own, and the summary's notes, use the tenant's.
+See [agent-signin.md](agent-signin.md).
+
 ## Settings
 
 ```yaml

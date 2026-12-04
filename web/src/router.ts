@@ -20,7 +20,13 @@ export type TimelineRange = 'today' | '24h' | 'week'
 export type Open = { kind: string; id: number; tab?: string; full?: boolean; worker?: string }
 
 /** The kinds the inspector can hold. A bare unknown kind is ignored rather than shown. */
-export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo'] as const
+export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo', 'signin'] as const
+
+/**
+ * The Sign in panel for an agent CLI: `open=signin:1/claude`. The id is always 1 (an agent has
+ * a name, not a number); the tab names the agent.
+ */
+export const signInOpen = (agent: string): Open => ({ kind: 'signin', id: 1, tab: agent })
 
 /** A worker's name, as the controller allows it. */
 const WORKER_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/

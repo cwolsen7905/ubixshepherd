@@ -37,6 +37,9 @@ function daemon(d: ConfigDoc, answer: (m: string, p: string, b?: ConfigChange) =
     if (custom) return custom
     if (path === '/v1/status?detail=1') return new Response(JSON.stringify({ version: '1', detail: { forge: { last_poll: new Date(Date.now() - 41000).toISOString() } } }))
     if (path === '/v1/config' && method === 'GET') return new Response(JSON.stringify(d))
+    if (path === '/v1/agents/signin') {
+      return new Response(JSON.stringify({ agents: [{ agent: 'claude', label: 'Claude', machine: 'shepherd-0', for_user: true, can_tenant: false, kinds: { api_key: 'API key', oauth_token: 'token from claude setup-token' } }] }))
+    }
     return new Response('{"error":"no"}', { status: 404 })
   })
   return seen
@@ -144,6 +147,13 @@ describe('SettingsPage sections', () => {
     expect(screen.getByText('claude-sonnet-5')).toHaveAttribute('title', 'anthropic/claude-sonnet-5')
     expect(await screen.findByText(/Polled \d+s ago · every 60s/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Merging for api: By a person' })).toHaveTextContent('By a person')
+  })
+
+  it('shows each agent sign-in on the daemon, with Sign in opening its panel', async () => {
+    daemon(doc())
+    render(<SettingsPage />)
+    expect(await screen.findByText(/Not signed in by Shepherd on shepherd-0/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign Claude in' }).getAttribute('href')).toContain('open=signin%3A1%2Fclaude')
   })
 
   it('says nothing of an agent\'s usage before it loads or when the read fails, then lanes and spend today', async () => {

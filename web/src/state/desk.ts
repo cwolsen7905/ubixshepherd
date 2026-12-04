@@ -92,7 +92,7 @@ export const OPEN_TIMEOUT = 8000
 /** How many stored events the page keeps; older ones are reachable by "load earlier". */
 export const KEEP = 2000
 const PAGE = 100
-const STORED = ['user', 'system', 'turn_start', 'assistant', 'tool', 'cost', 'error', 'turn_end', 'new']
+const STORED = ['user', 'system', 'turn_start', 'assistant', 'tool', 'cost', 'error', 'signin', 'turn_end', 'new']
 
 export { SIGN_IN_HINT }
 

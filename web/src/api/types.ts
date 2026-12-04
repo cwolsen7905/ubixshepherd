@@ -222,11 +222,34 @@ export interface Run {
   dismissed?: string
 }
 
+/** What the daemon keeps for one scope of an agent sign-in: its kind and when, never the value. */
+export interface SignInState {
+  /** api_key or oauth_token. */
+  kind: string
+  set: string
+}
+
+/** One agent CLI's sign-in on the daemon's machine, as GET /v1/agents/signin answers it. */
+export interface AgentSignIn {
+  agent: string
+  label: string
+  /** Each kind the agent takes, in words. */
+  kinds: Record<string, string>
+  /** Kept for the caller, and for the caller's tenant; absent when nothing is. */
+  user?: SignInState
+  tenant?: SignInState
+  /** The caller is a user, so a sign-in can be kept for them; and may set the tenant's. */
+  for_user: boolean
+  can_tenant: boolean
+  /** The daemon's machine, where the agent CLI runs. */
+  machine: string
+}
+
 /** One suggested action of a diagnosis: a button a client may offer. */
 export interface Fix {
   id: string
   label: string
-  /** continue, retry, retry_other, wait_quota, ship, widen_scope, raise_budget, open_mr, fix_config_text or open_log. */
+  /** continue, retry, retry_other, wait_quota, ship, widen_scope, raise_budget, open_mr, fix_config_text, sign_in or open_log. */
   op: string
   args?: Record<string, string>
   /** Only the person chooses it: it widens what an agent may touch, spends beyond a cap or changes rules. */
@@ -385,7 +408,7 @@ export interface SpendToday {
 }
 
 /** The front desk's stored event kinds (store.Desk*); a newer daemon may add more. */
-export type DeskKind = 'user' | 'system' | 'turn_start' | 'assistant' | 'tool' | 'cost' | 'error' | 'turn_end' | 'new'
+export type DeskKind = 'user' | 'system' | 'turn_start' | 'assistant' | 'tool' | 'cost' | 'error' | 'signin' | 'turn_end' | 'new'
 
 /** One entry of the desk conversation. A streamed "partial" piece has no seq and is never stored. */
 export interface DeskEvent {

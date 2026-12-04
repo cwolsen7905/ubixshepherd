@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { runFailures } from '../api/client'
 import type { Diagnosis, Fix, FixResult, RunView } from '../api/types'
-import { href } from '../router'
+import { href, signInOpen, withOpen } from '../router'
 import '../styles/failure.css'
 
 /** What taking a fix will do, in the words the person confirms. */
@@ -26,6 +26,8 @@ export function explain(f: Fix, d: Diagnosis): string {
       return d.reset_at ? `Nothing to do: runs resume when the agent’s quota resets at ${new Date(d.reset_at).toLocaleString()}.` : 'Nothing to do: runs resume when the agent’s quota resets.'
     case 'open_log':
       return 'Opens the run’s log.'
+    case 'sign_in':
+      return `Opens the panel to sign ${arg('agent') || 'the agent'} in on the daemon’s machine, with a key or token you paste.`
     default:
       return 'This is a change only you make; Shepherd cannot do it from here.'
   }
@@ -108,6 +110,8 @@ export function RunFailure({
             <li key={f.id}>
               {f.op === 'open_log' ? (
                 <a href={href.log(run.id)}>{f.label}</a>
+              ) : f.op === 'sign_in' ? (
+                <a href={withOpen(window.location.hash, signInOpen(f.args?.agent || 'claude'))}>{f.label}</a>
               ) : f.op === 'wait_quota' ? (
                 <span className="faint">{explain(f, d)}</span>
               ) : DOABLE.has(f.op) ? (

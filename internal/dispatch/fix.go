@@ -121,7 +121,7 @@ func (r *Runner) ApplyFix(ctx context.Context, runID int64, fixID, by string, ov
 		}
 	case store.FixOpenLog:
 		res.Done, res.Message = true, run.Log
-	case store.FixWidenScope, store.FixRaiseBudget, store.FixOpenMR, store.FixFixConfigText:
+	case store.FixWidenScope, store.FixRaiseBudget, store.FixOpenMR, store.FixFixConfigText, store.FixSignIn:
 		res.Message = "this is the person's change to make: " + f.Label
 	default:
 		return res, errors.New("unknown fix operation " + f.Op)

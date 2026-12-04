@@ -84,3 +84,19 @@ func TestTail(t *testing.T) {
 		t.Fatalf("not redacted: %q", got)
 	}
 }
+
+// A value given to Secret is masked whatever its shape; a short one is not taken.
+func TestSecret(t *testing.T) {
+	v := "plainvalue.without.a.known.shape.42"
+	if got := String("x " + v + " y"); got != "x "+v+" y" {
+		t.Fatalf("masked before Secret: %q", got)
+	}
+	Secret(v)
+	if got := String("x " + v + " y"); got != "x "+Mask+" y" {
+		t.Fatalf("String = %q", got)
+	}
+	Secret("short")
+	if got := String("a short word"); got != "a short word" {
+		t.Fatalf("a short secret was taken: %q", got)
+	}
+}
