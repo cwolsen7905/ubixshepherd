@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/xml"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -120,6 +121,51 @@ func TestSystemdInstall(t *testing.T) {
 	}
 	if !u.Installed() || calls[len(calls)-1] != "systemctl --user enable --now shepherd.service" {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+// Active is true while the job's process runs or a start of it is scheduled, and false
+// when the manager has nothing coming or cannot say.
+func TestActive(t *testing.T) {
+	var out string
+	var fail error
+	var calls []string
+	runCmd = func(name string, args ...string) ([]byte, error) {
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		return []byte(out), fail
+	}
+	t.Cleanup(func() { runCmd = defaultRun })
+
+	l := Launchd{Dir: t.TempDir(), UID: 501}
+	print := "gui/501/com.ubixsys.shepherd = {\n\tactive count = 1\n\ttype = LaunchAgent\n\tstate = %s\n\n\tprogram = /x/shepherd\n}\n"
+	for state, want := range map[string]bool{"running": true, "spawn scheduled": true, "not running": false} {
+		out = strings.Replace(print, "%s", state, 1)
+		if got := l.Active(); got != want {
+			t.Errorf("launchd state %q: Active = %v", state, got)
+		}
+	}
+	if calls[0] != "launchctl print gui/501/"+Label {
+		t.Errorf("calls = %v", calls)
+	}
+	out, fail = "Could not find service", errors.New("exit status 113")
+	if l.Active() {
+		t.Error("a job launchd does not know is active")
+	}
+
+	u := Systemd{Dir: t.TempDir()}
+	fail = nil
+	for state, want := range map[string]bool{"active\n": true, "activating\n": true, "reloading\n": true, "inactive\n": false, "failed\n": false, "deactivating\n": false} {
+		out = state
+		if got := u.Active(); got != want {
+			t.Errorf("systemd ActiveState %q: Active = %v", state, got)
+		}
+	}
+	if got := calls[len(calls)-1]; got != "systemctl --user show --property=ActiveState --value shepherd.service" {
+		t.Errorf("last call = %q", got)
+	}
+	out, fail = "", errors.New("no user bus")
+	if u.Active() {
+		t.Error("a unit systemd cannot report is active")
 	}
 }
 

@@ -249,10 +249,10 @@ func TestTenantSettingsRefuseABadReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := config.Load(s.ConfigPath); err != nil {
-		t.Skipf("the file alone does not load either: %v", err)
+		t.Fatalf("the file alone must load for this test: %v", err)
 	}
 	if err := s.ReloadConfig(context.Background()); err == nil {
-		t.Skip("two projects may share a repo in this build")
+		t.Fatal("a reload under settings that no longer load over the file was applied; it must be refused")
 	}
 	if _, ok := s.LiveConfig().Projects["core"]; !ok {
 		t.Error("a refused reload changed the config in force")
