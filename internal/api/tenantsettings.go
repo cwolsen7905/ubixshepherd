@@ -94,4 +94,7 @@ type SettingsImported struct {
 	Changed bool         `json:"changed"`
 	Written bool         `json:"written"`
 	Applied bool         `json:"applied,omitempty"`
+	// ApplyError says why the daemon did not put the default tenant's written settings in
+	// force (the config file was edited so they no longer load over it).
+	ApplyError string `json:"apply_error,omitempty"`
 }
