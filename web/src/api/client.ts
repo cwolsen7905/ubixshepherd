@@ -5,7 +5,7 @@
 // its CSRF token, read once from /v1/web/session.
 import type { TopicList, TopicUpdateBody, TopicView } from '../model/topic'
 import type {
-  ConfigChange, ConfigDoc, DeskQuestion, LaneFileNode, NextAddBody, NextItem, NextList, NextUpdateBody, ConfigPreview, ConfigSaved, Decision, DecisionView, Diagnosis, Feed, FixResult, LaneApproval, LaneApproved, LaneClosed, LaneDiff, LaneRecord, LaneReview, LaneShipped, LaneView, ProjectDetail, ProjectList, ProjectWork, Request, ReviewBots, RequestView, RunEvents, RunHistory, RunLog, RunView, SpendToday, Status, UpdateStatus, UsageStats, Waiting, WebSession,
+  AgentSignIn, ConfigChange, ConfigDoc, DeskQuestion, LaneFileNode, NextAddBody, NextItem, NextList, NextUpdateBody, ConfigPreview, ConfigSaved, Decision, DecisionView, Diagnosis, Feed, FixResult, LaneApproval, LaneApproved, LaneClosed, LaneDiff, LaneRecord, LaneReview, LaneShipped, LaneView, ProjectDetail, ProjectList, ProjectWork, Request, ReviewBots, RequestView, RunEvents, RunHistory, RunLog, RunView, SpendToday, Status, UpdateStatus, UsageStats, Waiting, WebSession,
 } from './types'
 
 export class ApiError extends Error {
@@ -251,6 +251,15 @@ export const runFailures = {
   /** Takes one of the fixes; the person's click only. */
   fix: (runId: number, action: string, overrides?: Record<string, string>) =>
     post<FixResult>(`/v1/runs/${runId}/fix`, { action, ...(overrides ? { overrides } : {}) }),
+}
+
+/** Agent sign-ins on the daemon's machine (docs/agent-signin.md). No read ever answers a kept value. */
+export const agentSignIns = {
+  list: () => get<{ agents?: AgentSignIn[] | null }>('/v1/agents/signin').then((v) => asList<AgentSignIn>(v?.agents)),
+  /** Keeps the key or token; scope '' is the caller's own when they are a user, else the tenant's. */
+  signIn: (agent: string, value: string, scope: '' | 'user' | 'tenant') =>
+    post<AgentSignIn>(`/v1/agents/${encodeURIComponent(agent)}/signin`, { value, ...(scope ? { scope } : {}) }),
+  signOut: (agent: string, scope: 'user' | 'tenant') => post<AgentSignIn>(`/v1/agents/${encodeURIComponent(agent)}/signout`, { scope }),
 }
 
 /** What the daemon popover reads, outside `api` so the poller's fakes need not carry it. */

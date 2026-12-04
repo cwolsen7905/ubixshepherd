@@ -29,6 +29,13 @@ protocol) is listed under **Interface changes** in the release that makes it.
   `POST /v1/agents/{agent}/signout`; the desk event kind `signin`; the diagnosis kind
   `not_signed_in` and fix op `sign_in`; `shepherd agents` with no subcommand lists the
   sign-ins; the `agent_signins` MCP tool. See [docs/agent-signin.md](docs/agent-signin.md).
+- **The Sign in panel in the web UI.** The desk's "Claude isn't signed in" event has a
+  **Sign in** button, a run that failed for it has **Sign Claude in**, and Settings lists
+  each agent's sign-in under Agents. Each opens a side panel that shows what is kept for
+  you and for the tenant (kind and when, never the value), takes a pasted API key or
+  setup-token token in a password field with its kind told from the prefix, lets an admin
+  keep it for everyone in the tenant, and confirms before it signs in or out. See
+  [docs/agent-signin.md](docs/agent-signin.md#the-sign-in-panel).
 - **`shepherd feed`** prints the daemon's feed through the HTTP API: the newest items
   (`--limit`, default 20), one line each with its time and event, then with `--follow` each
   new one as it happens; `--json` prints one object per line. It works with `--host`. The
