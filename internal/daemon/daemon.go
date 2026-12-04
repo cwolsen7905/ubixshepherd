@@ -73,11 +73,12 @@ type Server struct {
 	sessLocks map[string]*sync.Mutex
 	live      atomic.Pointer[config.Config]
 	// local is the config of this daemon's own (its file and the default tenant's
-	// settings), and ctrlProfiles its controller's repo profiles, which cap it into live
-	// (ctrlprofiles.go).
-	local        atomic.Pointer[config.Config]
-	ctrlProfiles atomic.Pointer[api.LinkProfiles]
-	reloadMu     sync.Mutex
+	// settings), and ctrlHeld its controller's repo profiles by tenant (under ctrlMu),
+	// which cap it into live (ctrlprofiles.go).
+	local    atomic.Pointer[config.Config]
+	ctrlMu   sync.Mutex
+	ctrlHeld map[string]api.LinkProfiles
+	reloadMu sync.Mutex
 	// repoMu serialises adding and unmanaging repos.
 	repoMu  sync.Mutex
 	commits fold.CommitClock // lane commit times, for last activity

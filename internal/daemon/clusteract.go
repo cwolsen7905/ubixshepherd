@@ -187,7 +187,9 @@ func (s *Server) serveAct(ctx context.Context, f api.LinkFrame) (api.LinkFrame, 
 	}
 	// The tenant's repo profiles at the controller, capped by this worker's own config,
 	// are in force before the action runs (ctrlprofiles.go).
-	s.takeProfiles(ctx, f.Profiles)
+	if err := s.takeProfiles(ctx, f.Profiles); err != nil {
+		return callReply(f.CallID, http.StatusConflict, err.Error()), true
+	}
 	sum := sha256.Sum256(f.Body)
 	fp := strings.Join([]string{f.Method, f.Path, hex.EncodeToString(sum[:]), f.User, f.Role, f.Actor}, "\x00")
 	e, first, ok := s.cluster.acts.claim(f.Key, fp, time.Now())
