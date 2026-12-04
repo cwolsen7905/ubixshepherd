@@ -46,6 +46,12 @@ case $n in 1) c=0.10 ;; 2) c=0.25 ;; *) c=0.45 ;; esac
 echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}}'
 case "$msg" in "please sleep"*) sleep 30 ;; "please wait"*) sleep 1 ;; esac
 case "$msg" in *"please fail"*) echo "the model is gone" >&2; exit 1 ;; esac
+case "$msg" in *"please sign out"*)
+  echo "AUTH $CLAUDE_CODE_OAUTH_TOKEN|$ANTHROPIC_API_KEY|$ANTHROPIC_AUTH_TOKEN" >> "$FAKE_LOG"
+  echo '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Not logged in · Please run /login"}]},"error":"authentication_failed"}'
+  echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","total_cost_usd":0}'
+  exit 1 ;;
+esac
 echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}}'
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__shepherd__lane_list","input":{"repo":"app"}}]}}'
 printf '{"type":"assistant","message":{"id":"msg_%s","model":"fake-model","usage":{"input_tokens":3,"cache_read_input_tokens":%s,"output_tokens":9},"content":[{"type":"text","text":"reply %s"}]}}\n' "$n" "$((tokens-3))" "$n"
@@ -317,6 +323,52 @@ func TestFailedTurn(t *testing.T) {
 	last := es[len(es)-1]
 	if last.Kind != store.DeskTurnEnd || last.Text != "failed" || !strings.Contains(kinds(es), "the model is gone") {
 		t.Errorf("events = %s", kinds(es))
+	}
+}
+
+// A turn that fails because Claude is not signed in records one plain sign-in event, not
+// the made-up reply or a generic error, and the sign-in Shepherd keeps for the person
+// who sent it reaches the agent alone, with the daemon's own credential variables
+// dropped.
+func TestSignedOutTurn(t *testing.T) {
+	t.Setenv("ANTHROPIC_AUTH_TOKEN", "daemon-own-token-0000")
+	var asked []int64
+	var mu sync.Mutex
+	r := newRig(t, func(o *Options) {
+		o.Machine = "pod-0"
+		o.SignIn = func(_ context.Context, ws, user int64) ([]string, []string, error) {
+			mu.Lock()
+			asked = append(asked, ws, user)
+			mu.Unlock()
+			return []string{"CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-kept"}, []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"}, nil
+		}
+	})
+	d := r.desk(t)
+	d.Send(context.Background(), "please sign out")
+	es := r.waitEnded(t, 1)
+	var signin []string
+	for _, e := range es {
+		switch e.Kind {
+		case store.DeskSignIn:
+			signin = append(signin, e.Text)
+		case store.DeskAssistant, store.DeskError:
+			t.Errorf("recorded %s %q", e.Kind, e.Text)
+		}
+	}
+	if len(signin) != 1 || !strings.HasPrefix(signin[0], "Claude isn't signed in on pod-0.") {
+		t.Errorf("sign-in events = %q", signin)
+	}
+	if last := es[len(es)-1]; last.Kind != store.DeskTurnEnd || last.Text != "failed" {
+		t.Errorf("last = %+v", last)
+	}
+	b, _ := os.ReadFile(r.log)
+	if !strings.Contains(string(b), "AUTH sk-ant-oat01-kept||\n") {
+		t.Errorf("the agent's sign-in environment: %s", b)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) < 2 || asked[0] != r.ws.ID {
+		t.Errorf("SignIn asked for %v", asked)
 	}
 }
 

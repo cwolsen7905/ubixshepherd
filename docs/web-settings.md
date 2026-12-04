@@ -26,6 +26,14 @@ spaces and blank lines between entries may move; values are never reinterpreted.
 file that is only comments (the first-start template) keeps them all and gets new keys
 appended.
 
+## Agent sign-ins
+
+Under **Agents**, a row per agent CLI Shepherd can sign in on the daemon's machine (Claude
+Code today) says which sign-in its work uses: yours, the tenant's, or none, with the kind
+and how long ago it was set, never the value. **Sign in** (or **Change**) opens the Sign in
+panel beside the page; it is not a staged setting and saves on its own confirm. See
+[agent-signin.md](agent-signin.md#the-sign-in-panel).
+
 ## Workers
 
 On a controller (`cluster.role: controller`), Settings lists its workers: whether each is

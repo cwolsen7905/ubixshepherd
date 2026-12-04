@@ -4,7 +4,7 @@ import { DecisionCard } from '../components/DecisionCard'
 import { markFor, type Tone } from '../model/marks'
 import type { TopicView } from '../model/topic'
 import { since } from '../format'
-import { href } from '../router'
+import { href, signInOpen, withOpen } from '../router'
 import type { DeskThread } from '../state/desk'
 import { glyphTone } from '../ui/StatusGlyph'
 import { IdChip } from '../ui'
@@ -164,6 +164,14 @@ export function deskEntry({
       return lineEntry(key, '▸', 'muted', 'tool call', <span className="sh-mono">{text}</span>)
     case 'error':
       return lineEntry(key, '✗', 'bad', 'error', <span role="alert">{text}</span>)
+    case 'signin':
+      // A turn that failed for want of the agent CLI's sign-in: its plain words, and the way to fix it.
+      return lineEntry(key, '✗', 'bad', 'not signed in', (
+        <span role="alert">
+          {text}{' '}
+          <a className="sh-btn sh-btn--sm" href={withOpen(window.location.hash, signInOpen('claude'))}>Sign in</a>
+        </span>
+      ))
     case 'new':
       return lineEntry(key, '+', 'accent', 'new conversation', <>New conversation {when(e.created, now)}</>)
     case 'turn_end':

@@ -129,7 +129,7 @@ func commands() []command {
 			"shepherd standards list | show [dir] | init   (each takes --json)", runStandards},
 		{"artifact", "Files agents wrote for you: list, show, cat, pin, and apply snapshot retention",
 			"shepherd artifact list [--lane ID] [--state S] [--json] | show <id> [--json] | pin <id> | unpin <id> | gc [--keep-days N] [--cap-mb N] [--dry-run]", runArtifact},
-		{"agents", "Set up an agent CLI for Shepherd", "shepherd agents setup cursor", runAgents},
+		{"agents", "Agent CLIs: their sign-ins on the daemon, sign one in or out, set one up", "shepherd agents [list] [--json] | login claude [--scope user|tenant] | logout claude [--scope user|tenant] | setup cursor", runAgents},
 		{"worker", "On a controller: enrol the machines that link in (add, list, revoke, remove, confirm a changed id)",
 			"shepherd worker add <name> | list [--json] | revoke <name> | remove <name> | confirm <name>", runWorkerCmd},
 		{"mcp", "Serve Shepherd's operator tools over MCP on stdio, for Claude Code and other agents",

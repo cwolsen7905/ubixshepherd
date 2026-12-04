@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ubixsys/ubixshepherd/internal/agentauth"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/redact"
 )
@@ -99,6 +100,9 @@ type Adapter struct {
 	// Limit reads a line that says the agent's account is out of quota or past a usage
 	// limit.
 	Limit func(line string) (Limit, bool)
+	// SignedOut reads a line that says the CLI is not signed in on this machine; nil for
+	// a CLI Shepherd cannot tell it of (agentauth).
+	SignedOut func(line string) bool
 }
 
 // Limit is an agent CLI saying its account is out of quota.
@@ -252,11 +256,19 @@ var CopilotKillDenied = []string{"shell(pkill)", "shell(killall)", "shell(taskki
 
 func always() bool { return true }
 
+// signedOutFor is the agent's sign-in reader from agentauth, or nil.
+func signedOutFor(name string) func(string) bool {
+	if a, ok := agentauth.For(name); ok {
+		return a.SignedOut
+	}
+	return nil
+}
+
 var copilotResume = regexp.MustCompile(`copilot --resume=([A-Za-z0-9-]+)`)
 
 var adapters = map[string]Adapter{
 	"claude": {
-		Name: "claude", Bin: "claude",
+		Name: "claude", Bin: "claude", SignedOut: signedOutFor("claude"),
 		Args: func(o Opts) []string {
 			// -p with no prompt argument reads the prompt from standard input.
 			// auto, the default, is the person's own auto mode and settings; the allowed

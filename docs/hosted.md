@@ -335,7 +335,7 @@ its own registry, tagged `dev` and with the commit's short sha; pin a deployment
 | `/data/home` | `SHEPHERD_HOME`: config, store, logs, artifacts |
 | `/data/workspace` | The workspace: repo clones and worktrees |
 | `/run/secrets/shepherd/` | Credentials as read-only files: `totp-key`, `ssh/id`, `ssh/known_hosts`, and seeds for `glab/`, `gh/` and `claude/` |
-| `/data/home/cli/` | The `glab`, `gh` and agent CLI config directories. Seeded once from the seeds above, never overwritten, so a refreshed token or a login done with `exec` survives a restart; delete a file, and restart, to take a rotated seed |
+| `/data/home/cli/` | The `glab`, `gh` and agent CLI config directories. Seeded once from the seeds above, never overwritten, so a refreshed token or a login done with `exec` survives a restart; delete a file, and restart, to take a rotated seed. A Claude sign-in kept by Shepherd ([agent-signin.md](agent-signin.md)) wins over the seeded login |
 
 On an empty home the entrypoint writes a `config.yaml` with `daemon.public` set from
 `SHEPHERD_PUBLIC_URL` and `SHEPHERD_TRUSTED_PROXIES` (the reverse proxy's addresses), and
