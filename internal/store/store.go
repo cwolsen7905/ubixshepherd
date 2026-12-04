@@ -590,6 +590,9 @@ const (
 	DeskError     = "error"      // the turn failed, or something around it did
 	DeskTurnEnd   = "turn_end"   // a turn ended; Text says how when not done
 	DeskNew       = "new"        // the person started a new conversation
+	// DeskSignIn is a turn that failed because the agent CLI is not signed in on the
+	// daemon's machine; Text says so in plain words, and a client offers to sign it in.
+	DeskSignIn = "signin"
 	// DeskAction is something the person did from a browser (answered a decision,
 	// stopped a run). It belongs to no turn and starts none; the desk is told of it at
 	// the head of its next turn.

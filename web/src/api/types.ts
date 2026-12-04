@@ -385,7 +385,7 @@ export interface SpendToday {
 }
 
 /** The front desk's stored event kinds (store.Desk*); a newer daemon may add more. */
-export type DeskKind = 'user' | 'system' | 'turn_start' | 'assistant' | 'tool' | 'cost' | 'error' | 'turn_end' | 'new'
+export type DeskKind = 'user' | 'system' | 'turn_start' | 'assistant' | 'tool' | 'cost' | 'error' | 'signin' | 'turn_end' | 'new'
 
 /** One entry of the desk conversation. A streamed "partial" piece has no seq and is never stored. */
 export interface DeskEvent {

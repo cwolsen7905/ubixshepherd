@@ -54,6 +54,7 @@ func (s *Server) background() {
 			Wake:   func() string { return s.LiveConfig().Desk.WakeMode() },
 			Config: s.LiveConfig,
 			Grace:  s.DeskGrace,
+			SignIn: s.deskSignIn,
 		})
 		// A restart past a limit turns keep-going off before the desk's first turn.
 		kg := s.KeepGoing()

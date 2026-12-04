@@ -108,6 +108,26 @@ the machines that link to it. `cluster status` is also the `cluster_status` MCP 
 `shepherd member ...` is the old name of the `worker` subcommands: it still runs them for
 one release, after a note on stderr.
 
+## agents
+
+```sh
+shepherd agents [list] [--json]
+shepherd agents login claude [--scope user|tenant]
+shepherd agents logout claude [--scope user|tenant]
+shepherd agents setup cursor
+```
+
+`agents` lists each agent CLI Shepherd can sign in on the daemon's machine (Claude Code
+today) and the sign-in its work would use: one kept for you, one kept for the tenant, or
+none, with the kind and when it was set, never the value. `login` reads an Anthropic API
+key or a token from `claude setup-token` from standard input (asked for without echo on a
+terminal) and refuses one given on the command line; `logout` forgets one. `--scope`
+defaults to your own when you are signed in as a user (a browser session or `shepherd
+login`), else the tenant's, which takes an admin or the operator token. The routes are
+`GET /v1/agents/signin`, `POST /v1/agents/{agent}/signin` and
+`POST /v1/agents/{agent}/signout`; the list is also the `agent_signins` MCP tool. See
+[agent-signin.md](agent-signin.md). `setup cursor` gives Cursor Shepherd's worker tools.
+
 ## tenant
 
 ```sh

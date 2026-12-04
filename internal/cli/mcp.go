@@ -117,6 +117,14 @@ func mcpTools() []mcpTool {
 			},
 		},
 		{
+			Name:        "agent_signins",
+			Description: "Whether the agent CLIs on the daemon's machine have a sign-in Shepherd keeps (for the person, or for the tenant): its kind and when it was set, never the value. Signing in or out is the person's, in Settings or with shepherd agents login.",
+			InputSchema: obj(map[string]any{}),
+			args: func(map[string]any) ([]string, error) {
+				return []string{"agents", "list"}, nil
+			},
+		},
+		{
 			Name:        "lane_list",
 			Description: "Open lanes: repo, name, state, age, scope, and who opened each (the surface, with agent, run, session, pid and directory where known; unknown for lanes from before Shepherd recorded it). Without repo, every repo in the workspace.",
 			InputSchema: obj(map[string]any{"repo": propRepo}),

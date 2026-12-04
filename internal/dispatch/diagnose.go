@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ubixsys/ubixshepherd/internal/agentauth"
 	"github.com/ubixsys/ubixshepherd/internal/redact"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
@@ -55,6 +56,8 @@ type endInfo struct {
 	Limit      Limit
 	// QuotaUntil is when the agent's hold lifts, when the run ended out of quota.
 	QuotaUntil time.Time
+	// SignedOut: the agent CLI said it is not signed in on this machine.
+	SignedOut bool
 	// Tail is the end of the agent's output as it was logged: scrubbed, not yet capped.
 	Tail string
 }
@@ -78,6 +81,8 @@ func classifyEnd(in endInfo) (d store.Diagnosis, ok bool) {
 		d.Kind = store.DiagQuota
 		d.ResetAt = &in.QuotaUntil
 		d.Summary = fmt.Sprintf("%s is out of quota (%s); held until %s", in.Agent, clip(in.Limit.Text, 120), in.QuotaUntil.Local().Format("Jan 2 15:04"))
+	case run.State == store.RunFailed && in.SignedOut:
+		d.Kind, d.Summary = store.DiagNotSignedIn, agentauth.SignInText(in.Agent, machine())
 	case in.Unfinished == continuedNote:
 		// Shepherd is continuing this run itself: its continuation's end is diagnosed.
 		return d, false
@@ -141,6 +146,19 @@ func classifyFailure(in endInfo, d store.Diagnosis) store.Diagnosis {
 		d.Summary = "a push was refused: " + clip(last, 160)
 	}
 	return d
+}
+
+// machine names this machine in a diagnosis; tests replace it.
+var machine = defaultMachine
+
+var defaultMachine = agentauth.Machine
+
+// agentLabel is how the person knows an agent CLI Shepherd can sign in.
+func agentLabel(name string) string {
+	if a, ok := agentauth.For(name); ok {
+		return a.Label
+	}
+	return name
 }
 
 // pushOnlyBlocked is true when the only push word in the output is Shepherd's own block
@@ -267,6 +285,9 @@ func fixesFor(d store.Diagnosis, run store.Run) []store.Fix {
 	case store.DiagQuota:
 		fixes = append(fixes, store.Fix{ID: "wait_quota", Label: "Wait for the quota to reset", Op: store.FixWaitQuota, DeskOK: true})
 		other()
+	case store.DiagNotSignedIn:
+		person("sign_in", "Sign "+agentLabel(run.Agent)+" in", store.FixSignIn, map[string]string{"agent": run.Agent})
+		retry(false)
 	case store.DiagNoChange:
 		cont("Continue and ask it to do the work or say why not", "Your last run exited without changing anything.")
 		retry(true)
