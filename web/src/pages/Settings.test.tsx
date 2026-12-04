@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ConfigChange, ConfigDoc } from '../api/types'
+import type { ConfigChange, ConfigDoc, TenantSettingsDoc } from '../api/types'
 import { SettingsPage, THEME_KEY } from './Settings'
 
 const doc = (o: Partial<ConfigDoc> = {}): ConfigDoc => ({
@@ -410,5 +410,52 @@ describe('SettingsPage workers', () => {
     daemon(doc({ effective: effective('hub') }), list)
     render(<SettingsPage />)
     expect(await screen.findByText('Workers')).toBeTruthy()
+  })
+})
+
+describe('SettingsPage tenant settings', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const tenant = (): TenantSettingsDoc => {
+    const base: Partial<ConfigDoc> = { ...doc({ raw: {} }) }
+    delete base.path
+    return {
+      ...(base as Omit<ConfigDoc, 'path'>), etag: 'v3', tenant: 'acme', version: 3, file: '/h/config.yaml',
+      repos: { api: { raw: {}, effective: { gate: 'make check', base_branch: 'dev', autonomy: { push: 'human', merge: 'human' } }, overridden: [] } },
+      origins: { 'repos.api.gate': 'file', 'repos.api.base_branch': 'file' },
+    }
+  }
+
+  it('switches to the tenant’s settings, says an unset value is the file’s, and saves there after confirming a risky line', async () => {
+    const seen = daemon(doc(), (m, p) => {
+      if (p === '/v1/tenant-settings' && m === 'GET') return json(tenant())
+      if (p === '/v1/tenant-settings/preview') {
+        return json({ etag: 'v3', diff: '+repos:\n+  api:\n+    autonomy:\n+      merge: agent\n', risky: [{ path: 'repos.api.autonomy.merge', from: 'human', to: 'agent', why: 'lets an agent merge' }] })
+      }
+      if (p === '/v1/tenant-settings' && m === 'PUT') return json({ etag: 'v4', version: 4, diff: '', applied: true })
+      return undefined
+    })
+    const user = userEvent.setup()
+    render(<SettingsPage scope="repo:api" />)
+    const pick = await screen.findByRole('group', { name: 'Settings to edit' })
+    expect(within(pick).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
+    expect(await screen.findByText(/The settings of tenant acme, kept in the store/)).toBeInTheDocument()
+    expect(screen.getByText(/from the file: make check/)).toBeInTheDocument()
+    expect(screen.queryByText('Forge watcher')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^Merging for api/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'By an agent' }))
+    const diff = await screen.findByRole('region', { name: 'Diff of tenant acme settings' })
+    await waitFor(() => expect(within(diff).getByText('Risky')).toBeInTheDocument())
+    expect(seen.some((s) => s.path === '/v1/config/preview')).toBe(false)
+    // Switching away with a staged change is refused, so nothing is lost.
+    await user.click(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' }))
+    expect(screen.getByText('Save or discard the staged changes before switching.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save…' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }))
+    await screen.findByText(/Saved and applied/)
+    const put = seen.find((s) => s.method === 'PUT')
+    expect(put?.path).toBe('/v1/tenant-settings')
+    expect(put?.body).toMatchObject({ etag: 'v3', ops: [{ path: ['repos', 'api', 'autonomy', 'merge'], value: 'agent' }], confirm: ['repos.api.autonomy.merge'] })
   })
 })

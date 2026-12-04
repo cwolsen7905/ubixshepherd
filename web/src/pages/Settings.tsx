@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ApiError, config as configApi, daemonInfo, history } from '../api/client'
-import type { RunRecord, ConfigDoc, ConfigField, ConfigPreview, ConfigRefusal, ConfigRisk, StatusDetail } from '../api/types'
+import { ApiError, config as configApi, daemonInfo, history, tenantSettings as tenantApi } from '../api/client'
+import type { RunRecord, ConfigDoc, ConfigField, ConfigPreview, ConfigRefusal, ConfigRisk, StatusDetail, TenantSettingsDoc } from '../api/types'
 import { clockTime, since, usd } from '../format'
 import { mergeHistories, rangeStart } from '../model/history'
 import { useNow } from '../hooks'
@@ -19,7 +19,11 @@ import { readTheme, setTheme, subscribeTheme, THEMES } from '../theme/theme'
 export { THEME_KEY } from '../theme/theme'
 import './Settings.css'
 
-const RISK_HINT = 'Raising this gives agents more power; saving asks you to confirm.'
+/** Which settings the form edits: the config file, or the tenant's own in the store. */
+type Source = 'file' | 'tenant'
+const SOURCES: [Source, string][] = [['file', 'Config file'], ['tenant', 'This tenant']]
+
+const RISK_HINT ='Raising this gives agents more power; saving asks you to confirm.'
 const RESTART_HINT = 'Applies when the daemon next starts.'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -36,6 +40,8 @@ interface FieldProps {
   draft: Draft
   onDraft: (d: Draft) => void
   problems: string[]
+  /** For the tenant's settings: where each value set came from, so an unset field says it is the file's. */
+  origins?: Record<string, string>
 }
 
 function FieldValue({ field, value, disabled, onChange, id }: { field: ConfigField; value: unknown; disabled: boolean; onChange: (v: unknown) => void; id: string }) {
@@ -88,7 +94,7 @@ function JsonBox({ id, value, disabled, onChange }: { id: string; value: unknown
   )
 }
 
-function Field({ scope, field, draft, onDraft, problems }: FieldProps) {
+function Field({ scope, field, draft, onDraft, problems, origins }: FieldProps) {
   const path = [...scope.root, ...field.key]
   const full = dotted(path)
   const st = fieldState(scope, field, draft)
@@ -132,7 +138,7 @@ function Field({ scope, field, draft, onDraft, problems }: FieldProps) {
           onChange={(v) => onDraft(setValue(draft, path, v))} />
         {!st.set && (
           <span className="faint field-hint">
-            {inherited ? 'inherited' : 'default'}: {show(st.value)}
+            {origins?.[full] === 'file' ? 'from the file' : inherited ? 'inherited' : 'default'}: {show(st.value)}
           </span>
         )}
       </div>
@@ -391,8 +397,8 @@ function diffLines(diff: string, risky: ConfigRisk[]) {
   return { lines, unplaced: risky.filter((_, n) => !claimed.has(n)) }
 }
 
-function StagedBar({ preview, risky, problems, count, canWrite, why, busy, onDiscard, onSave }: {
-  preview: ConfigPreview | null; risky: ConfigRisk[]; problems: string[]; count: number; canWrite: boolean; why?: string; busy: boolean
+function StagedBar({ preview, risky, problems, count, canWrite, why, busy, file = 'config.yaml', onDiscard, onSave }: {
+  preview: ConfigPreview | null; risky: ConfigRisk[]; problems: string[]; count: number; canWrite: boolean; why?: string; busy: boolean; file?: string
   onDiscard: () => void; onSave: () => void
 }) {
   const { lines, unplaced } = preview ? diffLines(preview.diff, risky) : { lines: [], unplaced: [] }
@@ -419,8 +425,8 @@ function StagedBar({ preview, risky, problems, count, canWrite, why, busy, onDis
             <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
           </div>
         )}
-        <div className="sh-diff" role="region" aria-label="Diff of config.yaml">
-          <div className="sh-diff-file">config.yaml</div>
+        <div className="sh-diff" role="region" aria-label={`Diff of ${file}`}>
+          <div className="sh-diff-file">{file}</div>
           {!preview && problems.length === 0 && <div className="sh-diff-line"><span /><span className="sh-setting-desc">Working out the diff…</span></div>}
           {preview && !preview.diff && problems.length === 0 && <div className="sh-diff-line"><span /><span className="sh-setting-desc">These changes leave the file as it is.</span></div>}
           {lines.map((l) => (
@@ -470,8 +476,20 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const now = useNow()
   const today = useAgentToday(workspaces.map((w) => w.id), AGENTS)
 
+  // Which settings the form edits: the daemon's config file, or the tenant's own in the
+  // store, which lie over the file per key. Both stage, diff and confirm the same way.
+  const [source, setSource] = useState<Source>('file')
+  const [tenantDoc, setTenantDoc] = useState<TenantSettingsDoc | null>(null)
+  const editor = source === 'tenant' ? tenantApi : configApi
+
   const load = useCallback(() => {
-    configApi.get().then(
+    const read: Promise<ConfigDoc> = source === 'tenant'
+      ? tenantApi.get().then((t) => {
+        setTenantDoc(t)
+        return { ...t, path: t.file ? `the settings of tenant ${t.tenant}, over ${t.file}` : `the settings of tenant ${t.tenant}` }
+      })
+      : configApi.get()
+    read.then(
       (d) => {
         setDoc(d)
         setLoadError(null)
@@ -479,7 +497,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
       },
       (e: unknown) => setLoadError(message(e)),
     )
-  }, [])
+  }, [source])
   useEffect(() => load(), [load])
   useEffect(() => {
     const read = () =>
@@ -507,7 +525,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
     if (!doc || ops.length === 0) return
     let live = true
     const t = setTimeout(() => {
-      configApi.preview({ etag: doc.etag, ops }).then(
+      editor.preview({ etag: doc.etag, ops }).then(
         (p) => {
           if (!live) return
           setPreview(p)
@@ -530,7 +548,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
       live = false
       clearTimeout(t)
     }
-  }, [doc, ops])
+  }, [doc, ops, editor])
 
   const gone = useMemo(() => deletedProjects(draft), [draft])
   const all = useMemo(
@@ -567,14 +585,24 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const attempt = async (confirm: string[]) => {
     setBusy(true)
     try {
-      const out = await configApi.save({ etag: doc.etag, ops, confirm })
+      const change = { etag: doc.etag, ops, confirm }
+      let done: { tone: 'ok' | 'bad'; text: string }
+      if (source === 'tenant') {
+        const out = await tenantApi.save(change)
+        done = out.apply_error
+          ? { tone: 'bad', text: `Saved for tenant ${tenantDoc?.tenant ?? ''}, but the daemon did not apply it: ${out.apply_error}` }
+          : { tone: 'ok', text: out.applied ? 'Saved and applied. Running agents keep what they started with.' : `Saved for tenant ${tenantDoc?.tenant ?? ''}. Its work runs on it from now.` }
+      } else {
+        const out = await configApi.save(change)
+        done = out.reloaded ? { tone: 'ok', text: 'Saved and reloaded. Running agents keep what they started with.' } : { tone: 'bad', text: `Saved, but the daemon did not reload it: ${out.reload_error ?? 'unknown error'}` }
+      }
       setDraft({})
       setPreview(null)
       setRisky([])
       setAdded([])
       setAddedProjects([])
       setAsking(false)
-      setNotice(out.reloaded ? { tone: 'ok', text: 'Saved and reloaded. Running agents keep what they started with.' } : { tone: 'bad', text: `Saved, but the daemon did not reload it: ${out.reload_error ?? 'unknown error'}` })
+      setNotice(done)
       load()
     } catch (e) {
       setAsking(false)
@@ -641,9 +669,24 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
         </span>
       </header>
       <div className="sh-settings-body">
-        {hostedOn && <DeviceList onSignedOut={() => window.location.reload()} />}
-        {controllerOn && <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />}
+        {source === 'file' && hostedOn && <DeviceList onSignedOut={() => window.location.reload()} />}
+        {source === 'file' && controllerOn && <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />}
         <div className="sh-section">
+          <SettingRow name="source" label="Editing" desc={
+            source === 'tenant'
+              ? `The settings of tenant ${tenantDoc?.tenant ?? ''}, kept in the store.${tenantDoc?.file ? ' A value set here wins over the config file, key by key; an unset field shows the file’s value or the default.' : ' An unset field shows the default.'}`
+              : 'The daemon’s config file. Repo profiles, projects, the desk and budgets can also be kept per tenant.'
+          }>
+            <Segmented label="Settings to edit" value={source} options={SOURCES} onPick={(v) => {
+              if (v === source) return
+              if (ops.length > 0) {
+                setNotice({ tone: 'bad', text: 'Save or discard the staged changes before switching.' })
+                return
+              }
+              setNotice(null)
+              setDoc(null)
+              setSource(v)
+            }} /></SettingRow>
           {readOnly && <p className="banner tone-warn" role="status">{doc.why ?? 'This session cannot save settings.'} You can still change fields and review the diff.</p>}
           {doc.invalid && doc.invalid.length > 0 && (
             <div className="banner tone-bad" role="alert">
@@ -653,7 +696,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
           )}
           {stale && (
             <p className="banner tone-bad" role="alert">
-              config.yaml changed on disk since it was read. Nothing was saved.{' '}
+              {source === 'tenant' ? 'The tenant’s settings were saved by someone else since they were read.' : 'config.yaml changed on disk since it was read.'} Nothing was saved.{' '}
               <Button size="small" onClick={load}>Reload it</Button>, then stage your changes again.
             </p>
           )}
@@ -666,9 +709,11 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
           <SettingRow name="keep_going" label="Keep going" desc="What it may spend once turned on; at the cap it turns itself off. Turn it on from the sidebar." was={was(capPath, (v) => money(num(v)))}>
             <Stepper label="keep going cap" value={num(staged(capPath))} step={1} min={0} format={money} onChange={(n) => stage(capPath, n)} />
           </SettingRow>
-          <SettingRow name="max_runs" label="Parallel lanes" desc="How many agents may run at once on this machine." was={was(runsPath)}>
-            <Stepper label="parallel lanes" value={num(staged(runsPath))} step={1} min={1} format={String} onChange={(n) => stage(runsPath, n)} />
-          </SettingRow>
+          {source === 'file' && (
+            <SettingRow name="max_runs" label="Parallel lanes" desc="How many agents may run at once on this machine." was={was(runsPath)}>
+              <Stepper label="parallel lanes" value={num(staged(runsPath))} step={1} min={1} format={String} onChange={(n) => stage(runsPath, n)} />
+            </SettingRow>
+          )}
 
           <h2>Agents</h2>
           {AGENTS.map((a) => {
@@ -687,16 +732,20 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
             )
           })}
 
-          <h2>Forge</h2>
-          <SettingRow name="forge" label="Forge watcher" desc={
-            forge === undefined ? 'Reading the poll status…' : forge === 'unknown' ? 'Poll status is not available.' : forge.error ? (
-              <><StatusGlyph glyph="✗" tone="bad" label="Broken" /> {forge.error}</>
-            ) : (
-              <><StatusGlyph glyph={polled ? '●' : '○'} tone={polled ? 'ok' : 'idle'} label={polled ? 'Polling' : 'Not polled yet'} /> {polled ? `Polled ${polled} ago` : 'Not polled yet'} · every {pollEvery || 'unset'}</>
-            )
-          }>
-            <a className="sh-btn" href={href.settings('daemon')}>Configure</a>
-          </SettingRow>
+          {source === 'file' && (
+            <>
+              <h2>Forge</h2>
+              <SettingRow name="forge" label="Forge watcher" desc={
+                forge === undefined ? 'Reading the poll status…' : forge === 'unknown' ? 'Poll status is not available.' : forge.error ? (
+                  <><StatusGlyph glyph="✗" tone="bad" label="Broken" /> {forge.error}</>
+                ) : (
+                  <><StatusGlyph glyph={polled ? '●' : '○'} tone={polled ? 'ok' : 'idle'} label={polled ? 'Polling' : 'Not polled yet'} /> {polled ? `Polled ${polled} ago` : 'Not polled yet'} · every {pollEvery || 'unset'}</>
+                )
+              }>
+                <a className="sh-btn" href={href.settings('daemon')}>Configure</a>
+              </SettingRow>
+            </>
+          )}
 
           <h2>Merging</h2>
           {Object.keys(doc.repos).sort().map((r) => {
@@ -790,7 +839,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                         isProject && f.key.join('.') === 'repos' ? (
                           <RepoPicker key="repos" project={projectName} doc={doc} draft={draft} added={addedProjects} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
                         ) : (
-                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} />
+                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} />
                         ),
                       )}
                     </div>
@@ -814,13 +863,13 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
         </div>
       </div>
       {ops.length > 0 && (
-        <StagedBar preview={preview} risky={risky} problems={problems} count={ops.length} canWrite={doc.can_write} why={doc.why} busy={busy}
+        <StagedBar preview={preview} risky={risky} problems={problems} count={ops.length} canWrite={doc.can_write} why={doc.why} busy={busy} {...(source === 'tenant' ? { file: `tenant ${tenantDoc?.tenant ?? ''} settings` } : {})}
           onDiscard={() => onDraft({})} onSave={save} />
       )}
       <Confirm
         open={asking}
         title="Save changes that give agents more power?"
-        confirmLabel="Save and reload"
+        confirmLabel={source === 'tenant' ? 'Save' : 'Save and reload'}
         tone="warn"
         onCancel={() => setAsking(false)}
         onConfirm={() => attempt(risky.map((r) => r.path))}
