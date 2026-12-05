@@ -23,6 +23,20 @@ import './Settings.css'
 type Source = 'file' | 'tenant'
 const SOURCES: [Source, string][] = [['file', 'Config file'], ['tenant', 'This tenant']]
 
+/**
+ * One read of a source: the document the form edits, and the tenant's settings. On the
+ * config file the tenant's are read too, to mark the keys they override; a session that
+ * cannot read them sees the file as before.
+ */
+async function readSource(src: Source): Promise<{ doc: ConfigDoc; tenant: TenantSettingsDoc | null }> {
+  if (src === 'tenant') {
+    const t = await tenantApi.get()
+    return { doc: { ...t, path: t.file ? `the settings of tenant ${t.tenant}, over ${t.file}` : `the settings of tenant ${t.tenant}` }, tenant: t }
+  }
+  const [doc, tenant] = await Promise.all([configApi.get(), tenantApi.get().catch(() => null)])
+  return { doc, tenant }
+}
+
 const RISK_HINT ='Raising this gives agents more power; saving asks you to confirm.'
 const RESTART_HINT = 'Applies when the daemon next starts.'
 
@@ -537,27 +551,42 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const [tenantDoc, setTenantDoc] = useState<TenantSettingsDoc | null>(null)
   const editor = source === 'tenant' ? tenantApi : configApi
 
+  // Each read is numbered: only the latest one's answer is taken, so a slow answer for the
+  // source the person just left never lands under the one they switched to.
+  const loadSeq = useRef(0)
   const load = useCallback(() => {
-    const read: Promise<ConfigDoc> = source === 'tenant'
-      ? tenantApi.get().then((t) => {
-        setTenantDoc(t)
-        return { ...t, path: t.file ? `the settings of tenant ${t.tenant}, over ${t.file}` : `the settings of tenant ${t.tenant}` }
-      })
-      : configApi.get().then((d) => {
-        // The tenant's settings too, to mark the file's keys they override; a session that
-        // cannot read them sees the file as before.
-        tenantApi.get().then(setTenantDoc, () => setTenantDoc(null))
-        return d
-      })
-    read.then(
-      (d) => {
-        setDoc(d)
+    const seq = ++loadSeq.current
+    readSource(source).then(
+      (r) => {
+        if (seq !== loadSeq.current) return
+        setDoc(r.doc)
+        setTenantDoc(r.tenant)
         setLoadError(null)
         setStale(false)
       },
-      (e: unknown) => setLoadError(message(e)),
+      (e: unknown) => {
+        if (seq === loadSeq.current) setLoadError(message(e))
+      },
     )
   }, [source])
+  // Switching reads the other source first and changes over only once it has it: a read
+  // that fails leaves the page on the source it was on, with a notice, never stuck.
+  const switchTo = (next: Source) => {
+    const seq = ++loadSeq.current
+    readSource(next).then(
+      (r) => {
+        if (seq !== loadSeq.current) return
+        setSource(next)
+        setDoc(r.doc)
+        setTenantDoc(r.tenant)
+        setLoadError(null)
+        setStale(false)
+      },
+      (e: unknown) => {
+        if (seq === loadSeq.current) setNotice({ tone: 'bad', text: `Could not read ${next === 'tenant' ? 'this tenant’s settings' : 'the config file'}: ${message(e)}` })
+      },
+    )
+  }
   useEffect(() => load(), [load])
   useEffect(() => {
     const read = () =>
@@ -748,14 +777,17 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
               : 'The daemon’s config file. Repo profiles, projects, the desk and budgets can also be kept per tenant.'
           }>
             <Segmented label="Settings to edit" value={source} options={SOURCES} onPick={(v) => {
-              if (v === source) return
+              if (v === source) {
+                // Back to the source in force: a switch still being read is dropped.
+                loadSeq.current++
+                return
+              }
               if (ops.length > 0) {
                 setNotice({ tone: 'bad', text: 'Save or discard the staged changes before switching.' })
                 return
               }
               setNotice(null)
-              setDoc(null)
-              setSource(v)
+              switchTo(v)
             }} /></SettingRow>
           {readOnly && <p className="banner tone-warn" role="status">{doc.why ?? 'This session cannot save settings.'} You can still change fields and review the diff.</p>}
           {doc.invalid && doc.invalid.length > 0 && (

@@ -436,6 +436,36 @@ describe('SettingsPage tenant settings', () => {
     }
   }
 
+  it('stays on the config file, with a notice, when the tenant’s settings cannot be read', async () => {
+    daemon(doc(), (m, p) => (p === '/v1/tenant-settings' && m === 'GET' ? json({ error: 'no such tenant' }, 403) : undefined))
+    const user = userEvent.setup()
+    render(<SettingsPage />)
+    const pick = await screen.findByRole('group', { name: 'Settings to edit' })
+    await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
+    expect(await screen.findByText(/Could not read this tenant’s settings/)).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Forge watcher')).toBeInTheDocument()
+  })
+
+  it('drops a switch still being read when the person picks the config file again', async () => {
+    let release: (r: Response) => void = () => {}
+    let calls = 0
+    daemon(doc(), (m, p) => {
+      if (p !== '/v1/tenant-settings' || m !== 'GET') return undefined
+      calls++
+      // The first read (the file view's) answers at once; the switch's waits.
+      return calls === 1 ? json({ error: 'no' }, 404) : new Promise<Response>((r) => { release = r })
+    })
+    const user = userEvent.setup()
+    render(<SettingsPage />)
+    const pick = await screen.findByRole('group', { name: 'Settings to edit' })
+    await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
+    await user.click(within(pick).getByRole('button', { name: 'Config file' }))
+    await act(async () => release(json(tenant())))
+    expect(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText(/The settings of tenant acme/)).toBeNull()
+  })
+
   it('marks a config-file key the tenant’s settings override, with the value in force', async () => {
     const over = tenant()
     over.origins = { ...over.origins, 'repos.api.gate': 'tenant', 'repos.api.autonomy.merge': 'tenant' }
