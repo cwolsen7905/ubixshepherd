@@ -479,4 +479,16 @@ describe('SettingsPage tenant settings', () => {
     expect(put?.path).toBe('/v1/tenant-settings')
     expect(put?.body).toMatchObject({ etag: 'v3', ops: [{ path: ['repos', 'api', 'autonomy', 'merge'], value: 'agent' }], confirm: ['repos.api.autonomy.merge'] })
   })
+
+  it('returns to the config file when tenant settings cannot be read', async () => {
+    const seen = daemon(doc(), (m, p) => (p === '/v1/tenant-settings' && m === 'GET' ? json({ error: 'tenant settings forbidden' }, 403) : undefined))
+    const user = userEvent.setup()
+    render(<SettingsPage scope="repo:api" />)
+    const pick = await screen.findByRole('group', { name: 'Settings to edit' })
+    await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
+    expect(await screen.findByText(/Could not load this tenant’s settings/)).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Daily cap')).toBeInTheDocument()
+    expect(seen.some((s) => s.path === '/v1/tenant-settings' && s.method === 'GET')).toBe(true)
+  })
 })

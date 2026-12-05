@@ -534,6 +534,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   // Which settings the form edits: the daemon's config file, or the tenant's own in the
   // store, which lie over the file per key. Both stage, diff and confirm the same way.
   const [source, setSource] = useState<Source>('file')
+  const pendingSource = useRef<{ source: Source; doc: ConfigDoc } | null>(null)
   const [tenantDoc, setTenantDoc] = useState<TenantSettingsDoc | null>(null)
   const editor = source === 'tenant' ? tenantApi : configApi
 
@@ -551,11 +552,23 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
       })
     read.then(
       (d) => {
+        pendingSource.current = null
         setDoc(d)
         setLoadError(null)
         setStale(false)
       },
-      (e: unknown) => setLoadError(message(e)),
+      (e: unknown) => {
+        const pending = pendingSource.current
+        pendingSource.current = null
+        if (pending) {
+          setSource(pending.source)
+          setDoc(pending.doc)
+          setLoadError(null)
+          setNotice({ tone: 'bad', text: `Could not load ${source === 'tenant' ? 'this tenant’s settings' : 'the config file'}: ${message(e)}` })
+          return
+        }
+        setLoadError(message(e))
+      },
     )
   }, [source])
   useEffect(() => load(), [load])
@@ -754,6 +767,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                 return
               }
               setNotice(null)
+              pendingSource.current = { source, doc }
               setDoc(null)
               setSource(v)
             }} /></SettingRow>
