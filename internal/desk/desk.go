@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ubixsys/ubixshepherd/internal/agentauth"
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
@@ -79,6 +80,13 @@ type Options struct {
 	QueueMax, DigestMax int
 	// Keep is how many events each workspace's conversation keeps.
 	Keep int
+	// SignIn is the agent's sign-in for a turn in the workspace, sent by user (0 for a
+	// turn Shepherd started): what to add to the agent's environment and what to take
+	// from it (agentauth.Keeper.Env). Nil gives none, and the agent signs in as it would
+	// without Shepherd.
+	SignIn func(ctx context.Context, workspace, user int64) (set, unset []string, err error)
+	// Machine names the daemon's machine in a sign-in failure; "" is agentauth.Machine.
+	Machine string
 }
 
 // FeedRotated is the feed kind for a desk session rotated: ended at a turn's end once it
@@ -139,6 +147,9 @@ func NewManager(o Options) *Manager {
 	}
 	if o.Config == nil {
 		o.Config = config.Default
+	}
+	if o.Machine == "" {
+		o.Machine = agentauth.Machine()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{o: o, ctx: ctx, cancel: cancel, desks: map[int64]*Desk{}}
@@ -672,7 +683,7 @@ func (d *Desk) run(t turn) {
 	defer o.Tokens.RevokeToken(tok)
 
 	var partial strings.Builder
-	produced := false
+	produced, signedOut := false, false
 	tokens, total := 0, 0.0
 	var stats *store.Usage
 	spent := 0.0 // what this turn added to the desk's cost
@@ -686,6 +697,9 @@ func (d *Desk) run(t turn) {
 			return
 		case KindUsage:
 			tokens, _ = strconv.Atoi(l.Text)
+			return
+		case KindSignedOut:
+			signedOut = true
 			return
 		case KindPartial:
 			partial.WriteString(l.Text)
@@ -710,9 +724,11 @@ func (d *Desk) run(t turn) {
 	d.carry = ""
 	d.mu.Unlock()
 	message = d.takeActed() + d.topicHead(bg, t) + message
+	set, unset := d.signIn(bg, t.user)
 	err = o.Agent.Turn(ctx, Spec{Session: session, New: fresh, Message: message, Dir: d.ws.Path, Model: model,
-		Env: []string{dispatch.EnvToken + "=" + tok, dispatch.EnvURL + "=" + o.Tokens.URL()}, Seed: seed, ToolChars: cfg.ToolOutputCap()}, emit)
-	if rest := strings.TrimSpace(partial.String()); rest != "" {
+		Env:  append([]string{dispatch.EnvToken + "=" + tok, dispatch.EnvURL + "=" + o.Tokens.URL()}, set...),
+		Seed: seed, ToolChars: cfg.ToolOutputCap(), Unset: unset}, emit)
+	if rest := strings.TrimSpace(partial.String()); rest != "" && !signedOut {
 		// The stream ended without the whole reply: keep what came.
 		add(store.DeskAssistant, redact.String(rest))
 		produced = true
@@ -734,6 +750,10 @@ func (d *Desk) run(t turn) {
 		end("interrupted")
 	case d.m.ctx.Err() != nil:
 		end(stoppedEnd)
+	case signedOut:
+		// The agent CLI has no sign-in here: say so plainly, for a client to offer one.
+		add(store.DeskSignIn, agentauth.SignInText("claude", o.Machine))
+		end("failed")
 	case err != nil:
 		add(store.DeskError, "the desk: "+redact.String(err.Error()))
 		end("failed")
@@ -745,6 +765,21 @@ func (d *Desk) run(t turn) {
 		}
 		end("done")
 	}
+}
+
+// signIn is the agent's sign-in for a turn of this desk sent by user (0 for Shepherd's
+// own): none when the daemon keeps none, or when it cannot be read (logged).
+func (d *Desk) signIn(ctx context.Context, user int64) (set, unset []string) {
+	o := d.m.o
+	if o.SignIn == nil {
+		return nil, nil
+	}
+	set, unset, err := o.SignIn(ctx, d.ws.ID, user)
+	if err != nil {
+		o.Log.Warn("desk: read the agent's sign-in", "workspace", d.ws.Name, "err", redact.String(err.Error()))
+		return nil, nil
+	}
+	return set, unset
 }
 
 // rotateWhy says why a session that has just finished a turn should end, or "".
@@ -816,7 +851,8 @@ func (d *Desk) notes(ctx context.Context, model string, in summaryInput) string 
 	prompt := "Below is a summary of the state of a coordinator's work and the last turns of its conversation with a person. " +
 		"Write one short paragraph (at most 120 words) of notes for the coordinator's successor: what the person is trying to get done, " +
 		"commitments made and not yet kept, and open threads. Facts only, no advice, no greeting, no headings.\n\n" + in.render(in.cfg.Desk.SummaryCap(), "")
-	text, usd, err := n.Notes(ctx, model, d.ws.Path, prompt)
+	set, unset := d.signIn(ctx, 0)
+	text, usd, err := n.Notes(WithEnv(ctx, set, unset), model, d.ws.Path, prompt)
 	if usd > 0 {
 		d.spend(context.WithoutCancel(ctx), usd)
 	}

@@ -567,6 +567,19 @@ a.sh-ws { color: var(--sh-ink); text-decoration: none; min-width: 0; }
 .sh-next-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sh-s4); }
 .sh-next-actions { margin-top: var(--sh-s6); }
 
+/* Sign in panel: an agent CLI's sign-in on the daemon's machine (inspector/signinPane.tsx). */
+.sh-signin-pane { min-width: 0; overflow-wrap: anywhere; }
+.sh-signin-h { font-size: var(--sh-t-small); margin: var(--sh-s6) 0 var(--sh-s3); }
+.sh-signin-kept { list-style: none; margin: 0 0 var(--sh-s3); padding: 0; display: grid; gap: var(--sh-s3); }
+.sh-signin-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; align-items: center; gap: var(--sh-s3) var(--sh-s4); font-size: var(--sh-t-small); }
+.sh-signin-who { color: var(--sh-muted); }
+.sh-signin-note { color: var(--sh-faint); }
+.sh-signin-form { display: grid; gap: var(--sh-s3); }
+.sh-signin-kind { margin: 0; font-size: var(--sh-t-small); }
+.sh-signin-scope { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sh-s3) var(--sh-s6); font-size: var(--sh-t-small); }
+.sh-signin-scope legend { padding: 0; margin-bottom: var(--sh-s2); color: var(--sh-muted); }
+.sh-signin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sh-s4); }
+
 /* Attachments: files in a message (thread) and waiting in the composer. */
 .sh-attach-list { display: flex; flex-wrap: wrap; gap: var(--sh-s4); margin-top: var(--sh-s3); align-items: flex-start; }
 .sh-attach-image { display: block; line-height: 0; border: 1px solid var(--sh-rule); border-radius: var(--sh-r); overflow: hidden; background: var(--sh-raised); }

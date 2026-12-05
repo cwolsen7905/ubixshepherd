@@ -10,6 +10,7 @@ const (
 	DiagAgentError       = "agent_error"       // the agent exited non-zero
 	DiagHung             = "hung"              // printed nothing for the idle timeout, so it was stopped
 	DiagQuota            = "quota"             // the agent's account is out of quota or past a usage limit
+	DiagNotSignedIn      = "not_signed_in"     // the agent CLI is not signed in on the machine that ran it
 	DiagNoChange         = "no_change"         // exited 0 but left the lane as it found it
 	DiagGateFailed       = "gate_failed"       // the repo's gate failed before a push
 	DiagStandardsFailed  = "standards_failed"  // a standards `must` check failed before a push
@@ -25,7 +26,7 @@ const (
 
 // DiagnosisKinds lists every kind.
 var DiagnosisKinds = []string{
-	DiagStartFailed, DiagAgentError, DiagHung, DiagQuota, DiagNoChange, DiagGateFailed,
+	DiagStartFailed, DiagAgentError, DiagHung, DiagQuota, DiagNotSignedIn, DiagNoChange, DiagGateFailed,
 	DiagStandardsFailed, DiagCommitsForbidden, DiagOutsideScope, DiagPushRefused,
 	DiagMergeRefused, DiagStopped, DiagInterrupted, DiagBudgetCap, DiagUnknown,
 }
@@ -42,6 +43,7 @@ const (
 	FixShip          = "ship"            // run the gate and push again
 	FixOpenMR        = "open_mr"         // open the merge request on the forge by hand
 	FixFixConfigText = "fix_config_text" // change the repo's rules; the person's call
+	FixSignIn        = "sign_in"         // sign Args["agent"] in on the daemon (agentauth); the person's call
 )
 
 // Fix is one suggested action for a diagnosis, as a button a client can offer.

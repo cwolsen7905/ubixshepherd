@@ -35,6 +35,7 @@ Everything passes through `internal/redact` before it is stored.
 | `agent_error` | The run failed with a non-zero exit or a process error, and nothing below matched. | End of the agent's output. |
 | `hung` | The adapter's `Idle` timeout passed with no output, so Shepherd stopped it. | End of the agent's output. |
 | `quota` | The adapter's `Limit` reader saw a usage limit as the run failed. `reset_at` is the CLI's reset time, or the default pause. | End of the output. |
+| `not_signed_in` | The adapter's `SignedOut` reader saw the CLI say it is not signed in (for Claude Code, its `authentication_failed` message or "Not logged in · Please run /login") as the run failed. The summary is "Claude isn't signed in on <machine>"; see [agent-signin.md](agent-signin.md). | End of the output. |
 | `no_change` | The adapter's `NoChangeFails` is set, and the run exited 0 with no commit, no file change and nothing asked or reported. | End of the output. |
 | `gate_failed` | The repo's gate, run by Shepherd before a push (after a run, or `lane ship`), failed or timed out. | The gate's last 60 lines, the command and exit code, the gate log. |
 | `standards_failed` | A standards rule at level `must` failed its check before a push. | The rule id, level and check command, and its output. |
@@ -64,6 +65,7 @@ asked for. A fix with neither is the person's to choose too, but nothing about i
 | `ship` | Runs the gate and pushes again (`lane ship`). | The person. |
 | `widen_scope` | Adds `args.paths` to the lane's scope. Carried out by the Fold, which owns scope leases. | The person. |
 | `raise_budget`, `open_mr`, `fix_config_text` | The person's own change. | The person. |
+| `sign_in` | Sign the agent CLI (`args.agent`) in on the daemon, from Settings or with `shepherd agents login` ([agent-signin.md](agent-signin.md)). The person's own change. | The person. |
 | `open_log` | Reads the log (`args.path`). | Anyone. |
 
 Offered per kind:
@@ -73,6 +75,7 @@ Offered per kind:
 | `start_failed` | retry, retry_other, open_log |
 | `agent_error`, `hung`, `no_change`, `unknown` | continue, retry, retry_other, open_log |
 | `quota` | wait_quota, retry_other, open_log |
+| `not_signed_in` | sign_in, retry (person), open_log |
 | `gate_failed`, `standards_failed` | continue, ship, open_log |
 | `commits_forbidden`, `push_refused` | continue, ship, open_log |
 | `outside_scope` | continue, widen_scope, open_log |

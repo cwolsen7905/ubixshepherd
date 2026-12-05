@@ -30,6 +30,8 @@ export function pageFor(open: Open): string | undefined {
   // A request has no page of its own: the Inbox's request rows are where it lives.
   if (open.kind === 'request') return href.inbox('request')
   if (open.kind === 'artifact') return `#/artifacts?view=${open.id}`
+  // The Sign in panel's page is Settings, with the panel across the width.
+  if (open.kind === 'signin') return withOpen(href.settings(), { ...open, full: true })
   return undefined
 }
 

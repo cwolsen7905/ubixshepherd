@@ -230,3 +230,20 @@ The `glab`, `gh` and `claude` entries are seeds: the entrypoint copies each into
 `/data/home/cli` once and never replaces it, so a rotated token has no effect until its file
 there is deleted and the pod restarted. `totp-key` and the ssh files are read from the
 Secret on every start.
+
+### Signing Claude in without the Secret
+
+`claude-credentials` is optional. When Claude Code in the pod has no login, the front desk
+says "Claude isn't signed in on shepherd-0" and runs fail with that diagnosis. A team
+member then signs it in from the web UI (the Sign in action, or Settings) with an
+Anthropic API key or a token from `claude setup-token` made on their own machine, with no
+access to the pod. An operator can keep one for the whole `default` tenant from the pod:
+
+```sh
+kubectl -n shepherd exec -i shepherd-0 -c shepherd -- shepherd agents login claude < token
+kubectl -n shepherd exec shepherd-0 -c shepherd -- shepherd agents
+```
+
+The value is kept in the daemon's home on the data volume, mode 0600, never in the store,
+and is given only to Claude Code's processes for that tenant's work. A sign-in kept by
+Shepherd wins over the seeded login. See [agent-signin.md](agent-signin.md).

@@ -318,24 +318,3 @@ func runRequest(ctx context.Context, env Env, args []string) error {
 	}
 	return errUsage
 }
-
-// shepherd agents setup cursor: give Cursor the worker tools.
-func runAgents(ctx context.Context, env Env, args []string) error {
-	if len(args) != 2 || args[0] != "setup" || args[1] != "cursor" {
-		return errUsage
-	}
-	if env.Exe == "" {
-		return errors.New("cannot find this binary's path")
-	}
-	changed, err := dispatch.SetupCursor(env.Exe)
-	if err != nil {
-		return err
-	}
-	if !changed {
-		fmt.Fprintf(env.Stdout, "%s already has Shepherd's worker server\n", dispatch.CursorConfig())
-		return nil
-	}
-	fmt.Fprintf(env.Stdout, "added shepherd-worker to %s (other servers untouched)\n", dispatch.CursorConfig())
-	fmt.Fprintln(env.Stdout, "It serves tools only to agents Shepherd starts; in your own Cursor sessions it reports that it has no run.")
-	return nil
-}

@@ -37,6 +37,9 @@ function daemon(d: ConfigDoc, answer: (m: string, p: string, b?: ConfigChange) =
     if (custom) return custom
     if (path === '/v1/status?detail=1') return new Response(JSON.stringify({ version: '1', detail: { forge: { last_poll: new Date(Date.now() - 41000).toISOString() } } }))
     if (path === '/v1/config' && method === 'GET') return new Response(JSON.stringify(d))
+    if (path === '/v1/agents/signin') {
+      return new Response(JSON.stringify({ agents: [{ agent: 'claude', label: 'Claude', machine: 'shepherd-0', for_user: true, can_tenant: false, kinds: { api_key: 'API key', oauth_token: 'token from claude setup-token' } }] }))
+    }
     return new Response('{"error":"no"}', { status: 404 })
   })
   return seen
@@ -144,6 +147,13 @@ describe('SettingsPage sections', () => {
     expect(screen.getByText('claude-sonnet-5')).toHaveAttribute('title', 'anthropic/claude-sonnet-5')
     expect(await screen.findByText(/Polled \d+s ago · every 60s/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Merging for api: By a person' })).toHaveTextContent('By a person')
+  })
+
+  it('shows each agent sign-in on the daemon, with Sign in opening its panel', async () => {
+    daemon(doc())
+    render(<SettingsPage />)
+    expect(await screen.findByText(/Not signed in by Shepherd on shepherd-0/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign Claude in' }).getAttribute('href')).toContain('open=signin%3A1%2Fclaude')
   })
 
   it('says nothing of an agent\'s usage before it loads or when the read fails, then lanes and spend today', async () => {
@@ -425,6 +435,17 @@ describe('SettingsPage tenant settings', () => {
       origins: { 'repos.api.gate': 'file', 'repos.api.base_branch': 'file' },
     }
   }
+
+  it('marks a config-file key the tenant’s settings override, with the value in force', async () => {
+    const over = tenant()
+    over.origins = { ...over.origins, 'repos.api.gate': 'tenant', 'repos.api.autonomy.merge': 'tenant' }
+    over.repos = { api: { raw: { gate: 'go test ./...' }, effective: { gate: 'go test ./...', autonomy: { push: 'human', merge: 'after_approval' } }, overridden: ['gate'] } }
+    daemon(doc(), (m, p) => (p === '/v1/tenant-settings' && m === 'GET' ? json(over) : undefined))
+    render(<SettingsPage scope="repo:api" />)
+    expect(await screen.findByText(/in force from this tenant’s settings: go test/)).toBeInTheDocument()
+    expect(screen.getAllByText('Tenant overrides')).toHaveLength(1)
+    expect(screen.getByText(/Not in force: this tenant’s settings set it to after_approval/)).toBeInTheDocument()
+  })
 
   it('switches to the tenant’s settings, says an unset value is the file’s, and saves there after confirming a risky line', async () => {
     const seen = daemon(doc(), (m, p) => {

@@ -38,6 +38,19 @@ to the machine (parallel lanes, the forge watcher, devices and workers) are left
 save of the default tenant's settings applies at once; another tenant's is used where its
 work runs. Switching is refused while changes are staged, so nothing is lost.
 
+On **Config file**, a key the tenant's settings set is marked **Tenant overrides**, with the
+value in force from them: the file's value for that key is not in force, and a merging row
+says so in its description. Change it under **This tenant**, or unset it there to give the
+file's value back.
+
+## Agent sign-ins
+
+Under **Agents**, a row per agent CLI Shepherd can sign in on the daemon's machine (Claude
+Code today) says which sign-in its work uses: yours, the tenant's, or none, with the kind
+and how long ago it was set, never the value. **Sign in** (or **Change**) opens the Sign in
+panel beside the page; it is not a staged setting and saves on its own confirm. See
+[agent-signin.md](agent-signin.md#the-sign-in-panel).
+
 ## Workers
 
 On a controller (`cluster.role: controller`), Settings lists its workers: whether each is
@@ -154,8 +167,6 @@ same etag, preview and save shape from `internal/configedit` for them.
 ## What is not here yet
 
 - Restoring a backup from the UI (the files are beside `config.yaml`).
-- On **Config file**, a mark on the keys the tenant's settings override, whose file value
-  is not in force.
 - Creating a project or editing its intake rules and caches field by field: they show
   as JSON.
 - A hint from `internal/config` for choices and help (struct tags or an exported table)

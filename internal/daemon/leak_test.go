@@ -228,6 +228,47 @@ func (rig *leakRig) mintCallers(t *testing.T, own tenantWorld, user string) {
 	rig.workerRun = run.ID
 }
 
+// signInValue is the sign-in kept for a world: an API key that names its secret word.
+func signInValue(w tenantWorld, user int64) string {
+	return fmt.Sprintf("sk-ant-api03-%s-user%d-padding", w.secret, user)
+}
+
+// victimMember is the member of the tenant whose sign-in is kept for them.
+func (rig *leakRig) victimMember(t *testing.T, tenant int64) int64 {
+	t.Helper()
+	name := "alice"
+	if tenant == otherTenant {
+		name = "bob"
+	}
+	u, err := rig.s.users().UserByAlias(context.Background(), auth.AliasLocal, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+// seedSignIns keeps a Claude sign-in for the tenant and for its member, in w's words.
+func (rig *leakRig) seedSignIns(t *testing.T, tenant int64, w tenantWorld) {
+	t.Helper()
+	for _, user := range []int64{0, rig.victimMember(t, tenant)} {
+		if _, err := rig.s.signIns().Put("claude", signInValue(w, user), tenant, user, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// keptSignIns checks that the tenant's sign-ins seeded by seedSignIns are still kept,
+// unchanged, after every call of the suite.
+func (rig *leakRig) keptSignIns(t *testing.T, tenant int64, w tenantWorld) {
+	t.Helper()
+	for _, user := range []int64{0, rig.victimMember(t, tenant)} {
+		set, _, err := rig.s.signIns().Env("claude", tenant, user)
+		if want := "ANTHROPIC_API_KEY=" + signInValue(w, user); err != nil || len(set) != 1 || set[0] != want {
+			t.Errorf("the other tenant's sign-in for user %d changed: %v %v", user, set, err)
+		}
+	}
+}
+
 // leakDaemon starts a daemon over a store with tenants default and other, the users
 // alice (member of default), bob (member of other) and victor (viewer in default), and
 // what seed puts in it.
@@ -509,6 +550,7 @@ func target(pattern string, v tenantWorld) (method, path string, body map[string
 	}
 	p = strings.Replace(p, "{name}", name, 1)
 	p = strings.Replace(p, "{key}", v.setKey, 1)
+	p = strings.Replace(p, "{agent}", "claude", 1)
 	// A read through a worker's link names the worker's path: its lanes, with the
 	// victim's ids in the query.
 	p = strings.Replace(p, "{path...}", "lanes", 1)
@@ -629,6 +671,12 @@ func TestNoRouteCrossesTenants(t *testing.T) {
 			if vic != vicOne {
 				t.Fatalf("the two daemons' victim rows differ: %+v and %+v", vicOne, vic)
 			}
+			// Agent sign-ins live in the daemon's home, not the store: the second daemon
+			// keeps the victim tenant's (its own and a member's), the first the same in the
+			// spare tenant, and each value carries the victim's secret word.
+			one.seedSignIns(t, spareTenant, vic)
+			two.seedSignIns(t, c.victim, vic)
+			defer two.keptSignIns(t, c.victim, vic)
 			if c.actsFor != "" {
 				one.mintCallers(t, own, c.actsFor)
 				two.mintCallers(t, own, c.actsFor)

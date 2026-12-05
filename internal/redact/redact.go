@@ -10,6 +10,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -46,8 +47,38 @@ var rules = []rule{
 	{regexp.MustCompile(`(?i)\b([A-Za-z0-9_]*(?:passw(?:or)?d|secret|token|api_?key|private_?key)[A-Za-z0-9_]*["']?\s*[:=]\s*["']?)[^\s"',;]{4,}`), "${1}" + Mask},
 }
 
+// minSecret is the shortest value Secret takes: a shorter one would mask ordinary words.
+const minSecret = 12
+
+var (
+	secretsMu sync.RWMutex
+	secrets   map[string]bool
+)
+
+// Secret adds an exact value to what String masks, whatever its shape: a credential
+// Shepherd itself holds (an agent CLI's sign-in), so that it is masked even if its
+// format stops matching the patterns. A value shorter than 12 bytes is ignored. Values
+// are kept for the life of the process.
+func Secret(value string) {
+	value = strings.TrimSpace(value)
+	if len(value) < minSecret {
+		return
+	}
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	if secrets == nil {
+		secrets = map[string]bool{}
+	}
+	secrets[value] = true
+}
+
 // String returns s with every recognised credential replaced by Mask.
 func String(s string) string {
+	secretsMu.RLock()
+	for v := range secrets {
+		s = strings.ReplaceAll(s, v, Mask)
+	}
+	secretsMu.RUnlock()
 	for _, r := range rules {
 		s = r.re.ReplaceAllString(s, r.repl)
 	}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ApiError, config as configApi, daemonInfo, history, tenantSettings as tenantApi } from '../api/client'
-import type { RunRecord, ConfigDoc, ConfigField, ConfigPreview, ConfigRefusal, ConfigRisk, StatusDetail, TenantSettingsDoc } from '../api/types'
+import { agentSignIns, ApiError, config as configApi, daemonInfo, history, tenantSettings as tenantApi } from '../api/client'
+import type { AgentSignIn, SignInState, RunRecord, ConfigDoc, ConfigField, ConfigPreview, ConfigRefusal, ConfigRisk, StatusDetail, TenantSettingsDoc } from '../api/types'
 import { clockTime, since, usd } from '../format'
 import { mergeHistories, rangeStart } from '../model/history'
 import { useNow } from '../hooks'
@@ -8,7 +8,7 @@ import {
   deletedProjects, dotted, fieldState, getAt, listText, mapText, moveRepo, NEW_PROJECT, opsOf, ownerOf, parseList, parseMap, pickScope, PROJECT_NAME,
   problemsFor, projectRepos, removeProject, revert, scopes, setValue, show, unsetValue, type Draft, type Scope,
 } from '../model/settings'
-import { go, href } from '../router'
+import { go, href, signInOpen, useRoute, withOpen } from '../router'
 import { DeviceList } from '../auth/DeviceList'
 import { WorkerList } from '../cluster/WorkerList'
 import { Button, Chip, ErrorState, LoadingRows } from '../ui'
@@ -42,7 +42,11 @@ interface FieldProps {
   problems: string[]
   /** For the tenant's settings: where each value set came from, so an unset field says it is the file's. */
   origins?: Record<string, string>
+  /** For the config file: the value the tenant's settings set over this key, when they do; the file's is then not in force. */
+  overridden?: { value: unknown }
 }
+
+const OVERRIDE_HINT = 'This tenant’s settings set this key, so the file’s value is not in force. Change it under Editing: This tenant.'
 
 function FieldValue({ field, value, disabled, onChange, id }: { field: ConfigField; value: unknown; disabled: boolean; onChange: (v: unknown) => void; id: string }) {
   switch (field.kind) {
@@ -94,7 +98,7 @@ function JsonBox({ id, value, disabled, onChange }: { id: string; value: unknown
   )
 }
 
-function Field({ scope, field, draft, onDraft, problems, origins }: FieldProps) {
+function Field({ scope, field, draft, onDraft, problems, origins, overridden }: FieldProps) {
   const path = [...scope.root, ...field.key]
   const full = dotted(path)
   const st = fieldState(scope, field, draft)
@@ -113,6 +117,11 @@ function Field({ scope, field, draft, onDraft, problems, origins }: FieldProps) 
         {field.restart && (
           <span title={RESTART_HINT}>
             <Chip>Restart</Chip><span className="visually-hidden"> {RESTART_HINT}</span>
+          </span>
+        )}
+        {overridden && (
+          <span title={OVERRIDE_HINT}>
+            <Chip>Tenant overrides</Chip><span className="visually-hidden"> {OVERRIDE_HINT}</span>
           </span>
         )}
         <label className="override">
@@ -141,6 +150,7 @@ function Field({ scope, field, draft, onDraft, problems, origins }: FieldProps) 
             {origins?.[full] === 'file' ? 'from the file' : inherited ? 'inherited' : 'default'}: {show(st.value)}
           </span>
         )}
+        {overridden && <span className="faint field-hint">in force from this tenant’s settings: {show(overridden.value)}</span>}
       </div>
       {field.help && <p className="field-help">{field.help}</p>}
       {mine.map((p) => <p key={p} className="field-problem" role="alert">{p}</p>)}
@@ -235,6 +245,51 @@ function AgentLine({ agent, model, today, hold, now }: { agent: string; model: s
   if (!today && !model) return <div className="sh-setting-desc" data-agent={agent}>Uses its CLI’s own default model</div>
   const { lanes, usd: spent, more } = today ?? { lanes: 0, usd: 0, more: false }
   return <div className="sh-setting-desc" data-agent={agent}>{lanes}{more ? '+' : ''} {lanes === 1 && !more ? 'lane' : 'lanes'} · {usd(spent) || '$0.00'} today</div>
+}
+
+/** What the daemon keeps for one agent's sign-in, in a few words: the person's own first, then the tenant's. */
+export function signInWords(a: AgentSignIn, now: number): string {
+  const one = (s: SignInState) => `${a.kinds[s.kind] ?? s.kind}, set ${since(s.set, now) || 'just now'} ago`
+  if (a.user) return `Signed in for you: ${one(a.user)}`
+  if (a.tenant) return `Signed in for the tenant: ${one(a.tenant)}`
+  return `Not signed in by Shepherd on ${a.machine}; the CLI’s own login is used, if any`
+}
+
+/** Each agent Shepherd can sign in on the daemon's machine, with Sign in opening its panel. */
+function SignInRows({ now }: { now: number }) {
+  const [agents, setAgents] = useState<AgentSignIn[] | null>(null)
+  const [problem, setProblem] = useState('')
+  const route = useRoute()
+  // Read again as the panel opens and closes, so a sign-in made there shows here.
+  const panel = route.open?.kind === 'signin'
+  useEffect(() => {
+    let live = true
+    agentSignIns.list().then(
+      (l) => { if (live) { setAgents(l); setProblem('') } },
+      // A daemon from before sign-ins answers 404: it has none to show.
+      (e: unknown) => { if (live) setProblem(e instanceof ApiError && e.status === 404 ? '' : message(e)) },
+    )
+    return () => { live = false }
+  }, [panel])
+  if (problem) {
+    return (
+      <SettingRow name="signin" label="Agent sign-ins" desc={<><StatusGlyph glyph="✗" tone="bad" label="Broken" /> Could not read them: {problem}</>}>
+        <span />
+      </SettingRow>
+    )
+  }
+  if (!agents) return null
+  return (
+    <>
+      {agents.map((a) => (
+        <SettingRow key={a.agent} name={`signin-${a.agent}`} label={<>Sign-in for <b>{a.agent}</b></>} desc={
+          <><StatusGlyph glyph={a.user || a.tenant ? '✓' : '○'} tone={a.user || a.tenant ? 'ok' : 'idle'} label={a.user || a.tenant ? 'Signed in' : 'Not signed in'} /> {signInWords(a, now)}</>
+        }>
+          <a className="sh-btn" href={withOpen(window.location.hash, signInOpen(a.agent))} aria-label={`Sign ${a.label} in`}>{a.user || a.tenant ? 'Change' : 'Sign in'}</a>
+        </SettingRow>
+      ))}
+    </>
+  )
 }
 
 function SettingRow({ label, desc, was, children, name }: { label: ReactNode; desc?: ReactNode; was?: string; children: ReactNode; name?: string }) {
@@ -488,7 +543,12 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
         setTenantDoc(t)
         return { ...t, path: t.file ? `the settings of tenant ${t.tenant}, over ${t.file}` : `the settings of tenant ${t.tenant}` }
       })
-      : configApi.get()
+      : configApi.get().then((d) => {
+        // The tenant's settings too, to mark the file's keys they override; a session that
+        // cannot read them sees the file as before.
+        tenantApi.get().then(setTenantDoc, () => setTenantDoc(null))
+        return d
+      })
     read.then(
       (d) => {
         setDoc(d)
@@ -571,6 +631,16 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   }
 
   // What is saved for a path, and what it reads as with the staged edits.
+  // On the config file, the value the tenant's settings put in force over a key they set
+  // (the key itself, or any key under it), so the field can say the file's is not in force.
+  const overriddenAt = (path: string[]): { overridden?: { value: unknown } } => {
+    if (source !== 'file' || !tenantDoc) return {}
+    const full = dotted(path)
+    const set = Object.entries(tenantDoc.origins).some(([p, from]) => from === 'tenant' && (p === full || p.startsWith(`${full}.`)))
+    if (!set) return {}
+    const value = path[0] === 'repos' && path.length > 2 ? getAt(tenantDoc.repos[path[1] ?? '']?.effective, path.slice(2)) : getAt(tenantDoc.effective, path)
+    return { overridden: { value } }
+  }
   const saved = (path: string[]): unknown => (path[0] === 'repos' && path.length > 2 ? getAt(doc.repos[path[1] ?? '']?.effective, path.slice(2)) : getAt(doc.effective, path))
   const staged = (path: string[]): unknown => {
     const op = ops.find((o) => dotted(o.path) === dotted(path))
@@ -731,6 +801,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
               </div>
             )
           })}
+          <SignInRows now={now} />
 
           {source === 'file' && (
             <>
@@ -756,12 +827,13 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
               : v === 'after_approval'
                 ? 'Shepherd merges once a person approves and the checks hold.'
                 : 'A person approves each merge request.'
+            const over = overriddenAt(path).overridden
             return (
               <SettingRow
                 key={r}
                 name={`merge-${r}`}
                 label={<><code>{r}</code> {projectOf.has(r) && <span className="sh-setting-desc">in {projectOf.get(r)}</span>}</>}
-                desc={desc}
+                desc={over ? `${desc} Not in force: this tenant’s settings set it to ${show(over.value)}.` : desc}
                 was={was(path, (x) => (x === 'agent' ? 'By an agent' : x === 'after_approval' ? 'After approval' : 'By a person'))}
               >
                 <Menu label={`Merging for ${r}`} value={v as 'human' | 'after_approval' | 'agent'} options={[['human', 'By a person'], ['after_approval', 'After approval'], ['agent', 'By an agent']]} onPick={(x) => stage(path, x)} />
@@ -839,7 +911,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                         isProject && f.key.join('.') === 'repos' ? (
                           <RepoPicker key="repos" project={projectName} doc={doc} draft={draft} added={addedProjects} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
                         ) : (
-                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} />
+                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} {...overriddenAt([...scope.root, ...f.key])} />
                         ),
                       )}
                     </div>

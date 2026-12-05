@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ubixsys/ubixshepherd/internal/agentauth"
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
@@ -31,6 +32,11 @@ const KindPartial = "partial"
 // KindUsage is the context the agent's last model call read, in tokens (its input and
 // cache tokens), for rotation. Never stored.
 const KindUsage = "usage"
+
+// KindSignedOut says the agent CLI is not signed in on this machine: the turn failed for
+// want of a sign-in (agentauth). Never stored as such: the desk records a
+// store.DeskSignIn event in its place.
+const KindSignedOut = "signed_out"
 
 // KindStats is the turn's tokens and context, once, at the end of its output: a
 // store.Usage as JSON, without its cost, which the turn's cost line carries. Never stored
@@ -52,8 +58,10 @@ type Spec struct {
 	Message string
 	// Dir is the workspace root the desk works from; Model "" is the agent's default.
 	Dir, Model string
-	// Env is added to the agent's environment: the desk's token and the daemon's URL.
-	Env []string
+	// Env is added to the agent's environment: the desk's token and the daemon's URL, and
+	// the agent's sign-in when Shepherd keeps one (agentauth). Unset names variables of
+	// the daemon's own environment the agent must not inherit, so that sign-in wins.
+	Env, Unset []string
 	// Seed is the summary a new session starts from, "" for none: it goes before the
 	// message, and the brief says the session is a continuation.
 	Seed string
@@ -144,7 +152,7 @@ func (c Claude) Turn(ctx context.Context, s Spec, emit func(Line)) error {
 	cmd := exec.CommandContext(ctx, bin, c.Args(s)...)
 	cmd.Dir = s.Dir
 	cmd.Stdin = strings.NewReader(s.Input())
-	env := withoutEnv(os.Environ(), dispatch.EnvToken, dispatch.EnvURL, dispatch.EnvRun, "SHEPHERD_CLIENT")
+	env := withoutEnv(os.Environ(), append([]string{dispatch.EnvToken, dispatch.EnvURL, dispatch.EnvRun, "SHEPHERD_CLIENT"}, s.Unset...)...)
 	cmd.Env = append(append(env, "SHEPHERD_CLIENT="+store.OriginDesk), s.Env...)
 	inGroup(cmd)
 	// Wait closes the output once the agent has exited and WaitDelay has passed, even if
@@ -170,6 +178,9 @@ func (c Claude) Turn(ctx context.Context, s Spec, emit func(Line)) error {
 			return ctx.Err()
 		}
 		if msg := strings.TrimSpace(errb.String()); msg != "" {
+			if signedOut(lastLine(msg)) {
+				emit(Line{Kind: KindSignedOut})
+			}
 			return fmt.Errorf("%v: %s", err, lastLine(msg))
 		}
 		if !got {
@@ -177,6 +188,12 @@ func (c Claude) Turn(ctx context.Context, s Spec, emit func(Line)) error {
 		}
 	}
 	return nil
+}
+
+// signedOut says a line of Claude Code's output says it is not signed in.
+func signedOut(line string) bool {
+	a, _ := agentauth.For("claude")
+	return a.SignedOut(line)
 }
 
 // Parse reads Claude Code's stream-json and emits lines: the reply as it streams and
@@ -198,8 +215,17 @@ func parse(r io.Reader, emit func(Line), fresh bool) bool {
 	}()
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
-	got := false
+	got, out := false, false
 	for sc.Scan() {
+		// A turn that failed for want of a sign-in says so once, and its made-up reply
+		// and error are not the desk's.
+		if signedOut(sc.Text()) {
+			if !out {
+				emit(Line{Kind: KindSignedOut})
+				out = true
+			}
+			continue
+		}
 		usage.Feed(sc.Text())
 		var m struct {
 			Type    string  `json:"type"`
@@ -353,7 +379,8 @@ func (c Claude) Notes(ctx context.Context, model, dir, prompt string) (string, f
 		"--no-session-persistence", "--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(prompt)
-	cmd.Env = append(withoutEnv(os.Environ(), dispatch.EnvToken, dispatch.EnvURL, dispatch.EnvRun, "SHEPHERD_CLIENT"), "SHEPHERD_CLIENT="+store.OriginDesk)
+	set, unset := envFrom(ctx)
+	cmd.Env = append(append(withoutEnv(os.Environ(), append([]string{dispatch.EnvToken, dispatch.EnvURL, dispatch.EnvRun, "SHEPHERD_CLIENT"}, unset...)...), "SHEPHERD_CLIENT="+store.OriginDesk), set...)
 	inGroup(cmd)
 	cmd.WaitDelay = 2 * time.Second
 	var errb strings.Builder
@@ -377,4 +404,19 @@ func (c Claude) Notes(ctx context.Context, model, dir, prompt string) (string, f
 		return "", r.Cost, fmt.Errorf("the notes: %s", lastLine(r.Result))
 	}
 	return strings.TrimSpace(r.Result), r.Cost, nil
+}
+
+type envKey struct{}
+
+type envOf struct{ set, unset []string }
+
+// WithEnv is ctx carrying environment for a call that has no Spec (Notes): set is added
+// to the agent's, unset taken from what it inherits.
+func WithEnv(ctx context.Context, set, unset []string) context.Context {
+	return context.WithValue(ctx, envKey{}, envOf{set, unset})
+}
+
+func envFrom(ctx context.Context) (set, unset []string) {
+	e, _ := ctx.Value(envKey{}).(envOf)
+	return e.set, e.unset
 }
