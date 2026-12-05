@@ -330,6 +330,12 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+api.PathConfig, web, s.configDoc)
 	handle("POST "+api.PathConfigPreview, web, s.configPreview)
 	handle("PUT "+api.PathConfig, web, s.configSave)
+	// The tenant's own settings (tenantsettings.go): never the desk's or an agent's, for
+	// the same reason as the config file.
+	handle("GET "+api.PathTenantSettings, web, s.tenantSettingsDoc)
+	handle("POST "+api.PathTenantSettingsPreview, web, s.tenantSettingsPreview)
+	handle("PUT "+api.PathTenantSettings, web, s.tenantSettingsSave)
+	handle("POST "+api.PathTenantSettingsImport, web, s.tenantSettingsImport)
 	// A project's brief is the person's: the desk drafts and reads it, and only the person
 	// approves. No worker route: an agent suggests a change through ask_shepherd.
 	handle("GET "+api.PathProjects, desk, s.listProjects)
@@ -2117,6 +2123,7 @@ func (s *Server) Run(ctx context.Context, runtimePath string) error {
 		return fmt.Errorf("a daemon is already running (%v)", err)
 	}
 	defer lock.Close()
+	s.startTenantSettings(ctx)
 
 	// Hosted mode: a bad daemon.public stops the start before anything listens. With none
 	// configured this does nothing. The public listener opens when an account exists.

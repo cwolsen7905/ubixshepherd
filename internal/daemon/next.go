@@ -456,7 +456,7 @@ func (s *Server) waiting(w http.ResponseWriter, r *http.Request) {
 		}
 		ws = id
 	}
-	out, err := waiting.Collect(r.Context(), s.db(r.Context()), s.LiveConfig(), ws)
+	out, err := waiting.Collect(r.Context(), s.db(r.Context()), s.cfgFor(r.Context()), ws)
 	if err != nil {
 		s.fail(w, err)
 		return

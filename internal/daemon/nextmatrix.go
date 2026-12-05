@@ -17,7 +17,7 @@ import (
 // same lane in the same repo, by link or by hint, so the work shows once, as the item.
 // A repo with no file, or that cannot be read, adds nothing.
 func (s *Server) matrixRows(ctx context.Context, items []store.NextItem) []api.NextItemView {
-	cfg := s.LiveConfig()
+	cfg := s.cfgFor(ctx)
 	named := map[string]bool{} // repo + "\x00" + lane name
 	for _, it := range items {
 		if it.State == store.NextDropped {

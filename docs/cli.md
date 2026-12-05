@@ -146,3 +146,17 @@ tenant's owner; other members are added with `shepherd user role <user> <slug> <
 that holds work; a tenant with members only goes with `--force`, which takes their
 memberships away. The routes behind them are `GET /v1/tenants`, `POST /v1/tenants`,
 `POST /v1/tenants/{slug}/rename` and `POST /v1/tenants/{slug}/remove`.
+
+## settings
+
+```sh
+shepherd settings show [--json]
+shepherd settings import <config.yaml> [--dry-run] [--confirm] [--json]
+```
+
+The tenant's own settings in the store, described in [tenant-settings.md](tenant-settings.md).
+`show` lists each value set with where it came from, `tenant` (the store) or `file`.
+`import` reads a `config.yaml` on this machine and sends it to the daemon, which shows the
+entries it writes, the sections it leaves to the machine, the diff and any risky lines;
+`--dry-run` stops there. An import with risky lines is written only with `--confirm`, and
+importing the same file again writes nothing. Both work with `--host` and `--tenant`.

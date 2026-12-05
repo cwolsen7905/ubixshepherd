@@ -5,6 +5,10 @@ commented out; the comments are the reference for each field, and the template i
 `internal/config/template.yaml`. A repo's profile (under `repos:`) inherits every field it
 leaves out from `defaults:`. This page documents the fields that need more than a comment.
 
+Repo profiles, projects, models, keep-going, the desk and the daily budget can also be kept
+in the store per tenant, over this file key by key: see
+[tenant-settings.md](tenant-settings.md).
+
 ## Standards
 
 See [standards-packs.md](standards-packs.md) for what the fields do.

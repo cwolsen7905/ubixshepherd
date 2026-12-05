@@ -40,6 +40,14 @@ func (s *Server) ReloadConfig(ctx context.Context) error {
 	defer s.reloadMu.Unlock()
 	old := s.LiveConfig()
 	next, err := config.Load(s.ConfigPath)
+	if err == nil {
+		// The default tenant's settings in the store lie over the file, per key
+		// (tenantsettings.go); settings that no longer load over it refuse the reload.
+		var raw []byte
+		if raw, err = s.settingsBase(store.DefaultTenantID); err == nil {
+			next, _, err = s.withTenantSettings(ctx, next, raw)
+		}
+	}
 	if err != nil {
 		s.Log.Warn("config reload refused; keeping the current config", "err", err)
 		// The config in force is still the one loaded before.

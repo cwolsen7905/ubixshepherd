@@ -733,6 +733,16 @@ var migrations = []string{
 		PRIMARY KEY (worker, lane)
 	);
 	CREATE INDEX worker_lanes_tenant ON worker_lanes (tenant_id);`,
+	// Each tenant's own settings (repo profiles, projects, models, keep-going and desk), a
+	// YAML document over config.yaml's (store.SettingsStore). One row per tenant; version
+	// counts its saves, so a save over another is refused.
+	`CREATE TABLE tenant_settings (
+		tenant_id  INTEGER PRIMARY KEY REFERENCES tenants (id),
+		doc        TEXT NOT NULL,
+		version    INTEGER NOT NULL,
+		updated    TEXT NOT NULL,
+		updated_by TEXT NOT NULL DEFAULT ''
+	);`,
 }
 
 // DB is a SQLite-backed store.Store.

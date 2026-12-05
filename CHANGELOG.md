@@ -11,6 +11,19 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Tenant settings in the store.** Repo profiles, projects, the model policy, keep-going,
+  the desk and the daily budget can now be kept in the store per tenant, over
+  `config.yaml` key by key: a value set in the store wins, a mapping merges key by key, and
+  anything the store leaves out keeps the file's value. Only the default tenant has the
+  file under it, and its settings are what the daemon runs on, put in force at once on a
+  save. With nothing in the store nothing changes. `shepherd settings show` lists each
+  value with where it came from, and `shepherd settings import <config.yaml> [--dry-run]`
+  imports a file once, showing the entries, the diff and any risky lines first; risky
+  lines need `--confirm`, and a second import writes nothing. Interface changes:
+  `GET` and `PUT /v1/tenant-settings`, `POST /v1/tenant-settings/preview` and
+  `POST /v1/tenant-settings/import`, readable by a viewer and changed by an admin of the
+  tenant, never by the desk or an agent; the `shepherd settings` command; a store
+  migration adding `tenant_settings`. See [docs/tenant-settings.md](docs/tenant-settings.md).
 - **Sign an agent CLI in from Shepherd.** A front desk turn or run that fails because
   Claude Code is not signed in on the daemon's machine now says "Claude isn't signed in on
   <machine>": the desk records one `signin` event instead of the CLI's made-up reply and a

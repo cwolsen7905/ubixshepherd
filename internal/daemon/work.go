@@ -100,7 +100,7 @@ func (s *Server) writeWork(w http.ResponseWriter, r *http.Request, project strin
 // projectWork reads the matrix of each of a project's repos (project "" is the repos in
 // no project) and compares it with the repos' lanes.
 func (s *Server) projectWork(ctx context.Context, project string) (api.ProjectWork, error) {
-	cfg := s.LiveConfig()
+	cfg := s.cfgFor(ctx)
 	out := api.ProjectWork{Project: project, Repos: []api.RepoWork{}, Drift: []api.WorkDrift{}}
 	byName := map[string]store.Repo{}
 	var all []string
