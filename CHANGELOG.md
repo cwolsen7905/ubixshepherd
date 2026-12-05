@@ -11,6 +11,18 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **A tenant's repo profile goes with each action to a worker, capped there.** When the
+  tenant keeps settings in the controller's store, every action through a worker's link
+  carries the tenant's repo profiles for the worker's repos, matched by normalised origin
+  as project members are, else by name. The worker runs on them
+  capped by its own config: autonomy and `agent.permission_mode` take the lower of the
+  two, `plan_first` is on when either has it, `forbid` and merge bots are both lists,
+  allowed agents are those both allow, and the gate, setup and other commands stay the
+  worker's. The worker keeps them by tenant across a restart, and drops a tenant's when it
+  keeps no settings, never another's. Settings that do not load refuse the action with 409,
+  and a failure of the controller's own is a 500. Interface changes:
+  `profiles` on the link's call frame. See
+  [docs/tenant-settings.md](docs/tenant-settings.md#runs-on-a-worker).
 - **Tenant settings in the store.** Repo profiles, projects, the model policy, keep-going,
   the desk and the daily budget can now be kept in the store per tenant, over
   `config.yaml` key by key: a value set in the store wins, a mapping merges key by key, and

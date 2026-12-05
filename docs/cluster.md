@@ -198,6 +198,10 @@ refuses anything else with 403, whatever the controller asks:
   controller the route needs a member already. Answering a decision or a question is the
   person's: a desk turn the person did not start is refused on the worker, as it is on
   the worker's own desk.
+- **Whose profile.** When the tenant keeps settings in the controller's store, each
+  action carries the tenant's repo profiles for the worker's repos, and the worker runs on
+  them capped by its own config: never more autonomy or a looser permission mode than its
+  config allows. See [tenant-settings.md](tenant-settings.md#runs-on-a-worker).
 - **Crook records the person.** The worker's verdicts for an action name the person in
   their facts, as `controller_user` (empty for the controller's operator). The action acts
   for none of the worker's own users, even one with the same name, so it borrows nothing

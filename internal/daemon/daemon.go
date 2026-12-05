@@ -73,7 +73,13 @@ type Server struct {
 	sessMu    sync.Mutex
 	sessLocks map[string]*sync.Mutex
 	live      atomic.Pointer[config.Config]
-	reloadMu  sync.Mutex
+	// local is the config of this daemon's own (its file and the default tenant's
+	// settings), and ctrlHeld its controller's repo profiles by tenant (under ctrlMu),
+	// which cap it into live (ctrlprofiles.go).
+	local    atomic.Pointer[config.Config]
+	ctrlMu   sync.Mutex
+	ctrlHeld map[string]api.LinkProfiles
+	reloadMu sync.Mutex
 	// repoMu serialises adding and unmanaging repos.
 	repoMu  sync.Mutex
 	commits fold.CommitClock // lane commit times, for last activity
@@ -2124,6 +2130,7 @@ func (s *Server) Run(ctx context.Context, runtimePath string) error {
 	}
 	defer lock.Close()
 	s.startTenantSettings(ctx)
+	s.loadProfiles(ctx)
 
 	// Hosted mode: a bad daemon.public stops the start before anything listens. With none
 	// configured this does nothing. The public listener opens when an account exists.
