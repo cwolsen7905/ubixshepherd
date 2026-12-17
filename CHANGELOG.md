@@ -11,6 +11,13 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Edit a tenant's settings in the web UI.** Settings has **Editing: Config file | This
+  tenant**. This tenant edits the tenant's settings in the store with the same form, diff
+  and confirm for risky lines, shows where an unset value comes from (`from the file`,
+  `inherited` or `default`), and leaves out the machine's rows. Switching is refused while
+  changes are staged. On Config file, a key the tenant's settings override is marked
+  **Tenant overrides** with the value in force. See
+  [docs/web-settings.md](docs/web-settings.md#this-tenant).
 - **A tenant's repo profile goes with each action to a worker, capped there.** When the
   tenant keeps settings in the controller's store, every action through a worker's link
   carries the tenant's repo profiles for the worker's repos, matched by normalised origin

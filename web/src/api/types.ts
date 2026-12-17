@@ -643,6 +643,26 @@ export interface ConfigDoc {
   sections: ConfigSection[]
 }
 
+/** The tenant's own settings, GET /v1/tenant-settings: a ConfigDoc's parts, with where each value came from. */
+export interface TenantSettingsDoc extends Omit<ConfigDoc, 'path' | 'missing'> {
+  tenant: string
+  version: number
+  updated?: string
+  updated_by?: string
+  /** The config file under the default tenant's settings; absent for any other tenant. */
+  file?: string
+  /** Dotted path to "tenant" (the store) or "file", for each value set. */
+  origins: Record<string, string>
+}
+
+export interface TenantSettingsSaved {
+  etag: string
+  version: number
+  diff: string
+  applied?: boolean
+  apply_error?: string
+}
+
 /** A project's brief text with its author and approval; GET /v1/projects/{name}. */
 export interface ProjectBrief {
   id: number

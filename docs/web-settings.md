@@ -2,8 +2,8 @@
 
 The **Settings** tab of the web UI (`shepherd web`) reads and edits Shepherd's
 `config.yaml`: the daemon, the front desk, chat, OpenCode, the defaults, each repo's profile
-and each project's budget. It is the same file the CLI and a text editor use; nothing is
-kept elsewhere.
+and each project's budget. It is the same file the CLI and a text editor use. It can also
+edit the tenant's own settings in the store (see [This tenant](#this-tenant)).
 
 ## What it does
 
@@ -25,6 +25,23 @@ The writer round-trips YAML through a node tree. Indentation is normalised to tw
 spaces and blank lines between entries may move; values are never reinterpreted. A
 file that is only comments (the first-start template) keeps them all and gets new keys
 appended.
+
+## This tenant
+
+**Editing** at the top of the page switches between **Config file** (the default) and
+**This tenant**: the tenant's own settings in the store, which lie over `config.yaml` key
+by key ([tenant-settings.md](tenant-settings.md)). The form, the diff and the confirm for
+risky lines work the same way against `/v1/tenant-settings`. An unset field shows the value
+in force with where it comes from: `from the file`, `inherited` or `default`; setting it
+makes it the tenant's, and unsetting it gives the file's value back. The rows that belong
+to the machine (parallel lanes, the forge watcher, devices and workers) are left out. A
+save of the default tenant's settings applies at once; another tenant's is used where its
+work runs. Switching is refused while changes are staged, so nothing is lost.
+
+On **Config file**, a key the tenant's settings set is marked **Tenant overrides**, with the
+value in force from them: the file's value for that key is not in force, and a merging row
+says so in its description. Change it under **This tenant**, or unset it there to give the
+file's value back.
 
 ## Agent sign-ins
 

@@ -5,7 +5,7 @@
 // its CSRF token, read once from /v1/web/session.
 import type { TopicList, TopicUpdateBody, TopicView } from '../model/topic'
 import type {
-  AgentSignIn, ConfigChange, ConfigDoc, DeskQuestion, LaneFileNode, NextAddBody, NextItem, NextList, NextUpdateBody, ConfigPreview, ConfigSaved, Decision, DecisionView, Diagnosis, Feed, FixResult, LaneApproval, LaneApproved, LaneClosed, LaneDiff, LaneRecord, LaneReview, LaneShipped, LaneView, ProjectDetail, ProjectList, ProjectWork, Request, ReviewBots, RequestView, RunEvents, RunHistory, RunLog, RunView, SpendToday, Status, UpdateStatus, UsageStats, Waiting, WebSession,
+  AgentSignIn, ConfigChange, ConfigDoc, TenantSettingsDoc, TenantSettingsSaved, DeskQuestion, LaneFileNode, NextAddBody, NextItem, NextList, NextUpdateBody, ConfigPreview, ConfigSaved, Decision, DecisionView, Diagnosis, Feed, FixResult, LaneApproval, LaneApproved, LaneClosed, LaneDiff, LaneRecord, LaneReview, LaneShipped, LaneView, ProjectDetail, ProjectList, ProjectWork, Request, ReviewBots, RequestView, RunEvents, RunHistory, RunLog, RunView, SpendToday, Status, UpdateStatus, UsageStats, Waiting, WebSession,
 } from './types'
 
 export class ApiError extends Error {
@@ -321,6 +321,13 @@ export const config = {
   get: () => get<ConfigDoc>('/v1/config'),
   preview: (change: ConfigChange) => post<ConfigPreview>('/v1/config/preview', change),
   save: (change: ConfigChange) => put<ConfigSaved>('/v1/config', change),
+}
+
+/** The tenant's own settings in the store, over the config file per key: the same change, preview and save. */
+export const tenantSettings = {
+  get: () => get<TenantSettingsDoc>('/v1/tenant-settings'),
+  preview: (change: ConfigChange) => post<ConfigPreview>('/v1/tenant-settings/preview', change),
+  save: (change: ConfigChange) => put<TenantSettingsSaved>('/v1/tenant-settings', change),
 }
 
 /** Conversation topics: the matters the thread is about. Renaming, merging and clearing are the person's click only. */

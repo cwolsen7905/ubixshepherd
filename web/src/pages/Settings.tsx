@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { agentSignIns, ApiError, config as configApi, daemonInfo, history } from '../api/client'
-import type { AgentSignIn, SignInState, RunRecord, ConfigDoc, ConfigField, ConfigPreview, ConfigRefusal, ConfigRisk, StatusDetail } from '../api/types'
+import { agentSignIns, ApiError, config as configApi, daemonInfo, history, tenantSettings as tenantApi } from '../api/client'
+import type { AgentSignIn, SignInState, RunRecord, ConfigDoc, ConfigField, ConfigPreview, ConfigRefusal, ConfigRisk, StatusDetail, TenantSettingsDoc } from '../api/types'
 import { clockTime, since, usd } from '../format'
 import { mergeHistories, rangeStart } from '../model/history'
 import { useNow } from '../hooks'
@@ -19,7 +19,25 @@ import { readTheme, setTheme, subscribeTheme, THEMES } from '../theme/theme'
 export { THEME_KEY } from '../theme/theme'
 import './Settings.css'
 
-const RISK_HINT = 'Raising this gives agents more power; saving asks you to confirm.'
+/** Which settings the form edits: the config file, or the tenant's own in the store. */
+type Source = 'file' | 'tenant'
+const SOURCES: [Source, string][] = [['file', 'Config file'], ['tenant', 'This tenant']]
+
+/**
+ * One read of a source: the document the form edits, and the tenant's settings. On the
+ * config file the tenant's are read too, to mark the keys they override; a session that
+ * cannot read them sees the file as before.
+ */
+async function readSource(src: Source): Promise<{ doc: ConfigDoc; tenant: TenantSettingsDoc | null }> {
+  if (src === 'tenant') {
+    const t = await tenantApi.get()
+    return { doc: { ...t, path: t.file ? `the settings of tenant ${t.tenant}, over ${t.file}` : `the settings of tenant ${t.tenant}` }, tenant: t }
+  }
+  const [doc, tenant] = await Promise.all([configApi.get(), tenantApi.get().catch(() => null)])
+  return { doc, tenant }
+}
+
+const RISK_HINT ='Raising this gives agents more power; saving asks you to confirm.'
 const RESTART_HINT = 'Applies when the daemon next starts.'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -36,7 +54,13 @@ interface FieldProps {
   draft: Draft
   onDraft: (d: Draft) => void
   problems: string[]
+  /** For the tenant's settings: where each value set came from, so an unset field says it is the file's. */
+  origins?: Record<string, string>
+  /** For the config file: the value the tenant's settings set over this key, when they do; the file's is then not in force. */
+  overridden?: { value: unknown }
 }
+
+const OVERRIDE_HINT = 'This tenant’s settings set this key, so the file’s value is not in force. Change it under Editing: This tenant.'
 
 function FieldValue({ field, value, disabled, onChange, id }: { field: ConfigField; value: unknown; disabled: boolean; onChange: (v: unknown) => void; id: string }) {
   switch (field.kind) {
@@ -88,7 +112,7 @@ function JsonBox({ id, value, disabled, onChange }: { id: string; value: unknown
   )
 }
 
-function Field({ scope, field, draft, onDraft, problems }: FieldProps) {
+function Field({ scope, field, draft, onDraft, problems, origins, overridden }: FieldProps) {
   const path = [...scope.root, ...field.key]
   const full = dotted(path)
   const st = fieldState(scope, field, draft)
@@ -107,6 +131,11 @@ function Field({ scope, field, draft, onDraft, problems }: FieldProps) {
         {field.restart && (
           <span title={RESTART_HINT}>
             <Chip>Restart</Chip><span className="visually-hidden"> {RESTART_HINT}</span>
+          </span>
+        )}
+        {overridden && (
+          <span title={OVERRIDE_HINT}>
+            <Chip>Tenant overrides</Chip><span className="visually-hidden"> {OVERRIDE_HINT}</span>
           </span>
         )}
         <label className="override">
@@ -132,9 +161,10 @@ function Field({ scope, field, draft, onDraft, problems }: FieldProps) {
           onChange={(v) => onDraft(setValue(draft, path, v))} />
         {!st.set && (
           <span className="faint field-hint">
-            {inherited ? 'inherited' : 'default'}: {show(st.value)}
+            {origins?.[full] === 'file' ? 'from the file' : inherited ? 'inherited' : 'default'}: {show(st.value)}
           </span>
         )}
+        {overridden && <span className="faint field-hint">in force from this tenant’s settings: {show(overridden.value)}</span>}
       </div>
       {field.help && <p className="field-help">{field.help}</p>}
       {mine.map((p) => <p key={p} className="field-problem" role="alert">{p}</p>)}
@@ -436,8 +466,8 @@ function diffLines(diff: string, risky: ConfigRisk[]) {
   return { lines, unplaced: risky.filter((_, n) => !claimed.has(n)) }
 }
 
-function StagedBar({ preview, risky, problems, count, canWrite, why, busy, onDiscard, onSave }: {
-  preview: ConfigPreview | null; risky: ConfigRisk[]; problems: string[]; count: number; canWrite: boolean; why?: string; busy: boolean
+function StagedBar({ preview, risky, problems, count, canWrite, why, busy, file = 'config.yaml', onDiscard, onSave }: {
+  preview: ConfigPreview | null; risky: ConfigRisk[]; problems: string[]; count: number; canWrite: boolean; why?: string; busy: boolean; file?: string
   onDiscard: () => void; onSave: () => void
 }) {
   const { lines, unplaced } = preview ? diffLines(preview.diff, risky) : { lines: [], unplaced: [] }
@@ -464,8 +494,8 @@ function StagedBar({ preview, risky, problems, count, canWrite, why, busy, onDis
             <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
           </div>
         )}
-        <div className="sh-diff" role="region" aria-label="Diff of config.yaml">
-          <div className="sh-diff-file">config.yaml</div>
+        <div className="sh-diff" role="region" aria-label={`Diff of ${file}`}>
+          <div className="sh-diff-file">{file}</div>
           {!preview && problems.length === 0 && <div className="sh-diff-line"><span /><span className="sh-setting-desc">Working out the diff…</span></div>}
           {preview && !preview.diff && problems.length === 0 && <div className="sh-diff-line"><span /><span className="sh-setting-desc">These changes leave the file as it is.</span></div>}
           {lines.map((l) => (
@@ -515,16 +545,48 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const now = useNow()
   const today = useAgentToday(workspaces.map((w) => w.id), AGENTS)
 
+  // Which settings the form edits: the daemon's config file, or the tenant's own in the
+  // store, which lie over the file per key. Both stage, diff and confirm the same way.
+  const [source, setSource] = useState<Source>('file')
+  const [tenantDoc, setTenantDoc] = useState<TenantSettingsDoc | null>(null)
+  const editor = source === 'tenant' ? tenantApi : configApi
+
+  // Each read is numbered: only the latest one's answer is taken, so a slow answer for the
+  // source the person just left never lands under the one they switched to.
+  const loadSeq = useRef(0)
   const load = useCallback(() => {
-    configApi.get().then(
-      (d) => {
-        setDoc(d)
+    const seq = ++loadSeq.current
+    readSource(source).then(
+      (r) => {
+        if (seq !== loadSeq.current) return
+        setDoc(r.doc)
+        setTenantDoc(r.tenant)
         setLoadError(null)
         setStale(false)
       },
-      (e: unknown) => setLoadError(message(e)),
+      (e: unknown) => {
+        if (seq === loadSeq.current) setLoadError(message(e))
+      },
     )
-  }, [])
+  }, [source])
+  // Switching reads the other source first and changes over only once it has it: a read
+  // that fails leaves the page on the source it was on, with a notice, never stuck.
+  const switchTo = (next: Source) => {
+    const seq = ++loadSeq.current
+    readSource(next).then(
+      (r) => {
+        if (seq !== loadSeq.current) return
+        setSource(next)
+        setDoc(r.doc)
+        setTenantDoc(r.tenant)
+        setLoadError(null)
+        setStale(false)
+      },
+      (e: unknown) => {
+        if (seq === loadSeq.current) setNotice({ tone: 'bad', text: `Could not read ${next === 'tenant' ? 'this tenant’s settings' : 'the config file'}: ${message(e)}` })
+      },
+    )
+  }
   useEffect(() => load(), [load])
   useEffect(() => {
     const read = () =>
@@ -552,7 +614,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
     if (!doc || ops.length === 0) return
     let live = true
     const t = setTimeout(() => {
-      configApi.preview({ etag: doc.etag, ops }).then(
+      editor.preview({ etag: doc.etag, ops }).then(
         (p) => {
           if (!live) return
           setPreview(p)
@@ -575,7 +637,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
       live = false
       clearTimeout(t)
     }
-  }, [doc, ops])
+  }, [doc, ops, editor])
 
   const gone = useMemo(() => deletedProjects(draft), [draft])
   const all = useMemo(
@@ -598,6 +660,16 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   }
 
   // What is saved for a path, and what it reads as with the staged edits.
+  // On the config file, the value the tenant's settings put in force over a key they set
+  // (the key itself, or any key under it), so the field can say the file's is not in force.
+  const overriddenAt = (path: string[]): { overridden?: { value: unknown } } => {
+    if (source !== 'file' || !tenantDoc) return {}
+    const full = dotted(path)
+    const set = Object.entries(tenantDoc.origins).some(([p, from]) => from === 'tenant' && (p === full || p.startsWith(`${full}.`)))
+    if (!set) return {}
+    const value = path[0] === 'repos' && path.length > 2 ? getAt(tenantDoc.repos[path[1] ?? '']?.effective, path.slice(2)) : getAt(tenantDoc.effective, path)
+    return { overridden: { value } }
+  }
   const saved = (path: string[]): unknown => (path[0] === 'repos' && path.length > 2 ? getAt(doc.repos[path[1] ?? '']?.effective, path.slice(2)) : getAt(doc.effective, path))
   const staged = (path: string[]): unknown => {
     const op = ops.find((o) => dotted(o.path) === dotted(path))
@@ -612,14 +684,24 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const attempt = async (confirm: string[]) => {
     setBusy(true)
     try {
-      const out = await configApi.save({ etag: doc.etag, ops, confirm })
+      const change = { etag: doc.etag, ops, confirm }
+      let done: { tone: 'ok' | 'bad'; text: string }
+      if (source === 'tenant') {
+        const out = await tenantApi.save(change)
+        done = out.apply_error
+          ? { tone: 'bad', text: `Saved for tenant ${tenantDoc?.tenant ?? ''}, but the daemon did not apply it: ${out.apply_error}` }
+          : { tone: 'ok', text: out.applied ? 'Saved and applied. Running agents keep what they started with.' : `Saved for tenant ${tenantDoc?.tenant ?? ''}. Its work runs on it from now.` }
+      } else {
+        const out = await configApi.save(change)
+        done = out.reloaded ? { tone: 'ok', text: 'Saved and reloaded. Running agents keep what they started with.' } : { tone: 'bad', text: `Saved, but the daemon did not reload it: ${out.reload_error ?? 'unknown error'}` }
+      }
       setDraft({})
       setPreview(null)
       setRisky([])
       setAdded([])
       setAddedProjects([])
       setAsking(false)
-      setNotice(out.reloaded ? { tone: 'ok', text: 'Saved and reloaded. Running agents keep what they started with.' } : { tone: 'bad', text: `Saved, but the daemon did not reload it: ${out.reload_error ?? 'unknown error'}` })
+      setNotice(done)
       load()
     } catch (e) {
       setAsking(false)
@@ -686,9 +768,27 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
         </span>
       </header>
       <div className="sh-settings-body">
-        {hostedOn && <DeviceList onSignedOut={() => window.location.reload()} />}
-        {controllerOn && <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />}
+        {source === 'file' && hostedOn && <DeviceList onSignedOut={() => window.location.reload()} />}
+        {source === 'file' && controllerOn && <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />}
         <div className="sh-section">
+          <SettingRow name="source" label="Editing" desc={
+            source === 'tenant'
+              ? `The settings of tenant ${tenantDoc?.tenant ?? ''}, kept in the store.${tenantDoc?.file ? ' A value set here wins over the config file, key by key; an unset field shows the file’s value or the default.' : ' An unset field shows the default.'}`
+              : 'The daemon’s config file. Repo profiles, projects, the desk and budgets can also be kept per tenant.'
+          }>
+            <Segmented label="Settings to edit" value={source} options={SOURCES} onPick={(v) => {
+              if (v === source) {
+                // Back to the source in force: a switch still being read is dropped.
+                loadSeq.current++
+                return
+              }
+              if (ops.length > 0) {
+                setNotice({ tone: 'bad', text: 'Save or discard the staged changes before switching.' })
+                return
+              }
+              setNotice(null)
+              switchTo(v)
+            }} /></SettingRow>
           {readOnly && <p className="banner tone-warn" role="status">{doc.why ?? 'This session cannot save settings.'} You can still change fields and review the diff.</p>}
           {doc.invalid && doc.invalid.length > 0 && (
             <div className="banner tone-bad" role="alert">
@@ -698,7 +798,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
           )}
           {stale && (
             <p className="banner tone-bad" role="alert">
-              config.yaml changed on disk since it was read. Nothing was saved.{' '}
+              {source === 'tenant' ? 'The tenant’s settings were saved by someone else since they were read.' : 'config.yaml changed on disk since it was read.'} Nothing was saved.{' '}
               <Button size="small" onClick={load}>Reload it</Button>, then stage your changes again.
             </p>
           )}
@@ -711,9 +811,11 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
           <SettingRow name="keep_going" label="Keep going" desc="What it may spend once turned on; at the cap it turns itself off. Turn it on from the sidebar." was={was(capPath, (v) => money(num(v)))}>
             <Stepper label="keep going cap" value={num(staged(capPath))} step={1} min={0} format={money} onChange={(n) => stage(capPath, n)} />
           </SettingRow>
-          <SettingRow name="max_runs" label="Parallel lanes" desc="How many agents may run at once on this machine." was={was(runsPath)}>
-            <Stepper label="parallel lanes" value={num(staged(runsPath))} step={1} min={1} format={String} onChange={(n) => stage(runsPath, n)} />
-          </SettingRow>
+          {source === 'file' && (
+            <SettingRow name="max_runs" label="Parallel lanes" desc="How many agents may run at once on this machine." was={was(runsPath)}>
+              <Stepper label="parallel lanes" value={num(staged(runsPath))} step={1} min={1} format={String} onChange={(n) => stage(runsPath, n)} />
+            </SettingRow>
+          )}
 
           <h2>Agents</h2>
           {AGENTS.map((a) => {
@@ -733,16 +835,20 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
           })}
           <SignInRows now={now} />
 
-          <h2>Forge</h2>
-          <SettingRow name="forge" label="Forge watcher" desc={
-            forge === undefined ? 'Reading the poll status…' : forge === 'unknown' ? 'Poll status is not available.' : forge.error ? (
-              <><StatusGlyph glyph="✗" tone="bad" label="Broken" /> {forge.error}</>
-            ) : (
-              <><StatusGlyph glyph={polled ? '●' : '○'} tone={polled ? 'ok' : 'idle'} label={polled ? 'Polling' : 'Not polled yet'} /> {polled ? `Polled ${polled} ago` : 'Not polled yet'} · every {pollEvery || 'unset'}</>
-            )
-          }>
-            <a className="sh-btn" href={href.settings('daemon')}>Configure</a>
-          </SettingRow>
+          {source === 'file' && (
+            <>
+              <h2>Forge</h2>
+              <SettingRow name="forge" label="Forge watcher" desc={
+                forge === undefined ? 'Reading the poll status…' : forge === 'unknown' ? 'Poll status is not available.' : forge.error ? (
+                  <><StatusGlyph glyph="✗" tone="bad" label="Broken" /> {forge.error}</>
+                ) : (
+                  <><StatusGlyph glyph={polled ? '●' : '○'} tone={polled ? 'ok' : 'idle'} label={polled ? 'Polling' : 'Not polled yet'} /> {polled ? `Polled ${polled} ago` : 'Not polled yet'} · every {pollEvery || 'unset'}</>
+                )
+              }>
+                <a className="sh-btn" href={href.settings('daemon')}>Configure</a>
+              </SettingRow>
+            </>
+          )}
 
           <h2>Merging</h2>
           {Object.keys(doc.repos).sort().map((r) => {
@@ -753,12 +859,13 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
               : v === 'after_approval'
                 ? 'Shepherd merges once a person approves and the checks hold.'
                 : 'A person approves each merge request.'
+            const over = overriddenAt(path).overridden
             return (
               <SettingRow
                 key={r}
                 name={`merge-${r}`}
                 label={<><code>{r}</code> {projectOf.has(r) && <span className="sh-setting-desc">in {projectOf.get(r)}</span>}</>}
-                desc={desc}
+                desc={over ? `${desc} Not in force: this tenant’s settings set it to ${show(over.value)}.` : desc}
                 was={was(path, (x) => (x === 'agent' ? 'By an agent' : x === 'after_approval' ? 'After approval' : 'By a person'))}
               >
                 <Menu label={`Merging for ${r}`} value={v as 'human' | 'after_approval' | 'agent'} options={[['human', 'By a person'], ['after_approval', 'After approval'], ['agent', 'By an agent']]} onPick={(x) => stage(path, x)} />
@@ -836,7 +943,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                         isProject && f.key.join('.') === 'repos' ? (
                           <RepoPicker key="repos" project={projectName} doc={doc} draft={draft} added={addedProjects} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
                         ) : (
-                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} />
+                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} {...overriddenAt([...scope.root, ...f.key])} />
                         ),
                       )}
                     </div>
@@ -860,13 +967,13 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
         </div>
       </div>
       {ops.length > 0 && (
-        <StagedBar preview={preview} risky={risky} problems={problems} count={ops.length} canWrite={doc.can_write} why={doc.why} busy={busy}
+        <StagedBar preview={preview} risky={risky} problems={problems} count={ops.length} canWrite={doc.can_write} why={doc.why} busy={busy} {...(source === 'tenant' ? { file: `tenant ${tenantDoc?.tenant ?? ''} settings` } : {})}
           onDiscard={() => onDraft({})} onSave={save} />
       )}
       <Confirm
         open={asking}
         title="Save changes that give agents more power?"
-        confirmLabel="Save and reload"
+        confirmLabel={source === 'tenant' ? 'Save' : 'Save and reload'}
         tone="warn"
         onCancel={() => setAsking(false)}
         onConfirm={() => attempt(risky.map((r) => r.path))}
