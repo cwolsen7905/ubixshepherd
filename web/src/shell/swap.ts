@@ -19,7 +19,7 @@ export function pageFor(open: Open): string | undefined {
     // A worker's lane and run have pages; its decisions, requests and repos fill the width of the list they sit in.
     if (open.kind === 'lane' || open.kind === 'mr') return href.workerLane(open.worker, open.id)
     if (open.kind === 'run') return href.workerLog(open.worker, open.id)
-    if (open.kind === 'repo') return withOpen(href.projects(), { ...open, full: true })
+    if (open.kind === 'repo') return withOpen(href.groups(), { ...open, full: true })
     if (open.kind === 'decision' || open.kind === 'request') return withOpen(href.inbox(), { ...open, full: true })
     return undefined
   }

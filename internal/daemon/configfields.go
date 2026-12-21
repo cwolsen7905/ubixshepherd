@@ -137,8 +137,7 @@ func configSections() []api.ConfigSection {
 		{ID: "web", Label: "Web", Root: []string{"web"}, Fields: describe(reflect.TypeFor[config.Web](), webMeta)},
 		{ID: "defaults", Label: "Defaults", Root: []string{"defaults"}, Fields: describe(reflect.TypeFor[config.Profile](), profileMeta)},
 		{ID: "repo", Label: "Repo profile", Root: []string{"repos"}, Many: true, Inherits: "defaults", Fields: describe(reflect.TypeFor[config.Profile](), profileMeta)},
-		// Groups were projects; the web still names the section by its old id.
-		{ID: "project", Label: "Group", Root: []string{"groups"}, Many: true, Fields: describe(reflect.TypeFor[config.Group](), groupMeta)},
+		{ID: "group", Label: "Group", Root: []string{"groups"}, Many: true, Fields: describe(reflect.TypeFor[config.Group](), groupMeta)},
 	}
 }
 

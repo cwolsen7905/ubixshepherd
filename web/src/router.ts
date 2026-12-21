@@ -39,11 +39,11 @@ type Page =
   | { page: 'timeline'; range?: TimelineRange; agent?: string }
   | { page: 'next'; focus?: number }
   | { page: 'artifacts'; repo?: number; lane?: number; run?: number; topic?: number }
-  | { page: 'history'; kind?: string; project?: string; q?: string }
+  | { page: 'history'; kind?: string; group?: string; q?: string }
   | { page: 'files'; repo?: number; lane?: number; ref?: string }
   | { page: 'rules'; view?: 'classifiers' | 'guardrails' }
-  | { page: 'projects' }
-  | { page: 'project'; name: string }
+  | { page: 'groups' }
+  | { page: 'group'; name: string }
   | { page: 'unassigned' }
   | { page: 'chat' }
   | { page: 'status' }
@@ -86,11 +86,20 @@ export function withOpen(hash: string, o: Open | undefined): string {
 
 /**
  * The hash the app shows for `hash`: the old Decisions page lives on as the Inbox filtered
- * to decisions, and `?d=` becomes an open inspector item.
+ * to decisions, and `?d=` becomes an open inspector item. Groups were called projects:
+ * `#/projects` and `#/projects/<name>` go to Groups, and History's `project` filter is
+ * its `group` filter, for one release.
  */
 export function canonical(hash: string): string {
   const bare = hash.replace(/^#/, '')
   const [path = '', query = ''] = bare.split('?')
+  if (path === '/projects' || path.startsWith('/projects/')) return `#/groups${path.slice('/projects'.length)}${query ? `?${query}` : ''}`
+  if (path === '/history' && new URLSearchParams(query).has('project')) {
+    const q = new URLSearchParams(query)
+    if (!q.has('group')) q.set('group', q.get('project') as string)
+    q.delete('project')
+    return `#/history?${q}`
+  }
   if (path !== '/decisions') return hash
   const q = new URLSearchParams(query)
   const d = Number(q.get('d'))
@@ -145,12 +154,12 @@ function parsePage(hash: string): Page {
     return { page: 'timeline', ...(tr ? { range: tr } : {}), ...(q.get('agent') ? { agent: q.get('agent') as string } : {}) }
   }
   let m: RegExpExecArray | null
-  if (path === '/projects') return { page: 'projects' }
+  if (path === '/groups') return { page: 'groups' }
   if (path === '/unassigned') return { page: 'unassigned' }
-  m = /^\/projects\/(.+)$/.exec(path)
+  m = /^\/groups\/(.+)$/.exec(path)
   if (m) {
     try {
-      return { page: 'project', name: decodeURIComponent(m[1] as string) }
+      return { page: 'group', name: decodeURIComponent(m[1] as string) }
     } catch {
       return { page: 'missing', path }
     }
@@ -177,7 +186,7 @@ function parsePage(hash: string): Page {
     return {
       page: 'history',
       ...(q.get('kind') ? { kind: q.get('kind') as string } : {}),
-      ...(q.get('project') ? { project: q.get('project') as string } : {}),
+      ...(q.get('group') ? { group: q.get('group') as string } : {}),
       ...(q.get('q') ? { q: q.get('q') as string } : {}),
     }
   }
@@ -200,7 +209,11 @@ function parsePage(hash: string): Page {
   if (path === '/guardrails') return { page: 'rules', view: 'guardrails' }
   if (path === '/chat') return { page: 'chat' }
   if (path === '/status') return { page: 'status' }
-  if (path === '/settings') return q.get('scope') ? { page: 'settings', scope: q.get('scope') as string } : { page: 'settings' }
+  if (path === '/settings') {
+    // A group's scope was a project's, for one release: project:<name> and new-project.
+    const scope = (q.get('scope') ?? '').replace(/^project:/, 'group:').replace(/^new-project$/, 'new-group')
+    return scope ? { page: 'settings', scope } : { page: 'settings' }
+  }
   m = /^\/lanes\/(\d+)$/.exec(path)
   if (m) return { page: 'lane', id: Number(m[1]) }
   m = /^\/runs\/(\d+)\/log$/.exec(path)
@@ -246,9 +259,9 @@ export const href = {
     for (const k of ['repo', 'lane', 'run', 'topic'] as const) if (o[k]) q.set(k, String(o[k]))
     return q.size ? `#/artifacts?${q}` : '#/artifacts'
   },
-  history: (o: { kind?: string; project?: string; q?: string } = {}) => {
+  history: (o: { kind?: string; group?: string; q?: string } = {}) => {
     const q = new URLSearchParams()
-    for (const k of ['kind', 'project', 'q'] as const) if (o[k]) q.set(k, o[k] as string)
+    for (const k of ['kind', 'group', 'q'] as const) if (o[k]) q.set(k, o[k] as string)
     return q.size ? `#/history?${q}` : '#/history'
   },
   /** A repo's files: `lane` is the lane whose worktree is read, `ref` a branch, tag or sha instead. */
@@ -262,8 +275,8 @@ export const href = {
   rules: () => '#/rules',
   classifiers: () => '#/classifiers',
   guardrails: () => '#/guardrails',
-  projects: () => '#/projects',
-  project: (name: string) => `#/projects/${encodeURIComponent(name)}`,
+  groups: () => '#/groups',
+  group: (name: string) => `#/groups/${encodeURIComponent(name)}`,
   unassigned: () => '#/unassigned',
   next: (item?: number) => (item ? `#/next?item=${item}` : '#/next'),
   chat: () => '#/',

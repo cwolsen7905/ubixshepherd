@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, CSRF_HEADER, deskQuestions, history, NetworkError, nextUp, projects, REQUEST_TIMEOUT, topics, waitingOnYou } from './client'
+import { api, ApiError, CSRF_HEADER, deskQuestions, history, NetworkError, nextUp, groups, REQUEST_TIMEOUT, topics, waitingOnYou } from './client'
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -76,7 +76,7 @@ describe('tolerant list reads', () => {
     expect(await waitingOnYou.list()).toMatchObject({ items: [], count: 0 })
     expect(await deskQuestions.list()).toEqual([])
     expect(await topics.list()).toEqual({ topics: [] })
-    expect(await projects.list()).toEqual({ projects: [] })
+    expect(await groups.list()).toEqual({ groups: [] })
     expect(await history.runs(1, 'x')).toMatchObject({ runs: [], agents: [], count: 0 })
     vi.stubGlobal('fetch', vi.fn(async () => json(null)))
     expect(await api.lanes(1)).toEqual([])

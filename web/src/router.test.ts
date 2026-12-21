@@ -13,10 +13,17 @@ describe('router', () => {
     expect(parse('#/decisions?d=9')).toEqual({ page: 'inbox', kind: 'decision', open: { kind: 'decision', id: 9 } })
     expect(canonical('#/decisions?d=9')).toBe('#/inbox?kind=decision&open=decision%3A9')
     expect(canonical('#/board')).toBe('#/board')
-    expect(parse(href.projects())).toEqual({ page: 'projects' })
-    expect(parse(href.project('shop'))).toEqual({ page: 'project', name: 'shop' })
-    expect(parse(href.project('a b/c'))).toEqual({ page: 'project', name: 'a b/c' })
+    expect(parse(href.groups())).toEqual({ page: 'groups' })
+    expect(parse(href.group('shop'))).toEqual({ page: 'group', name: 'shop' })
+    expect(parse(href.group('a b/c'))).toEqual({ page: 'group', name: 'a b/c' })
     expect(parse(href.unassigned())).toEqual({ page: 'unassigned' })
+    // groups were projects: the old addresses redirect for one release
+    expect(canonical('#/projects')).toBe('#/groups')
+    expect(canonical('#/projects/a%20b?open=repo%3A1')).toBe('#/groups/a%20b?open=repo%3A1')
+    expect(parse('#/projects/shop')).toEqual({ page: 'group', name: 'shop' })
+    expect(canonical('#/history?project=shop&q=x')).toBe('#/history?q=x&group=shop')
+    expect(parse('#/history?project=shop')).toEqual({ page: 'history', group: 'shop' })
+    expect(parse('#/settings?scope=project%3Ashop')).toEqual({ page: 'settings', scope: 'group:shop' })
     expect(parse(href.chat())).toEqual({ page: 'chat' })
     expect(href.status()).toBe('#/status')
     expect(parse(href.status())).toEqual({ page: 'status' })
@@ -111,7 +118,7 @@ describe('open=', () => {
 })
 
 describe('the view table', () => {
-  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Timeline', 'History', 'Projects', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
+  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Timeline', 'History', 'Groups', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
 
   it('lists every view in the nav, in the design order, each reaching its own route', () => {
     const items = NAV.flatMap((g) => g.items)
@@ -125,7 +132,7 @@ describe('the view table', () => {
 
   it('parses and round-trips the new routes', () => {
     expect(parse(href.history())).toEqual({ page: 'history' })
-    expect(parse(href.history({ kind: 'run', project: 'a b', q: 'login' }))).toEqual({ page: 'history', kind: 'run', project: 'a b', q: 'login' })
+    expect(parse(href.history({ kind: 'run', group: 'a b', q: 'login' }))).toEqual({ page: 'history', kind: 'run', group: 'a b', q: 'login' })
     expect(parse(href.files())).toEqual({ page: 'files' })
     expect(parse(href.files({ repo: 2, lane: 5, ref: 'dev' }))).toEqual({ page: 'files', repo: 2, lane: 5, ref: 'dev' })
     expect(parse('#/files?lane=x')).toEqual({ page: 'files' })

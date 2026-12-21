@@ -2,6 +2,6 @@
 .board-group .sh-group-h--status { text-transform: lowercase; }
 .board-group .sh-group-h--status .sh-group-h-n { text-transform: none; }
 
-/* The repo a card belongs to, under a project that holds more than one: a faint mono
-   tag on the card's badge line, so quiet projects stay quiet. */
+/* The repo a card belongs to, under a group that holds more than one: a faint mono
+   tag on the card's badge line, so quiet groups stay quiet. */
 .board-repo { font-family: var(--sh-mono); color: var(--sh-faint); }

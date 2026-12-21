@@ -188,7 +188,7 @@ describe('ErrorState and LoadingRows', () => {
 
 describe('ErrorState back link', () => {
   it('offers the way back beside Open status', () => {
-    render(<ErrorState what="Project x" back={{ href: '#/projects', label: 'All projects' }} />)
-    expect(screen.getByRole('link', { name: 'All projects' })).toHaveAttribute('href', '#/projects')
+    render(<ErrorState what="Group x" back={{ href: '#/groups', label: 'All groups' }} />)
+    expect(screen.getByRole('link', { name: 'All groups' })).toHaveAttribute('href', '#/groups')
   })
 })

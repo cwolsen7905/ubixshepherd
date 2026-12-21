@@ -92,7 +92,7 @@ func TestConfigReadShowsRawAndInherited(t *testing.T) {
 			keys = append(keys, sec.ID+":"+strings.Join(f.Key, "."))
 		}
 	}
-	for _, want := range []string{"repo:autonomy.push", "repo:standards", "repo:agent.model", "daemon:max_runs", "project:budget.amount"} {
+	for _, want := range []string{"repo:autonomy.push", "repo:standards", "repo:agent.model", "daemon:max_runs", "group:budget.amount"} {
 		found := false
 		for _, k := range keys {
 			found = found || k == want

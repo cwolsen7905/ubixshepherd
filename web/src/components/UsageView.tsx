@@ -38,7 +38,7 @@ export function counts(r: CardRow): string {
   return parts.join(' · ')
 }
 
-/** One breakdown card: By project, By agent or By model. */
+/** One breakdown card: By group, By agent or By model. */
 export function SpendCard({ title, rows, empty }: { title: string; rows: CardRow[]; empty: string }) {
   return (
     <section className="sh-spend-card" aria-label={title} data-component="SpendCard">

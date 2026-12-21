@@ -5,7 +5,7 @@
 // its CSRF token, read once from /v1/web/session.
 import type { TopicList, TopicUpdateBody, TopicView } from '../model/topic'
 import type {
-  AgentSignIn, ConfigChange, ConfigDoc, TenantSettingsDoc, TenantSettingsSaved, DeskQuestion, LaneFileNode, NextAddBody, NextItem, NextList, NextUpdateBody, ConfigPreview, ConfigSaved, Decision, DecisionView, Diagnosis, Feed, FixResult, LaneApproval, LaneApproved, LaneClosed, LaneDiff, LaneRecord, LaneReview, LaneShipped, LaneView, ProjectDetail, ProjectList, ProjectWork, Request, ReviewBots, RequestView, RunEvents, RunHistory, RunLog, RunView, SpendToday, Status, UpdateStatus, UsageStats, Waiting, WebSession,
+  AgentSignIn, ConfigChange, ConfigDoc, TenantSettingsDoc, TenantSettingsSaved, DeskQuestion, LaneFileNode, NextAddBody, NextItem, NextList, NextUpdateBody, ConfigPreview, ConfigSaved, Decision, DecisionView, Diagnosis, Feed, FixResult, LaneApproval, LaneApproved, LaneClosed, LaneDiff, LaneRecord, LaneReview, LaneShipped, LaneView, GroupDetail, GroupList, GroupWork, Request, ReviewBots, RequestView, RunEvents, RunHistory, RunLog, RunView, SpendToday, Status, UpdateStatus, UsageStats, Waiting, WebSession,
 } from './types'
 
 export class ApiError extends Error {
@@ -295,15 +295,15 @@ export const history = {
     ).then(normalizeRunHistory),
 }
 
-/** Projects with their lanes, runs, spend and brief; read-only. */
-export const projects = {
-  list: () => get<unknown>('/v1/projects').then((v): ProjectList => ({ ...asObject(v), projects: asList(asObject(v).projects) })),
-  one: (name: string) => get<ProjectDetail>(`/v1/projects/${encodeURIComponent(name)}`),
-  /** The repos that are in no project, as a project's detail. */
-  unassigned: () => get<ProjectDetail>('/v1/unassigned'),
-  /** A project's work matrices and drift; name null is the Unassigned group. */
+/** Groups with their lanes, runs, spend and brief; read-only. */
+export const groups = {
+  list: () => get<unknown>('/v1/groups').then((v): GroupList => ({ ...asObject(v), groups: asList(asObject(v).groups) })),
+  one: (name: string) => get<GroupDetail>(`/v1/groups/${encodeURIComponent(name)}`),
+  /** The repos that are in no group, as a group's detail. */
+  unassigned: () => get<GroupDetail>('/v1/unassigned'),
+  /** A group's work matrices and drift; name null is the Ungrouped group. */
   work: (name: string | null) =>
-    get<ProjectWork>(name === null ? '/v1/unassigned/work' : `/v1/projects/${encodeURIComponent(name)}/work`),
+    get<GroupWork>(name === null ? '/v1/unassigned/work' : `/v1/groups/${encodeURIComponent(name)}/work`),
 }
 
 /** Tokens and context sizes of the daemon's runs and desk turns over a range of local days ("2006-01-02", inclusive). */

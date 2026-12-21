@@ -7,10 +7,10 @@ import { useHistory } from '../state/history'
 import type { Range } from '../router'
 import { canDismiss, counts, countsText, GROUP_NAMES, latestRuns, type BoardItem, type Group } from '../model/board'
 import {
-  collapseKey, groupByProject, type ProjectGroup, readView, summaryText, workerLaneKey, writeView, type BoardView,
-} from '../model/projects'
-import { useProjectList } from '../state/projects'
-import { projectHref } from './Projects'
+  collapseKey, groupBoard, type BoardGroup, readView, summaryText, workerLaneKey, writeView, type BoardView,
+} from '../model/repoGroups'
+import { useGroupList } from '../state/groups'
+import { groupHref } from './Groups'
 import { useNow, useKeys } from '../hooks'
 import { go, href } from '../router'
 import { useLive, useSnapshot } from '../state/context'
@@ -24,7 +24,7 @@ import { GROUP_MARKS } from '../model/groups'
 import type { Tone } from '../model/marks'
 import { MrBadge } from '../components/MrBadge'
 import { GateBadge } from '../components/GateBadge'
-import '../styles/projects.css'
+import '../styles/groups.css'
 import '../styles/pages/board.css'
 import { WorkerLanes } from '../workers/lists'
 import './Board.css'
@@ -76,8 +76,8 @@ const rowGroup = (it: Row): RowGroup => it.row ?? it.group
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 
-/** A project with no open lane and nothing on the board has nothing to show: it folds. */
-const isQuiet = (g: ProjectGroup) => g.items.length === 0 && g.summary.open === 0
+/** A group with no open lane and nothing on the board has nothing to show: it folds. */
+const isQuiet = (g: BoardGroup) => g.items.length === 0 && g.summary.open === 0
 
 export interface DismissedControl {
   count: number
@@ -117,22 +117,22 @@ export function BoardPage({
   })
   const done = useMemo(() => finished(closed.data ?? [], rangeStart(range, now)), [closed.data, range, now])
 
-  const projects = useProjectList()
+  const groupList = useGroupList()
   const [view, setView] = useState<BoardView | null>(() => readView(window.localStorage))
-  const list = projects.data?.projects
-  const hasProjects = !!list?.some((p) => !p.unassigned)
-  /** A card names its repo when the project holds more than one: with a single repo the group already says which. */
-  const showRepoFor = (g: ProjectGroup): boolean => {
+  const list = groupList.data?.groups
+  const hasGroups = !!list?.some((p) => !p.unassigned)
+  /** A card names its repo when the group holds more than one: with a single repo the group already says which. */
+  const showRepoFor = (g: BoardGroup): boolean => {
     if (!g.unassigned) return (list?.find((p) => !p.unassigned && p.name === g.name)?.repos.length ?? 0) > 1
     return new Set(g.items.map((it) => it.repo)).size > 1
   }
-  const grouped = hasProjects && (view ?? 'grouped') === 'grouped'
-  const groups = useMemo(() => (grouped && list ? groupByProject(items, list) : []), [grouped, list, items])
+  const grouped = hasGroups && (view ?? 'grouped') === 'grouped'
+  const groups = useMemo(() => (grouped && list ? groupBoard(items, list) : []), [grouped, list, items])
   const [quietOpen, setQuietOpen] = useState(false)
   const quiet = useMemo(() => groups.filter(isQuiet), [groups])
   const active = useMemo(() => groups.filter((g) => !isQuiet(g)), [groups])
-  // Each project's lanes on workers, by worker and id, and all of them: those sit under
-  // their project, and the list below the groups keeps the rest.
+  // Each group's lanes on workers, by worker and id, and all of them: those sit under
+  // their group, and the list below the groups keeps the rest.
   const workerKeys = useMemo(() => new Map(groups.map((g) => [g.name, new Set(g.workerLanes.map(workerLaneKey))])), [groups])
   const groupedWorkerKeys = useMemo(() => new Set([...workerKeys.values()].flatMap((s) => [...s])), [workerKeys])
   const shown = grouped ? active.reduce((n, g) => n + g.items.length, 0) : items.length
@@ -183,7 +183,7 @@ export function BoardPage({
 
   let index = -1
   // In the flat view the group is gone, so a card names its repo whenever several
-  // repos are on the board; under a project the group already names a single repo.
+  // repos are on the board; under a group the group already names a single repo.
   const flatRepos = new Set(items.map((it) => it.repo).filter(Boolean)).size
   const flatShowRepo = flatRepos > 1
   const renderGroups = (its: Row[], showRepo: boolean) => {
@@ -287,10 +287,10 @@ export function BoardPage({
         <h1>Board</h1>
         <p className="page-sub">{summary || 'Nothing needs you right now.'}</p>
         <div className="page-actions">
-          {hasProjects && (
+          {hasGroups && (
             <span className="board-view" role="group" aria-label="View">
               <Chip kind="filter" selected={grouped} onClick={() => choose('grouped')}>
-                By project
+                By group
               </Chip>
               <Chip kind="filter" selected={!grouped} onClick={() => choose('flat')}>
                 Flat
@@ -313,45 +313,45 @@ export function BoardPage({
       )}
       {grouped
         ? active.map((g) => {
-            const id = `project-${g.unassigned ? 'unassigned' : g.name}`
+            const id = `repo-group-${g.unassigned ? 'unassigned' : g.name}`
             return (
-              <section key={g.name} className="board-project" aria-labelledby={id}>
+              <section key={g.name} className="board-repo-group" aria-labelledby={id}>
                 <GroupHeader
                   id={id}
-                  variant="project"
+                  variant="repo-group"
                   label={g.title}
                   meta={summaryText(g.summary, (n) => usd(n) || '$0.00')}
                   spend={(
-                    <button type="button" className="link-button" onClick={() => go(projectHref({ name: g.name, unassigned: g.unassigned }))}>
+                    <button type="button" className="link-button" onClick={() => go(groupHref({ name: g.name, unassigned: g.unassigned }))}>
                       Open
                     </button>
                   )}
                 />
-                <div className="project-group-body">
+                <div className="repo-group-body">
                   {g.items.length === 0
-                    ? g.workerLanes.length === 0 && <p className="project-group-empty faint">Nothing needs attention here.</p>
+                    ? g.workerLanes.length === 0 && <p className="repo-group-empty faint">Nothing needs attention here.</p>
                     : renderGroups(g.items as Row[], showRepoFor(g))}
-                  {g.workerLanes.length > 0 && <WorkerLanes only={workerKeys.get(g.name)} project={g.name} />}
+                  {g.workerLanes.length > 0 && <WorkerLanes only={workerKeys.get(g.name)} group={g.name} />}
                 </div>
               </section>
             )
           })
         : renderGroups(items, flatShowRepo)}
       {grouped && quiet.length > 0 && (
-        <section className="quiet-projects" aria-label="Quiet projects">
+        <section className="quiet-groups" aria-label="Quiet groups">
           <button
             type="button"
-            className="project-toggle"
+            className="group-toggle"
             aria-expanded={quietOpen}
             onClick={() => setQuietOpen((o) => !o)}
           >
             <span className="caret" aria-hidden="true">{quietOpen ? '▾' : '▸'}</span>
-            {quiet.length} quiet {quiet.length === 1 ? 'project' : 'projects'}
+            {quiet.length} quiet {quiet.length === 1 ? 'group' : 'groups'}
           </button>
           {quietOpen && (
             <ul className="quiet-list">
               {quiet.map((g) => {
-                const to = projectHref({ name: g.name, unassigned: g.unassigned })
+                const to = groupHref({ name: g.name, unassigned: g.unassigned })
                 return (
                   <li key={collapseKey(g)}>
                     <a href={to} onClick={(e) => { e.preventDefault(); go(to) }}>{g.title}</a>

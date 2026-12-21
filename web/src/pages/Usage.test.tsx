@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { act, render, screen, within } from '@testing-library/react'
 import type { RunHistory, SpendToday, Status, UsageStats } from '../api/types'
-import { agentRows, budgetUse, chartDays, chartModel, costliestRuns, heroSub, modelRows, projectOfRepo, projectRows, shortModel, usageWindow } from '../model/spend'
+import { agentRows, budgetUse, chartDays, chartModel, costliestRuns, heroSub, modelRows, groupOfRepo, groupRows, shortModel, usageWindow } from '../model/spend'
 import { CostliestList, SpendHero, dayNum, dayShort } from '../components/UsageView'
 import { LiveProvider } from '../state/context'
 import { Live, type Api, type Clock } from '../state/live'
@@ -86,8 +86,8 @@ describe('the usage spend model', () => {
     expect(models.find((r) => r.key === 'openrouter/moonshotai/kimi-k2')).toMatchObject({
       label: 'kimi-k2', title: 'openrouter/moonshotai/kimi-k2', usd: 3,
     })
-    const ofRepo = projectOfRepo([{ name: 'shop', repos: ['acme'], lanes: 0, running: 0, decisions: 0, requests: 0, waiting: 0, spend_today: 0 }])
-    expect(projectRows(stats, ofRepo).map((r) => [r.label, r.usd])).toEqual([['shop', 4.2], ['Unassigned', 0.5]])
+    const ofRepo = groupOfRepo([{ name: 'shop', repos: ['acme'], lanes: 0, running: 0, decisions: 0, requests: 0, waiting: 0, spend_today: 0 }])
+    expect(groupRows(stats, ofRepo).map((r) => [r.label, r.usd])).toEqual([['shop', 4.2], ['Ungrouped', 0.5]])
   })
 
   it('paints the chart lichen under 80% of the cap, lantern at it, broken at it', () => {
@@ -149,7 +149,7 @@ describe('the Usage page', () => {
         return new Response(JSON.stringify(stats), { status: 200 })
       }
       if (url.pathname === '/v1/status') return new Response(JSON.stringify({ ...status(), detail: { quota_holds: [{ agent: 'copilot', until: '2026-10-10T16:00:00Z' }] } }), { status: 200 })
-      if (url.pathname === '/v1/projects') return new Response(JSON.stringify({ projects: [] }), { status: 200 })
+      if (url.pathname === '/v1/groups') return new Response(JSON.stringify({ groups: [] }), { status: 200 })
       if (url.pathname === '/v1/history/runs') {
         return new Response(JSON.stringify({ runs: [], count: 0, cost_usd: 0, credits: 0, agents: [], lanes: [] }), { status: 200 })
       }

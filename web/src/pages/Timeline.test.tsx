@@ -233,7 +233,7 @@ describe('the Timeline view’s parts (VIEW-008)', () => {
     for (const g of ['?', '◆', '✗', '✓', '⌀']) expect(key).toHaveTextContent(g)
   })
 
-  it('draws the event marks on the track and the now line, groups by project, and the spend against the budget', async () => {
+  it('draws the event marks on the track and the now line, groups by group, and the spend against the budget', async () => {
     const { container } = await show()
     await waitFor(() => expect(container.querySelectorAll('a.tl-run').length).toBeGreaterThan(100))
     const glyphs = (sel: string) => [...container.querySelectorAll(sel)].map((e) => e.textContent)

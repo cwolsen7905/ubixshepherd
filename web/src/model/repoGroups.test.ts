@@ -1,35 +1,35 @@
 import type { BoardItem } from './board'
 import {
-  budgetUse, collapseKey, COLLAPSED_KEY, groupByProject, projectOfRepo, readCollapsed, readView, summaryText, VIEW_KEY,
+  budgetUse, collapseKey, COLLAPSED_KEY, groupBoard, groupOfRepo, readCollapsed, readView, summaryText, VIEW_KEY,
   workerLaneKey, writeCollapsed, writeView,
-} from './projects'
-import { project, unassigned } from '../test/fixtures'
+} from './repoGroups'
+import { group, unassigned } from '../test/fixtures'
 
 const item = (o: Partial<BoardItem>): BoardItem => ({
   key: 'k', group: 'working', name: 'lane', laneId: 1, repo: 'acme-api', detail: 'run 1', at: '2026-10-08T10:00:00Z', ...o,
 })
 
-describe('groupByProject', () => {
-  const list = [project({ name: 'shop', repos: ['acme-api'], lanes: 3, spend_today: 1.2 }), project({ name: 'web', repos: ['site'], lanes: 0, spend_today: 0 }), unassigned()]
+describe('groupBoard', () => {
+  const list = [group({ name: 'shop', repos: ['acme-api'], lanes: 3, spend_today: 1.2 }), group({ name: 'web', repos: ['site'], lanes: 0, spend_today: 0 }), unassigned()]
 
-  it('puts each item under its repo’s project, Unassigned last', () => {
+  it('puts each item under its repo’s group, Ungrouped last', () => {
     const items = [
       item({ key: 'a', repo: 'docs', laneId: 5 }),
       item({ key: 'b', repo: 'acme-api', group: 'needs', laneId: 2 }),
       item({ key: 'c', repo: 'acme-api', group: 'working', laneId: 3 }),
     ]
-    const groups = groupByProject(items, list)
-    expect(groups.map((g) => g.title)).toEqual(['shop', 'web', 'Unassigned'])
+    const groups = groupBoard(items, list)
+    expect(groups.map((g) => g.title)).toEqual(['shop', 'web', 'Ungrouped'])
     expect(groups[0]?.items.map((i) => i.key)).toEqual(['b', 'c'])
     expect(groups[0]?.summary).toEqual({ open: 3, running: 1, waiting: 1, spend: 1.2 })
     expect(groups[1]?.items).toEqual([])
     expect(groups[2]?.items.map((i) => i.key)).toEqual(['a'])
   })
 
-  it("puts a worker's lane under its project, counted as open, and keeps Unassigned's on the workers' list", () => {
+  it("puts a worker's lane under its group, counted as open, and keeps Ungrouped's on the workers' list", () => {
     const onWork = { worker: 'work', id: 4, name: 'fix-site', origin: 'gitlab.example.com/group/site', repo: 'site', online: true }
-    const groups = groupByProject([], [
-      project({ name: 'web', repos: ['site'], lanes: 0, spend_today: 0, worker_lanes: [onWork] }),
+    const groups = groupBoard([], [
+      group({ name: 'web', repos: ['site'], lanes: 0, spend_today: 0, worker_lanes: [onWork] }),
       unassigned({ lanes: 0, worker_lanes: [{ ...onWork, id: 5 }] }),
     ])
     expect(groups.map((g) => g.title)).toEqual(['web'])
@@ -38,26 +38,26 @@ describe('groupByProject', () => {
     expect(workerLaneKey(onWork)).toBe('work#4')
   })
 
-  it('treats a repo no project names as Unassigned, even before the daemon lists it', () => {
-    const groups = groupByProject([item({ repo: 'mystery' })], [project()])
-    expect(groups.map((g) => g.title)).toEqual(['shop', 'Unassigned'])
+  it('treats a repo no group names as Ungrouped, even before the daemon lists it', () => {
+    const groups = groupBoard([item({ repo: 'mystery' })], [group()])
+    expect(groups.map((g) => g.title)).toEqual(['shop', 'Ungrouped'])
     expect(groups[1]?.summary.spend).toBeNull()
   })
 
-  it('leaves Unassigned out when nothing is in it', () => {
-    const groups = groupByProject([], [project(), unassigned({ lanes: 0 })])
+  it('leaves Ungrouped out when nothing is in it', () => {
+    const groups = groupBoard([], [group(), unassigned({ lanes: 0 })])
     expect(groups.map((g) => g.title)).toEqual(['shop'])
   })
 
   it('counts a fixing broken lane as running', () => {
-    const groups = groupByProject([item({ group: 'broken', detail: 'pipeline failed, fixing' })], [project()])
+    const groups = groupBoard([item({ group: 'broken', detail: 'pipeline failed, fixing' })], [group()])
     expect(groups[0]?.summary.running).toBe(1)
   })
 })
 
-describe('projectOfRepo', () => {
-  it('names the project or the empty string', () => {
-    const of = projectOfRepo([project({ name: 'shop', repos: ['a'] }), unassigned({ repos: ['b'] })])
+describe('groupOfRepo', () => {
+  it('names the group or the empty string', () => {
+    const of = groupOfRepo([group({ name: 'shop', repos: ['a'] }), unassigned({ repos: ['b'] })])
     expect(of('a')).toBe('shop')
     expect(of('b')).toBe('')
   })

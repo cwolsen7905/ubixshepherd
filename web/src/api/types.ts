@@ -639,7 +639,7 @@ export interface ConfigDoc {
   effective: Record<string, unknown>
   defaults: ConfigProfile
   repos: Record<string, ConfigProfile>
-  projects: Record<string, { raw: Record<string, unknown>; effective: Record<string, unknown> }>
+  groups: Record<string, { raw: Record<string, unknown>; effective: Record<string, unknown> }>
   sections: ConfigSection[]
 }
 
@@ -663,10 +663,10 @@ export interface TenantSettingsSaved {
   apply_error?: string
 }
 
-/** A project's brief text with its author and approval; GET /v1/projects/{name}. */
-export interface ProjectBrief {
+/** A group's brief text with its author and approval; GET /v1/groups/{name}. */
+export interface GroupBrief {
   id: number
-  project: string
+  group: string
   text: string
   state: 'draft' | 'approved' | 'superseded' | string
   drafted_by: string
@@ -676,18 +676,18 @@ export interface ProjectBrief {
 }
 
 export interface BriefView {
-  project: string
-  approved?: ProjectBrief
+  group: string
+  approved?: GroupBrief
   /** Nanoseconds as a Go duration. */
   age?: number
   age_text?: string
   stale?: boolean
   max_age: number
-  pending?: ProjectBrief
+  pending?: GroupBrief
   caches?: { path: string; repo: string; recipe: string; note?: string }[]
 }
 
-export interface ProjectBudget {
+export interface GroupBudget {
   /** Dollars per period; 0 is no cap. */
   amount: number
   cap: 'soft' | 'hard' | string
@@ -696,8 +696,8 @@ export interface ProjectBudget {
   spent: number
 }
 
-/** A project, or the Unassigned group (unassigned, no name, no budget). */
-export interface ProjectSummary {
+/** A group, or the Ungrouped group (unassigned, no name, no budget). */
+export interface GroupSummary {
   name: string
   unassigned?: boolean
   repos: string[]
@@ -707,22 +707,22 @@ export interface ProjectSummary {
   requests: number
   waiting: number
   spend_today: number
-  budget?: ProjectBudget
-  /** On a controller: the repos its online workers hold that are in the project, matched by origin. */
-  worker_repos?: ProjectWorkerRepo[]
-  /** On a controller: the open lanes it stored for its workers that are in the project. */
-  worker_lanes?: ProjectWorkerLane[]
+  budget?: GroupBudget
+  /** On a controller: the repos its online workers hold that are in the group, matched by origin. */
+  worker_repos?: GroupWorkerRepo[]
+  /** On a controller: the open lanes it stored for its workers that are in the group. */
+  worker_lanes?: GroupWorkerLane[]
 }
 
 /** A repo a worker holds: the worker's own name for it and its normalised origin. */
-export interface ProjectWorkerRepo {
+export interface GroupWorkerRepo {
   worker: string
   name: string
   origin: string
 }
 
 /** An open lane on a worker, by the worker's own id; repo is the worker's name for it while online. */
-export interface ProjectWorkerLane {
+export interface GroupWorkerLane {
   worker: string
   id: number
   name: string
@@ -731,11 +731,11 @@ export interface ProjectWorkerLane {
   online: boolean
 }
 
-export interface ProjectList {
-  projects: ProjectSummary[]
+export interface GroupList {
+  groups: GroupSummary[]
 }
 
-export interface ProjectDetail extends ProjectSummary {
+export interface GroupDetail extends GroupSummary {
   open_lanes: LaneView[]
   runs: RunView[]
   pending_decisions: DecisionView[]
@@ -789,9 +789,9 @@ export interface WorkDrift {
   message: string
 }
 
-/** GET /v1/projects/{name}/work. */
-export interface ProjectWork {
-  project: string
+/** GET /v1/groups/{name}/work. */
+export interface GroupWork {
+  group: string
   repos: RepoWork[]
   drift: WorkDrift[]
 }

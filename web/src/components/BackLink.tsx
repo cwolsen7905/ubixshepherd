@@ -15,9 +15,9 @@ export function routeName(r: Route): string {
     case 'history': return 'History'
     case 'files': return 'Files'
     case 'rules': return r.view ? (currentItem(r)?.label ?? 'Rules') : 'Rules'
-    case 'projects': return 'Projects'
-    case 'project': return r.name
-    case 'unassigned': return 'Unassigned'
+    case 'groups': return 'Groups'
+    case 'group': return r.name
+    case 'unassigned': return 'Ungrouped'
     case 'chat': return 'Chat'
     case 'settings': return 'Settings'
     case 'status': return 'Status'

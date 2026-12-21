@@ -15,8 +15,8 @@ import { NextPage } from './pages/Next'
 import { LanePage } from './pages/Lane'
 import { LogPage } from './pages/Log'
 import { WorkerLanePage, WorkerLogPage } from './workers/panes'
-import { ProjectPage } from './pages/Project'
-import { ProjectsPage } from './pages/Projects'
+import { GroupPage } from './pages/Group'
+import { GroupsPage } from './pages/Groups'
 import { StatusPage } from './pages/Status'
 import { RunsPage } from './pages/Runs'
 import { SettingsPage } from './pages/Settings'
@@ -151,15 +151,15 @@ export function App() {
             }}
           />
         )}
-        {route.page === 'projects' && <ProjectsPage />}
-        {route.page === 'project' && <ProjectPage key={route.name} name={route.name} />}
-        {route.page === 'unassigned' && <ProjectPage key="unassigned" name={null} />}
+        {route.page === 'groups' && <GroupsPage />}
+        {route.page === 'group' && <GroupPage key={route.name} name={route.name} />}
+        {route.page === 'unassigned' && <GroupPage key="unassigned" name={null} />}
         {route.page === 'runs' && <RunsPage range={route.range} agent={route.agent} lane={route.lane} />}
         {route.page === 'timeline' && <TimelinePage range={route.range} agent={route.agent} />}
         {route.page === 'usage' && route.view === 'review-bots' && <ReviewBotsPage />}
         {route.page === 'usage' && route.view !== 'review-bots' && <UsagePage range={route.range} from={route.from} to={route.to} />}
         {route.page === 'inbox' && <InboxPage kind={route.kind} />}
-        {route.page === 'history' && <HistoryPage kind={route.kind} project={route.project} q={route.q} />}
+        {route.page === 'history' && <HistoryPage kind={route.kind} group={route.group} q={route.q} />}
         {route.page === 'files' && <FilesPage repo={route.repo} lane={route.lane} gitRef={route.ref} />}
         {route.page === 'rules' && !route.view && <RulesPage />}
         {route.page === 'rules' && route.view === 'classifiers' && <ClassifiersPage />}

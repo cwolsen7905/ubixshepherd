@@ -1,4 +1,4 @@
-/* The swarm timeline's chart: a Gantt of runs per lane, grouped by project. Only --sh-*
+/* The swarm timeline's chart: a Gantt of runs per lane, grouped by group. Only --sh-*
    tokens: an agent's bar takes its --sh-agent-* hue, the label the on-accent ink. The page's
    own head, controls and table are in pages/Timeline.css. */
 

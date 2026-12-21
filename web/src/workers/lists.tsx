@@ -1,5 +1,5 @@
 // The work on each worker, in the lists that show the controller's own: lanes on the Board,
-// repos on Projects, runs on Runs. Each row names its worker with a chip, and opens in the
+// repos on Groups, runs on Runs. Each row names its worker with a chip, and opens in the
 // side panel by the worker's name and its own id.
 import { useCallback, useMemo } from 'react'
 import type { RunView } from '../api/types'
@@ -55,11 +55,11 @@ function Problems({ workers }: { workers: WorkerWork[] }) {
 }
 
 /**
- * Each worker's open lanes, newest activity first. On the Board: under a project, `only`
- * names that project's lanes (by worker and id) and the list shows nothing when none is
+ * Each worker's open lanes, newest activity first. On the Board: under a group, `only`
+ * names that group's lanes (by worker and id) and the list shows nothing when none is
  * read; below the groups, `except` leaves out those already shown under one.
  */
-export function WorkerLanes({ globalKeys = false, only, except, project }: { globalKeys?: boolean; only?: Set<string>; except?: Set<string>; project?: string }) {
+export function WorkerLanes({ globalKeys = false, only, except, group }: { globalKeys?: boolean; only?: Set<string>; except?: Set<string>; group?: string }) {
   const work = useClusterWork()
   // What waits on the person comes up the link into the controller's own list.
   const waiting = useAttention()
@@ -86,11 +86,11 @@ export function WorkerLanes({ globalKeys = false, only, except, project }: { glo
   const keys = useListKeys(rows.length, enter, globalKeys)
   if (!work.controller || shown(work.workers).length === 0) return null
   if (only && rows.length === 0) return null
-  const headId = project === undefined ? 'worker-lanes-h' : `worker-lanes-h-${project}`
+  const headId = group === undefined ? 'worker-lanes-h' : `worker-lanes-h-${group}`
   return (
-    <section className="sh-worker-section" aria-labelledby={headId} data-component="WorkerLanes" data-project={project}>
-      <div role="heading" aria-level={project === undefined ? 2 : 3}>
-        <GroupHeader id={headId} label={project === undefined && except?.size ? 'On workers, in no project' : 'On workers'} hint={`${rows.length} open ${rows.length === 1 ? 'lane' : 'lanes'}`} />
+    <section className="sh-worker-section" aria-labelledby={headId} data-component="WorkerLanes" data-group={group}>
+      <div role="heading" aria-level={group === undefined ? 2 : 3}>
+        <GroupHeader id={headId} label={group === undefined && except?.size ? 'On workers, in no group' : 'On workers'} hint={`${rows.length} open ${rows.length === 1 ? 'lane' : 'lanes'}`} />
       </div>
       {!only && <Problems workers={work.workers} />}
       {rows.length === 0 && <p className="sh-worker-note">{except?.size ? 'No other open lane on a worker.' : 'No open lane on any worker.'}</p>}
@@ -124,7 +124,7 @@ export function WorkerLanes({ globalKeys = false, only, except, project }: { glo
   )
 }
 
-/** Each worker's repos, to see them and open a lane in one. On Projects. */
+/** Each worker's repos, to see them and open a lane in one. On Groups. */
 export function WorkerRepos({ globalKeys = false }: { globalKeys?: boolean }) {
   const work = useClusterWork()
   const now = useNow()

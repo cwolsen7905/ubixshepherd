@@ -48,17 +48,17 @@ describe('ListRow', () => {
 })
 
 describe('GroupHeader', () => {
-  it('has section, status and project variants', () => {
+  it('has section, status and group variants', () => {
     const { rerender, container } = render(<GroupHeader label="Answer" hint="4 waiting" warn />)
     expect(container.firstChild).toHaveClass('sh-group-h', 'sh-group-h--warn')
     expect(screen.getByText('4 waiting')).toHaveClass('sh-group-h-hint')
     rerender(<GroupHeader variant="status" glyph="✗" glyphTone="bad" label="broken" count={2} />)
     expect(container.querySelector('.sh-glyph--bad')).toHaveTextContent('✗')
     expect(container.firstChild).toHaveTextContent('broken2')
-    rerender(<GroupHeader variant="project" label="acme-api" meta="3 lanes" spend="$4.20 today" />)
-    expect(container.firstChild).toHaveClass('sh-project-h')
+    rerender(<GroupHeader variant="repo-group" label="acme-api" meta="3 lanes" spend="$4.20 today" />)
+    expect(container.firstChild).toHaveClass('sh-repo-group-h')
     expect(container.querySelector('b')).toHaveTextContent('acme-api')
-    expect(screen.getByText('$4.20 today')).toHaveClass('sh-project-h-spend')
+    expect(screen.getByText('$4.20 today')).toHaveClass('sh-repo-group-h-spend')
   })
 })
 
