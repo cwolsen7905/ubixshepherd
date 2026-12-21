@@ -103,6 +103,9 @@ type liveLink struct {
 	truncated int
 	daemonID  string
 	closeWith string
+	// replaced is set when another link from the worker took this one's place: the new
+	// link records the drop, in order, so this one's closing does not (noteUp).
+	replaced bool
 	// listed is set once the worker accepted the hello and the link was listed.
 	listed bool
 	// caps are the capabilities the worker's hello named; conn is the link, done ends with
@@ -498,6 +501,7 @@ func (s *Server) clusterLink(w http.ResponseWriter, r *http.Request) {
 		delete(s.cluster.links, m.Name)
 	}
 	why := l.closeWith
+	replaced := l.replaced
 	s.cluster.mu.Unlock()
 	if why != "" {
 		reason = why
@@ -505,12 +509,7 @@ func (s *Server) clusterLink(w http.ResponseWriter, r *http.Request) {
 	if len(reason) > 100 {
 		reason = reason[:100]
 	}
-	// Only a link that was listed (it got past the hello) has a drop to record.
-	// A takeover is represented by the replacing link's LinkUp; recording the
-	// old link's LinkDown from its goroutine can race and appear after it.
-	if l.listed && reason != "another link from this worker took over" {
-		s.noteLink(m.Name, api.LinkEvent{At: time.Now().UTC(), Kind: api.LinkDown, Why: reason})
-	}
+	s.noteClosed(m.Name, l.listed, replaced, reason)
 	conn.Close(websocket.StatusNormalClosure, reason)
 	ms.Seen(context.Background(), m.Name, time.Now())
 	s.Log.Info("worker link closed", "worker", m.Name, "why", reason)
@@ -563,13 +562,13 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	old := s.cluster.links[m.Name]
 	s.cluster.links[m.Name] = l
 	if old != nil {
-		old.closeWith = "another link from this worker took over"
+		old.closeWith, old.replaced = linkTakenOver, true
 	}
 	s.cluster.mu.Unlock()
 	if old != nil {
 		old.cancel()
 	}
-	s.noteLink(m.Name, api.LinkEvent{At: time.Now().UTC(), Kind: api.LinkUp, Version: hello.Version})
+	s.noteUp(m.Name, old != nil, hello.Version)
 	s.Log.Info("worker linked", "worker", m.Name, "version", hello.Version, "api_level", hello.APILevel)
 
 	frames := make(chan api.LinkFrame)
@@ -631,6 +630,28 @@ func (s *Server) noteLink(name string, e api.LinkEvent) {
 		h = h[:api.MaxLinkHistory]
 	}
 	s.cluster.history[name] = h
+}
+
+// linkTakenOver is why a link closes when another from the same worker replaces it.
+const linkTakenOver = "another link from this worker took over"
+
+// noteUp records a link coming up. One that replaced another records the old one's drop
+// first, here and in order: the old link's own closing runs on its goroutine and could
+// land after the new link's up, so it records nothing (noteClosed).
+func (s *Server) noteUp(name string, replaced bool, version string) {
+	now := time.Now().UTC()
+	if replaced {
+		s.noteLink(name, api.LinkEvent{At: now, Kind: api.LinkDown, Why: linkTakenOver})
+	}
+	s.noteLink(name, api.LinkEvent{At: now, Kind: api.LinkUp, Version: version})
+}
+
+// noteClosed records a link's drop as it closes: only for a link that was listed (it got
+// past the hello), and not for one replaced by another, whose drop noteUp recorded.
+func (s *Server) noteClosed(name string, listed, replaced bool, reason string) {
+	if listed && !replaced {
+		s.noteLink(name, api.LinkEvent{At: time.Now().UTC(), Kind: api.LinkDown, Why: reason})
+	}
 }
 
 // forgetLinks drops a worker's link history, when it is removed and when it is added

@@ -671,3 +671,22 @@ func TestControllerKeepsAWorkersLinksAndDrops(t *testing.T) {
 		t.Fatalf("history after remove and add: %+v", mb.History)
 	}
 }
+
+// A link that takes over from another records the old one's drop before its own up, and
+// the old link's closing, which runs later on its own goroutine, records nothing.
+func TestTakeoverRecordsTheDropBeforeTheLink(t *testing.T) {
+	s := &Server{}
+	s.noteUp("work", false, "0.9.0")
+	s.noteUp("work", true, "0.9.1")
+	s.noteClosed("work", true, true, linkTakenOver)
+	// A link that never got past the hello records nothing either.
+	s.noteClosed("work", false, false, "no hello")
+	h := s.cluster.history["work"]
+	if len(h) != 3 || h[0].Kind != api.LinkUp || h[0].Version != "0.9.1" || h[1].Kind != api.LinkDown || h[1].Why != linkTakenOver || h[2].Version != "0.9.0" {
+		t.Fatalf("history, newest first: %+v", h)
+	}
+	s.noteClosed("work", true, false, "dropped")
+	if h := s.cluster.history["work"]; h[0].Kind != api.LinkDown || h[0].Why != "dropped" {
+		t.Fatalf("a plain drop: %+v", h[0])
+	}
+}
