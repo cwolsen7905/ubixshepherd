@@ -157,8 +157,10 @@ read as a file, a closed lane) is 400.
 The history reads walk git's history from the read's commit and follow no rename: a path's
 commits are those that changed what is at that path now. `last-commits` walks the history
 once for the whole directory and stops when every entry is found, or after 5000 commits or
-10 seconds, when it answers `partial` with the entries it found. A whole answer is kept in
-memory by commit and path, since a commit's history never changes.
+10 seconds, when it answers `partial` with the entries it found. At most two walks run at
+once on a daemon, and reads of one directory at one commit share a walk. A whole answer is
+kept in memory by commit and path, since a commit's history never changes; a partial one is
+kept for a minute.
 
 A repo or lane of another tenant answers as one that does not exist. Through a
 controller, `GET /v1/cluster/workers/{name}/read/repos/{id}/files?...` is the worker's own

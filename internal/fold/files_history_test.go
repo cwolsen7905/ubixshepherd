@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // historyFixture is the fixture with a few commits on the local main after init:
@@ -103,16 +105,16 @@ func TestLastCommits(t *testing.T) {
 	}
 	// A whole answer is kept for the next read of that commit and path.
 	lastCommitsCache.Lock()
-	_, kept := lastCommitsCache.byKey[src.Dir+"\x00"+src.Commit+"\x00src"]
+	kept, ok := lastCommitsCache.byKey[src.Dir+"\x00"+src.Commit+"\x00src"]
 	lastCommitsCache.Unlock()
-	if !kept {
+	if !ok || !kept.until.IsZero() {
 		t.Fatal("a whole answer was not cached")
 	}
 	if _, err := LastCommits(ctx, src, "src/a.go"); !errors.Is(err, ErrRefused) {
 		t.Fatalf("a file: %v", err)
 	}
 
-	// A walk that stops early says so, and is not cached.
+	// A walk that stops early says so, and is kept only for a while.
 	old := lastCommitsScan
 	lastCommitsScan = 1
 	t.Cleanup(func() { lastCommitsScan = old })
@@ -123,9 +125,56 @@ func TestLastCommits(t *testing.T) {
 	if part.Entries["x.md"].Subject != "add docs/x.md" || part.Partial {
 		t.Fatalf("docs in one commit: %+v", part)
 	}
-	part, err = LastCommits(ctx, FileSource{Dir: src.Dir, Ref: "main~1", Commit: gitT(t, src.Dir, "rev-parse", "main~1")}, "")
+	older := FileSource{Dir: src.Dir, Ref: "main~1", Commit: gitT(t, src.Dir, "rev-parse", "main~1")}
+	part, err = LastCommits(ctx, older, "")
 	if err != nil || !part.Partial || part.Entries["docs"].Subject != "add docs/x.md" || len(part.Entries) != 1 {
 		t.Fatalf("root in one commit: %+v %v", part, err)
+	}
+	lastCommitsCache.Lock()
+	kept = lastCommitsCache.byKey[older.Dir+"\x00"+older.Commit+"\x00"]
+	lastCommitsCache.Unlock()
+	if !kept.d.Partial || kept.until.IsZero() || time.Until(kept.until) > partialKeep {
+		t.Fatalf("a partial answer is kept for a while: %+v", kept)
+	}
+}
+
+// Reads of one directory at once share one walk, and wait for it.
+func TestLastCommitsShareAWalk(t *testing.T) {
+	_, src := historyFixture(t)
+	// Hold both walk slots, so the reads queue on one flight until they are let go.
+	lastCommitsWalks <- struct{}{}
+	lastCommitsWalks <- struct{}{}
+	var wg sync.WaitGroup
+	got := make([]DirCommits, 5)
+	for i := range got {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got[i], _ = LastCommits(context.Background(), src, "docs")
+		}()
+	}
+	key := src.Dir + "\x00" + src.Commit + "\x00docs"
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		lastCommitsCache.Lock()
+		_, flying := lastCommitsCache.flight[key]
+		lastCommitsCache.Unlock()
+		if flying || time.Now().After(deadline) {
+			break
+		}
+	}
+	// A reader that gives up while it waits gets its context's error.
+	gone, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := LastCommits(gone, src, "docs"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a reader gone while it waits: %v", err)
+	}
+	<-lastCommitsWalks
+	<-lastCommitsWalks
+	wg.Wait()
+	for i, d := range got {
+		if d.Entries["x.md"].Subject != "add docs/x.md" {
+			t.Fatalf("read %d: %+v", i, d)
+		}
 	}
 }
 

@@ -135,34 +135,107 @@ type DirCommits struct {
 var lastCommitsScan = 5000
 
 // lastCommitsCache keeps answers by repo directory, commit and path: a commit's history
-// never changes, so an answer is good for as long as it is kept. It holds at most
-// lastCommitsKeep answers, dropping the oldest first.
+// never changes, so a whole answer is good for as long as it is kept, and a partial one
+// for partialKeep, so a directory too deep to walk is not walked again on every read. It
+// holds at most lastCommitsKeep answers, dropping the oldest first. flight is the walks
+// under way, by the same key: a read of a key being walked waits for that walk.
 var lastCommitsCache = struct {
 	sync.Mutex
-	order []string
-	byKey map[string]DirCommits
-}{byKey: map[string]DirCommits{}}
+	order  []string
+	byKey  map[string]lastKept
+	flight map[string]*lastFlight
+}{byKey: map[string]lastKept{}, flight: map[string]*lastFlight{}}
 
-const lastCommitsKeep = 256
+type lastKept struct {
+	d DirCommits
+	// until is when a partial answer stops being served; zero for a whole one.
+	until time.Time
+}
+
+type lastFlight struct {
+	done chan struct{}
+	d    DirCommits
+	err  error
+}
+
+const (
+	lastCommitsKeep = 256
+	partialKeep     = time.Minute
+)
+
+// lastCommitsWalks bounds the walks that run at once, across every repo: a read past it
+// waits for one to end.
+var lastCommitsWalks = make(chan struct{}, 2)
 
 // LastCommits finds the last commit that touched each entry of the directory p ("" the
-// root) at src, in one walk of the history that stops when every entry is found. A
-// whole answer is cached; a partial one is not.
+// root) at src, in one walk of the history that stops when every entry is found. At most
+// two walks run at once, one a key; answers are cached (lastCommitsCache).
 func LastCommits(ctx context.Context, src FileSource, p string) (DirCommits, error) {
 	list, err := ListFiles(ctx, src, p)
 	if err != nil {
 		return DirCommits{}, err
 	}
-	p = list.Path
-	key := src.Dir + "\x00" + src.Commit + "\x00" + p
-	lastCommitsCache.Lock()
-	hit, ok := lastCommitsCache.byKey[key]
-	lastCommitsCache.Unlock()
-	if ok {
-		hit.FileSource = src
-		return hit, nil
+	key := src.Dir + "\x00" + src.Commit + "\x00" + list.Path
+	c := &lastCommitsCache
+	c.Lock()
+	if hit, ok := c.byKey[key]; ok && (hit.until.IsZero() || time.Now().Before(hit.until)) {
+		c.Unlock()
+		hit.d.FileSource = src
+		return hit.d, nil
 	}
+	if f := c.flight[key]; f != nil {
+		c.Unlock()
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return DirCommits{}, ctx.Err()
+		}
+		if f.err != nil {
+			return DirCommits{}, f.err
+		}
+		d := f.d
+		d.FileSource = src
+		return d, nil
+	}
+	f := &lastFlight{done: make(chan struct{})}
+	c.flight[key] = f
+	c.Unlock()
+	defer func() {
+		c.Lock()
+		delete(c.flight, key)
+		if f.err == nil {
+			kept := lastKept{d: f.d}
+			if f.d.Partial {
+				kept.until = time.Now().Add(partialKeep)
+			}
+			if _, ok := c.byKey[key]; !ok {
+				c.order = append(c.order, key)
+				if len(c.order) > lastCommitsKeep {
+					delete(c.byKey, c.order[0])
+					c.order = c.order[1:]
+				}
+			}
+			c.byKey[key] = kept
+		}
+		c.Unlock()
+		close(f.done)
+	}()
+	select {
+	case lastCommitsWalks <- struct{}{}:
+	case <-ctx.Done():
+		f.err = ctx.Err()
+		return DirCommits{}, f.err
+	}
+	// The walk is for every read waiting on it, so one reader going away does not end it:
+	// historyTimeout does.
+	f.d, f.err = walkLastCommits(context.WithoutCancel(ctx), src, list)
+	<-lastCommitsWalks
+	return f.d, f.err
+}
 
+// walkLastCommits is LastCommits' walk of the history of the directory list.
+func walkLastCommits(ctx context.Context, src FileSource, list FileList) (DirCommits, error) {
+	p := list.Path
 	out := DirCommits{FileSource: src, Path: p, Entries: map[string]CommitInfo{}}
 	want := map[string]bool{}
 	for _, e := range list.Entries {
@@ -177,7 +250,7 @@ func LastCommits(ctx context.Context, src FileSource, p string) (DirCommits, err
 	var cur CommitInfo
 	seen := 0
 	args := append(historyArgs(src, "--name-only", "-n", strconv.Itoa(lastCommitsScan)), pathspec(p)...)
-	_, err = git.Lines(ctx, src.Dir, func(line string) bool {
+	_, err := git.Lines(ctx, src.Dir, func(line string) bool {
 		if rec, ok := strings.CutPrefix(line, "\x1e"); ok {
 			cur, _ = parseCommit(rec)
 			seen++
@@ -202,18 +275,6 @@ func LastCommits(ctx context.Context, src FileSource, p string) (DirCommits, err
 		return DirCommits{}, err
 	case len(out.Entries) < len(want) && seen >= lastCommitsScan:
 		out.Partial = true
-	}
-	if !out.Partial {
-		lastCommitsCache.Lock()
-		if _, ok := lastCommitsCache.byKey[key]; !ok {
-			lastCommitsCache.order = append(lastCommitsCache.order, key)
-			if len(lastCommitsCache.order) > lastCommitsKeep {
-				delete(lastCommitsCache.byKey, lastCommitsCache.order[0])
-				lastCommitsCache.order = lastCommitsCache.order[1:]
-			}
-		}
-		lastCommitsCache.byKey[key] = out
-		lastCommitsCache.Unlock()
 	}
 	return out, nil
 }
