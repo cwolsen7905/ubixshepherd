@@ -49,6 +49,7 @@ const ALL_PAGES = [
   ['inbox-mr-changes', '#/inbox?open=mr%3A1/changes'],
   ['inbox-mr-page', '#/inbox?open=mr%3A1/full'],
   ['inbox-decision', '#/inbox?open=decision%3A5'],
+  ['inbox-question', '#/inbox?open=question%3A2'],
   ['decision-page', '#/inbox?open=decision%3A5/full'],
   // Artifacts: the list, a plan kept local, an image, a committed code file, an undecided one.
   ['artifacts', '#/artifacts'],

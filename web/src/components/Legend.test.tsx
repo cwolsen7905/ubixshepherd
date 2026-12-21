@@ -6,9 +6,9 @@ describe('Legend', () => {
   it('renders one dd per event', () => {
     render(<Legend />)
     
-    // Ten status glyphs, then the 26 feed events
+    // Ten status glyphs, then the 28 feed events
     const dds = screen.getAllByRole('definition')
-    expect(dds).toHaveLength(10 + 26)
+    expect(dds).toHaveLength(10 + 28)
   })
   
   it('says what each glyph means in its own words', () => {

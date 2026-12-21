@@ -59,3 +59,26 @@ describe('Yes and No buttons', () => {
     expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
   })
 })
+
+describe('A question with options under its message', () => {
+  const shaped: DeskQuestion = { ...q, id: 9, text: 'Is lane 841 still needed?', options: ['Close it', 'Keep it'], recommendation: 'Close it' }
+  it('shows them numbered with the recommendation marked, and sends the picked one as the reply', async () => {
+    const send = vi.fn(async () => true)
+    const replied = vi.fn()
+    render(<QuestionActions q={shaped} thread={{ send } as unknown as DeskThread} onCleared={() => {}} onReplied={replied} />)
+    const radios = screen.getAllByRole('radio')
+    expect(radios.map((r) => r.textContent)).toEqual(['1Close it (recommended)', '2Keep it'])
+    expect(screen.getByText('Recommended: Close it')).toBeInTheDocument()
+    // No Yes and No beside options, and nothing to send before a pick.
+    expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Pick an option' })).toBeDisabled()
+    await userEvent.click(radios[1] as HTMLElement)
+    await userEvent.click(screen.getByRole('button', { name: 'Send “Keep it”' }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith('Keep it', null, 9))
+    expect(replied).toHaveBeenCalled()
+  })
+  it('still offers Reply here for the person\'s own words', () => {
+    render(<QuestionActions q={shaped} thread={{ send: async () => true } as unknown as DeskThread} onCleared={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Reply here' })).toBeInTheDocument()
+  })
+})

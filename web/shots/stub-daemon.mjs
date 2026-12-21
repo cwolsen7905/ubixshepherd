@@ -975,9 +975,9 @@ http.createServer((req, res) => {
     const s = u.searchParams.get('state')
     const qs = [
       { id: 1, workspace_id: 1, turn: 6, text: 'How is the login MR doing?', state: 'answered', answered_turn: 10, created: ago(42) },
-      { id: 2, workspace_id: 1, turn: 11, text: 'Should we bump the Go minor version in acme-infra?', state: s === 'answered' ? 'answered' : 'open', created: ago(2) },
+      { id: 2, workspace_id: 1, turn: 11, text: 'Should we bump the Go minor version in acme-infra?', options: ['Bump it now', 'Wait for the next release', 'Pin it and look again next month'], recommendation: 'Bump it now', state: s === 'answered' ? 'answered' : 'open', created: ago(2) },
     ]
-    return json(res, s === 'answered' ? qs.filter((q) => q.state === 'answered') : qs.filter((q) => q.state === 'open' || !s))
+    return json(res, { questions: s === 'answered' ? qs.filter((q) => q.state === 'answered') : qs.filter((q) => q.state === 'open' || !s) })
   }
 
   // GET /v1/topics: conversation topics.

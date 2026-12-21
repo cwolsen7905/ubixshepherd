@@ -4,6 +4,7 @@ import { deskQuestions } from '../api/client'
 import { isYesNo } from './reply'
 import { DeskThread } from '../state/desk'
 import { Button, EmptyState, IdChip, ListRow } from '../ui'
+import { DecisionOptions } from '../ui/DecisionOptions'
 
 /**
  * Reply here and Skip under a desk message that asked the person something. Reply opens an
@@ -11,9 +12,11 @@ import { Button, EmptyState, IdChip, ListRow } from '../ui'
  * whatever the words say. Skip, Mark answered or the desk's question_answer also clear it.
  */
 function QuestionActions({
-  q, thread, topicId = null, onCleared, onReplied,
+  q, thread, topicId = null, onCleared, onReplied, withOptions = true,
 }: {
   q: DeskQuestion
+  /** Show the question's options as chips; off where the whole question is shown above. */
+  withOptions?: boolean
   thread: DeskThread
   topicId?: number | null
   /** Called once the question is no longer open (answered or skipped). */
@@ -22,6 +25,11 @@ function QuestionActions({
   onReplied?: () => void
 }) {
   const [replying, setReplying] = useState(false)
+  // A question with options answers like a decision's card: pick one, then send it.
+  const options = q.state === 'open' && withOptions ? q.options ?? [] : []
+  const rec = q.recommendation?.trim()
+  const recommended = rec && options.some((o) => o.trim() === rec) ? rec : undefined
+  const [choice, setChoice] = useState('')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -45,7 +53,7 @@ function QuestionActions({
     }
   }
   // One click answers as a typed reply would: the same turn, linked to this question.
-  const quick = async (word: 'Yes' | 'No') => {
+  const quick = async (word: string) => {
     if (busy || q.state !== 'open') return
     setBusy(true)
     setProblem(null)
@@ -71,9 +79,18 @@ function QuestionActions({
     <div className="sh-question" role="group" aria-label={`Question ${q.id} is waiting on you`}>
       <span className="sh-question-flag">? Waiting on you</span>
       <IdChip kind="question" id={q.id} />
+      {!replying && options.length > 0 && (
+        <div className="sh-question-options">
+          <DecisionOptions options={options} recommended={recommended} picked={choice} onPick={setChoice} label={`Options for question ${q.id}`} />
+          {rec && <span className="sh-question-rec">Recommended: {rec}</span>}
+          <Button size="small" variant="attention" onClick={() => void quick(choice)} disabled={busy || !choice}>
+            {choice ? `Send “${choice.length > 24 ? choice.slice(0, 23) + '…' : choice}”` : 'Pick an option'}
+          </Button>
+        </div>
+      )}
       {!replying && (
         <>
-          {q.state === 'open' && isYesNo(q.text) && (
+          {q.state === 'open' && options.length === 0 && isYesNo(q.text) && (
             <>
               <Button size="small" onClick={() => void quick('Yes')} disabled={busy}>
                 Yes
@@ -144,8 +161,10 @@ function QuestionActions({
  * one leaves the empty state. A reply the desk accepts clears its question the same way.
  */
 export function QuestionList({
-  questions, selected = null, thread, topicId = null, onCleared, onSelected,
+  questions, selected = null, thread, topicId = null, onCleared, onSelected, withOptions = true,
 }: {
+  /** Show each question's options under its row (off when the lit one is shown whole above). */
+  withOptions?: boolean
   /** The questions as read from the daemon; the open ones list. */
   questions: DeskQuestion[]
   /** The question to light; the first open one when null or not in the list. */
@@ -211,7 +230,7 @@ export function QuestionList({
             selected={lit === q.id}
             onSelect={() => pick(q.id)}
           />
-          <QuestionActions q={q} thread={typeof thread === 'function' ? thread(q) : thread} topicId={topicId} onCleared={() => clear(q)} onReplied={() => clear(q)} />
+          <QuestionActions q={q} thread={typeof thread === 'function' ? thread(q) : thread} topicId={topicId} withOptions={withOptions} onCleared={() => clear(q)} onReplied={() => clear(q)} />
         </li>
       ))}
     </ul>

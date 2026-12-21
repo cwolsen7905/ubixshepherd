@@ -20,6 +20,12 @@ protocol) is listed under **Interface changes** in the release that makes it.
   asked, answered (with the person's words) or skipped is a line in the feed, so History's
   Answers lists desk questions beside decisions. See
   [docs/desk-questions.md](docs/desk-questions.md#never-lost-shepherd-records-what-the-desk-forgot).
+- **Desk questions answer like decisions in the web UI.** A question opened from the Inbox
+  or the counter shows as a decision does: its id, the numbered options with the desk's
+  recommendation marked, and a box for your own words; `1` to `9` pick, Cmd+Enter sends and
+  the next waiting item opens. Under the desk's message, a question with options shows them
+  as chips with a send button. History's Answers lists desk questions asked and answered,
+  by their `Q` ids. See [docs/desk-questions.md](docs/desk-questions.md#web).
 - **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Groups,
   Repos, Agents, Workers, Users, and Review bots and merging, each at its own address
   (`#/settings/<page>`), listed under Settings in the sidebar while one is open. Every page
