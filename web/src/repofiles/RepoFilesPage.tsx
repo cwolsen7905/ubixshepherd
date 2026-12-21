@@ -248,7 +248,10 @@ function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker
         )}
       </>
     )
-  } else if (shown.data?.kind === 'file') body = <FileView t={t} file={shown.data.file} fileHref={fileHref} readSvg={readSvg} />
+  } else if (shown.data?.kind === 'file') {
+    const file = shown.data.file
+    body = <FileView key={`${file.path}|${file.commit}|${t.ref ?? ''}|${t.lane ?? ''}|${t.line ?? ''}`} t={t} file={file} fileHref={fileHref} readSvg={readSvg} />
+  }
 
   const lastGot = last ? (last.error ? { error: last.error } : { data: last.data ?? null }) : undefined
   return (

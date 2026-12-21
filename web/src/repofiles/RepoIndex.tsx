@@ -48,16 +48,33 @@ type Last = Record<string, { ref?: string; commit?: CommitInfo | null; why?: str
 
 const AT_ONCE = 4
 
+type ReadTarget = { worker?: string; id: number }
+
+function rowKey(r: Row): string {
+  return `${r.name}#${r.workspace ?? ''}`
+}
+
+function readTarget(r: Row): ReadTarget | null {
+  if (r.here) return { id: r.here.id }
+  const worker = r.workers.find((w) => w.online)
+  return worker ? { worker: worker.worker, id: worker.repoId } : null
+}
+
+function readTargetKey(r: Row): string {
+  const target = readTarget(r)
+  return target ? `${target.worker ?? 'here'}#${target.id}` : 'none'
+}
+
 function useLastCommits(rows: Row[]): Last {
   const [last, setLast] = useState<Last>({})
-  const keys = rows.map((r) => `${r.name}#${r.workspace ?? ''}`).join('\n')
+  const keys = rows.map((r) => `${rowKey(r)}#${readTargetKey(r)}`).join('\n')
   useEffect(() => {
     let live = true
     const todo = rows.slice()
     const one = async () => {
       for (let r = todo.shift(); r && live; r = todo.shift()) {
-        const key = `${r.name}#${r.workspace ?? ''}`
-        const on = r.here ? { worker: undefined, id: r.here.id } : r.workers.find((w) => w.online) ? { worker: r.workers.find((w) => w.online)?.worker, id: r.workers.find((w) => w.online)?.repoId ?? 0 } : null
+        const key = rowKey(r)
+        const on = readTarget(r)
         if (!on) {
           setLast((l) => ({ ...l, [key]: { why: 'no online worker holds it' } }))
           continue
@@ -74,7 +91,7 @@ function useLastCommits(rows: Row[]): Last {
     return () => {
       live = false
     }
-    // The keys name every row read.
+    // The keys name every row read and the target used to read it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys])
   return last
