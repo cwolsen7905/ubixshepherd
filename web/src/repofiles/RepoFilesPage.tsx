@@ -1,20 +1,22 @@
 // A repo's files, read-only: `#/repos/<repo>/files/<path>`, or a worker's repo under
-// `#/workers/<name>/repos/...`. A directory lists its entries with its readme rendered under
-// them, as forges show it; a markdown file is rendered, any other text file numbered and
-// lightly highlighted. Loaded on its own, so its libraries never weigh on the board.
+// `#/workers/<name>/repos/...`, laid out as a forge shows a repo: a header with where and at
+// what it is read, the path with the commit that last changed it, then a directory's entries
+// (each with its last commit) and readme, or a file with its toolbar. History and Search are
+// views of the same address. Loaded on its own, so its libraries never weigh on the board.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { go, href as routes, type RepoFilesTarget } from '../router'
 import { useSnapshot } from '../state/context'
 import { BackLink, pageExit } from '../components/BackLink'
-import { PageHeader } from '../ui/PageHeader'
-import { Button, EmptyState, ErrorState, ListRow, LoadingRows, Tabs } from '../ui'
-import { useListKeys } from '../workers/parts'
+import { PageHeader, PageTabs, pageTabIds } from '../ui/PageHeader'
+import { EmptyState, ErrorState, LoadingRows } from '../ui'
 import { useClusterWork, workerOf } from '../workers/work'
-import { FilesError, isDirectoryRefusal, listDir, listRepos, readFile, routeRead, type FileEntry, type FileList, type FileRead, type ReadRoute, type RepoRef } from './api'
+import { FilesError, isDirectoryRefusal, lastCommits, listCommits, listDir, listRefs, listRepos, readFile, routeRead, searchRepo, type FileList, type FileRead, type ReadRoute, type RepoRef } from './api'
 import { useNow } from '../hooks'
 import { since } from '../format'
-import { bare, crumbs, isMarkdown, nameOf, pickReadme, sizeWords } from './paths'
-import { CodeView, MarkdownView } from './views'
+import { bare, dirOf, nameOf, pickReadme } from './paths'
+import { base, CommitLine, PathBar, RefPicker, SearchBox, short } from './parts'
+import { DirTable, HistoryList, SearchHits } from './listings'
+import { FileBody, FileView } from './FileView'
 
 type Shown =
   | { kind: 'dir'; list: FileList; readme?: FileRead | FilesError }
@@ -38,7 +40,7 @@ function useRead<T>(key: string, fn: () => Promise<T>): { key: string; data?: T;
   return got?.key === key ? got : undefined
 }
 
-type Header = (meta?: ReactNode, actions?: ReactNode) => ReactNode
+type Header = (meta?: ReactNode, actions?: ReactNode, tabs?: ReactNode) => ReactNode
 
 /**
  * Where the page reads: a worker named in the address, this daemon's own repo of that
@@ -69,7 +71,7 @@ export function RepoFilesPage(t: RepoFilesTarget) {
   if (!source || source.error) {
     return (
       <div className="page page-wide sh-repo-files" data-component="RepoFilesPage">
-        <PageHeader back={<BackLink />} {...pageExit(undefined)} handleEscape title={<Crumbs t={t} />} />
+        <PageHeader back={<BackLink />} {...pageExit(undefined)} handleEscape title={<Title t={t} />} />
         {source?.error ? <ErrorState what={`Where ${t.repo} is read`} error={source.error.message} /> : <LoadingRows />}
       </div>
     )
@@ -84,14 +86,15 @@ function Resolved({ t, worker, route }: { t: RepoFilesTarget; worker?: string; r
   const repo = matches.length === 1 ? matches[0] : undefined
   const on = worker ? ` on ${worker}` : ''
 
-  const header: Header = (meta, actions) => (
+  const header: Header = (meta, actions, tabs) => (
     <PageHeader
       back={<BackLink />}
       {...pageExit(undefined)}
       handleEscape
-      title={<Crumbs t={t} />}
+      title={<Title t={t} />}
       meta={meta}
       actions={actions}
+      tabs={tabs}
     />
   )
 
@@ -120,28 +123,35 @@ function Resolved({ t, worker, route }: { t: RepoFilesTarget; worker?: string; r
   return <Browse t={t} worker={worker} route={route} repo={repo as RepoRef} header={header} />
 }
 
-/** The repo, then each directory down to the path, each a link but the last. */
-function Crumbs({ t }: { t: RepoFilesTarget }) {
-  const parts = crumbs(t.path)
-  const at = { ...t, path: '' }
+/** The page's title: the repo's name, a link to its top once below it. */
+function Title({ t }: { t: RepoFilesTarget }) {
   return (
-    <span className="sh-repo-crumbs" data-component="RepoCrumbs">
-      {parts.length === 0 ? <span>{t.repo}</span> : <a href={routes.repoFiles(at)}>{t.repo}</a>}
-      {parts.map((c, i) => (
-        <span key={c.path}>
-          <span className="sh-repo-crumbs-sep" aria-hidden="true">/</span>
-          {i === parts.length - 1 ? <span>{c.name}</span> : <a href={routes.repoFiles({ ...t, path: `${c.path}/` })}>{c.name}</a>}
-        </span>
-      ))}
+    <span className="sh-repo-title" data-component="RepoTitle">
+      {t.path || t.view ? <a href={routes.repoFiles({ repo: t.repo, path: '', workspace: t.workspace, worker: t.worker, ref: t.ref, lane: t.lane })}>{t.repo}</a> : t.repo}
     </span>
   )
 }
 
+/** Where the read stands: the lane or ref it names. */
+function currentName(t: RepoFilesTarget, src?: { ref: string; lane?: string }): string {
+  if (t.lane) return t.lane
+  if (t.ref) return t.ref
+  return src?.ref ?? 'default branch'
+}
+
+const VIEWS = [
+  { id: 'files', label: 'Files' },
+  { id: 'history', label: 'History' },
+  { id: 'search', label: 'Search' },
+]
+
 function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker?: string; route?: ReadRoute; repo: RepoRef; header: Header }) {
   const at = useMemo(() => ({ ...(t.ref ? { ref: t.ref } : {}), ...(t.lane ? { lane: t.lane } : {}) }), [t.ref, t.lane])
   const wantDir = t.path === '' || t.path.endsWith('/')
-  const key = `${worker ?? ''}|${repo.id}|${t.path}|${t.ref ?? ''}|${t.lane ?? ''}`
-  const shown = useRead<Shown>(key, async () => {
+  const atKey = `${worker ?? ''}|${repo.id}|${t.ref ?? ''}|${t.lane ?? ''}`
+  const view = t.view ?? 'files'
+  const shown = useRead<Shown | null>(view === 'files' ? `${atKey}|${t.path}` : `none ${atKey}`, async () => {
+    if (view !== 'files') return null
     const dir = async (): Promise<Shown> => {
       const list = await listDir(worker, repo.id, bare(t.path), at)
       const r = pickReadme(list.entries)
@@ -156,6 +166,15 @@ function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker
       throw e
     }
   })
+  const isDir = shown?.data?.kind === 'dir'
+  const dirPath = shown?.data?.kind === 'dir' ? shown.data.list.path : wantDir || view !== 'files' ? bare(t.path) : ''
+  // The last commit of the path shown, its entries' last commits, and the refs: each its own read, so one slow or
+  // unsupported read never holds up the listing.
+  const last = useRead(view === 'files' ? `last ${atKey}|${bare(t.path)}` : 'last none', () => (view === 'files' ? listCommits(worker, repo.id, bare(t.path), at, 1).then((h) => h.commits[0] ?? null) : Promise.resolve(null)))
+  const entries = useRead(isDir ? `entries ${atKey}|${dirPath}` : 'entries none', () => (isDir ? lastCommits(worker, repo.id, dirPath, at) : Promise.resolve(undefined)))
+  const refs = useRead(`refs ${worker ?? ''}|${repo.id}`, () => listRefs(worker, repo.id, {}))
+  const history = useRead(view === 'history' ? `history ${atKey}|${bare(t.path)}` : 'history none', () => (view === 'history' ? listCommits(worker, repo.id, bare(t.path), at, 50) : Promise.resolve(undefined)))
+  const search = useRead(view === 'search' && t.q ? `search ${atKey}|${bare(t.path)}|${t.q}` : 'search none', () => (view === 'search' && t.q ? searchRepo(worker, repo.id, bare(t.path), at, t.q) : Promise.resolve(undefined)))
 
   // Links inside a rendered file keep the repo, worker and what is read at.
   const fileHref = useCallback((path: string) => routes.repoFiles({ repo: t.repo, worker: t.worker, workspace: t.workspace, ref: t.ref, lane: t.lane, path }), [t.repo, t.worker, t.workspace, t.ref, t.lane])
@@ -168,35 +187,87 @@ function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker
     [worker, repo.id, at],
   )
 
-  const src = shown?.data ? (shown.data.kind === 'dir' ? shown.data.list : shown.data.file) : undefined
+  const src = shown?.data ? (shown.data.kind === 'dir' ? shown.data.list : shown.data.file) : (history?.data ?? search?.data ?? refs?.data)
+  const lanes = useLaneNames(t.repo, repo.id, worker, t.lane)
   const meta = (
-    <span>
-      {src ? (
-        <>
+    <>
+      {repo.workspace && <span>Workspace {repo.workspace}</span>}
+      {worker ? <FromWorker worker={worker} route={route} /> : <span>On this daemon</span>}
+      {src && (
+        <span>
           {src.lane ? <>Lane {src.lane} at </> : 'At '}
-          <code>{src.ref}</code> <code title={src.commit}>{src.commit.slice(0, 12)}</code>
-        </>
-      ) : (
-        'Reading'
+          <code>{src.ref}</code> <code title={src.commit}>{short(src.commit)}</code>
+        </span>
       )}
-      {worker && <FromWorker worker={worker} route={route} />} · Read-only.
-    </span>
+      <span>{lanes.length} open {lanes.length === 1 ? 'lane' : 'lanes'}</span>
+      <span>Read-only</span>
+    </>
+  )
+  const actions = (
+    <>
+      <RefPicker t={t} current={currentName(t, src)} refs={refs} lanes={lanes} worker={worker} />
+      <WorkerPick t={t} worker={worker} route={route} />
+    </>
+  )
+  const tabs = (
+    <PageTabs
+      base="repo-files"
+      label="View"
+      tabs={VIEWS}
+      value={view}
+      onChange={(id) => go(routes.repoFiles({ ...base(t), path: id === 'search' && !wantDir && !isDir ? (dirOf(t.path) ? `${dirOf(t.path)}/` : '') : t.path, ...(id === 'files' ? {} : { view: id as 'history' | 'search' }), ...(id === 'search' && t.q ? { q: t.q } : {}) }))}
+    />
   )
 
+  let body: ReactNode
+  if (view === 'history') {
+    body = history?.data || history?.error ? <HistoryList t={t} got={history} worker={worker} /> : <LoadingRows />
+  } else if (view === 'search') {
+    body = !t.q ? (
+      <EmptyState title="Search this repo’s text files.">Type what to look for above: a fixed string, matched in any case, under the directory shown.</EmptyState>
+    ) : search?.data || search?.error ? (
+      <SearchHits t={t} got={search} />
+    ) : (
+      <LoadingRows />
+    )
+  } else if (!shown) body = <LoadingRows />
+  else if (shown.error) body = <ErrorState what={t.path ? bare(t.path) : t.repo} error={readError(shown.error)} back={{ href: routes.repoFiles({ ...base(t), path: '' }), label: `${t.repo} at the top` }} />
+  else if (shown.data?.kind === 'dir') {
+    const { list, readme } = shown.data
+    body = (
+      <>
+        <DirTable t={t} list={list} commits={entries?.data || entries?.error ? entries : undefined} worker={worker} />
+        {readme instanceof FilesError && <p className="faint">The readme could not be read: {readme.message}</p>}
+        {readme && !(readme instanceof FilesError) && (
+          <article className="sh-file-viewer sh-repo-readme" aria-label={nameOf(readme.path)} data-component="RepoReadme">
+            <header className="sh-repo-file-bar">
+              <a className="sh-repo-file-id" href={fileHref(readme.path)}><span aria-hidden="true">▤</span> {nameOf(readme.path)}</a>
+            </header>
+            <FileBody file={readme} fileHref={fileHref} readSvg={readSvg} />
+          </article>
+        )}
+      </>
+    )
+  } else if (shown.data?.kind === 'file') body = <FileView t={t} file={shown.data.file} fileHref={fileHref} readSvg={readSvg} />
+
+  const lastGot = last ? (last.error ? { error: last.error } : { data: last.data ?? null }) : undefined
   return (
     <div className="page page-wide sh-repo-files" data-component="RepoFilesPage">
-      {header(meta, <Picker t={t} worker={worker} route={route} repoId={repo.id} />)}
-      {!shown ? (
-        <LoadingRows />
-      ) : shown.error ? (
-        <ErrorState what={t.path ? bare(t.path) : t.repo} error={readError(shown.error)} back={{ href: routes.repoFiles({ ...t, path: '' }), label: `${t.repo} at the top` }} />
-      ) : shown.data?.kind === 'dir' ? (
-        <DirView t={t} list={shown.data.list} readme={shown.data.readme} fileHref={fileHref} readSvg={readSvg} />
-      ) : shown.data ? (
-        <FileView file={shown.data.file} fileHref={fileHref} readSvg={readSvg} />
-      ) : null}
+      {header(meta, actions, tabs)}
+      <div className="sh-repo-body" role="tabpanel" {...pageTabPanel(view)}>
+        <PathBar t={t}>
+          <SearchBox t={t} dir={view === 'files' && !isDir && !wantDir ? dirOf(t.path) : dirPath} />
+        </PathBar>
+        {view === 'files' && <CommitLine t={t} got={lastGot} worker={worker} />}
+        {body}
+      </div>
     </div>
   )
+}
+
+function pageTabPanel(view: string) {
+  const ids = pageTabIds('repo-files', view)
+  return { id: ids.panel, 'aria-labelledby': ids.tab }
 }
 
 /** Where a worker's content came from: "from macbook-pro · fetched 4m ago", the rule that chose it on hover. */
@@ -205,7 +276,7 @@ function FromWorker({ worker, route }: { worker: string; route?: ReadRoute }) {
   const fetched = route?.worker === worker ? route.fetched : undefined
   return (
     <span data-component="RepoFilesFrom" title={route?.worker === worker ? `Read from ${worker}: ${route.why}` : `Read from ${worker}`}>
-      {' '}· from {worker}
+      from {worker}
       {fetched ? ` · fetched ${since(fetched, now)} ago` : route?.worker === worker ? ' · never fetched' : ''}
     </span>
   )
@@ -216,182 +287,40 @@ function readError(e: FilesError): string {
   return e.message
 }
 
-const GLYPH: Record<FileEntry['kind'], string> = { dir: '▾', file: '▤', symlink: '▤', submodule: '▾' }
-
-function entrySub(e: FileEntry): string {
-  if (e.kind === 'dir') return 'directory'
-  if (e.kind === 'symlink') return 'symlink, not followed'
-  if (e.kind === 'submodule') return 'submodule, not entered'
-  return [sizeWords(e.size ?? 0), e.executable ? 'executable' : ''].filter(Boolean).join(' · ')
-}
-
-function DirView({ t, list, readme, fileHref, readSvg }: {
-  t: RepoFilesTarget
-  list: FileList
-  readme?: FileRead | FilesError
-  fileHref: (path: string) => string
-  readSvg: (path: string) => Promise<string>
-}) {
-  const up = list.path ? `${list.path.includes('/') ? list.path.slice(0, list.path.lastIndexOf('/')) + '/' : ''}` : null
-  const rows = useMemo(
-    () => [
-      ...(up !== null ? [{ name: '..', path: up, kind: 'dir' as const, up: true }] : []),
-      ...list.entries.map((e) => ({ ...e, up: false, path: e.kind === 'dir' ? `${e.path}/` : e.path })),
-    ],
-    [list.entries, up],
-  )
-  const openable = (k: FileEntry['kind']) => k === 'dir' || k === 'file'
-  const enter = useCallback((i: number) => {
-    const r = rows[i]
-    if (r && openable(r.kind)) go(fileHref(r.path))
-  }, [rows, fileHref])
-  const keys = useListKeys(rows.length, enter, true)
-  return (
-    <>
-      <section className="sh-repo-dir" aria-label={`Files in ${list.path || t.repo}`} data-component="RepoDir">
-        {list.entries.length === 0 && <EmptyState title="This directory is empty." />}
-        <ul className="sh-repo-dir-list" onKeyDown={keys.onKeyDown}>
-          {rows.map((r, i) => (
-            <li key={r.path || '..'}>
-              <ListRow
-                variant="file"
-                glyph={r.up ? '▴' : GLYPH[r.kind]}
-                glyphLabel={r.up ? 'up' : r.kind}
-                title={r.up ? '..' : r.name}
-                titleAttr={r.up ? 'The directory above' : r.path}
-                sub={r.up ? 'up one directory' : entrySub(r as FileEntry)}
-                selected={keys.cursor === i}
-                href={openable(r.kind) ? fileHref(r.path) : undefined}
-              />
-            </li>
-          ))}
-        </ul>
-      </section>
-      {readme instanceof FilesError && <p className="faint">The readme could not be read: {readme.message}</p>}
-      {readme && !(readme instanceof FilesError) && (
-        <article className="sh-file-viewer sh-repo-readme" aria-label={nameOf(readme.path)} data-component="RepoReadme">
-          <header className="sh-file-viewer-head">
-            <a href={fileHref(readme.path)}>{nameOf(readme.path)}</a>
-          </header>
-          <FileBody file={readme} fileHref={fileHref} readSvg={readSvg} view="rendered" />
-        </article>
-      )}
-    </>
-  )
-}
-
-function FileBody({ file, fileHref, readSvg, view }: { file: FileRead; fileHref: (path: string) => string; readSvg: (path: string) => Promise<string>; view: 'rendered' | 'source' }) {
-  if (file.binary) return <p className="sh-repo-note">This file is binary ({sizeWords(file.size)}), so it is not shown: Shepherd reads only text files.</p>
-  if (file.too_large) return <p className="sh-repo-note">This file is {sizeWords(file.size)}, over the 160 KiB Shepherd shows. Read it in a checkout.</p>
-  if (file.text === '') return <p className="sh-repo-note">This file is empty.</p>
-  if (isMarkdown(file.path) && view === 'rendered') return <MarkdownView text={file.text} path={file.path} href={fileHref} readSvg={readSvg} />
-  return <CodeView text={file.text} path={file.path} />
-}
-
-function FileView({ file, fileHref, readSvg }: { file: FileRead; fileHref: (path: string) => string; readSvg: (path: string) => Promise<string> }) {
-  const [view, setView] = useState<'rendered' | 'source'>('rendered')
-  const md = isMarkdown(file.path) && !file.binary && !file.too_large && file.text !== ''
-  return (
-    <article className="sh-file-viewer sh-repo-file" aria-label={nameOf(file.path)} data-component="RepoFile">
-      <header className="sh-file-viewer-head">
-        <b title={file.path}>{nameOf(file.path)}</b>
-        <span className="faint">{sizeWords(file.size)}{file.executable ? ' · executable' : ''}</span>
-        {file.binary && <span className="sh-tag">binary</span>}
-        {file.too_large && <span className="sh-tag">too large</span>}
-      </header>
-      {md ? (
-        <Tabs
-          label="View"
-          value={view}
-          onChange={(v) => setView(v === 'source' ? 'source' : 'rendered')}
-          items={[
-            { id: 'rendered', label: 'Rendered', content: view === 'rendered' ? <FileBody file={file} fileHref={fileHref} readSvg={readSvg} view="rendered" /> : null },
-            { id: 'source', label: 'View source', content: view === 'source' ? <FileBody file={file} fileHref={fileHref} readSvg={readSvg} view="source" /> : null },
-          ]}
-        />
-      ) : (
-        <FileBody file={file} fileHref={fileHref} readSvg={readSvg} view="source" />
-      )}
-    </article>
-  )
-}
-
-/** The base branch, a lane's HEAD, or a ref typed in. Each choice is an address, so Back undoes it. */
-function Picker({ t, worker, route, repoId }: { t: RepoFilesTarget; worker?: string; route?: ReadRoute; repoId: number }) {
+/** When more than one online worker holds the repo, which one to read; unpinned, the controller's rule chooses. */
+function WorkerPick({ t, worker, route }: { t: RepoFilesTarget; worker?: string; route?: ReadRoute }) {
   const now = useNow()
   const candidates = route?.candidates ?? []
-  const [draft, setDraft] = useState(t.ref ?? '')
-  const [seen, setSeen] = useState(t.ref ?? '')
-  if (seen !== (t.ref ?? '')) {
-    setSeen(t.ref ?? '')
-    setDraft(t.ref ?? '')
-  }
-  const pick = (o: { ref?: string; lane?: string }) => {
-    go(routes.repoFiles({ repo: t.repo, path: t.path, workspace: t.workspace, worker: t.worker, ...(o.ref ? { ref: o.ref } : {}), ...(o.lane ? { lane: o.lane } : {}) }))
-  }
+  if (candidates.length < 2 || t.lane) return null
   return (
-    <form
-      className="sh-repo-pick"
-      data-component="RepoFilesPicker"
-      onSubmit={(e) => {
-        e.preventDefault()
-        pick({ ref: draft.trim() })
-      }}
-    >
-      <label>
-        <span className="faint">Read at</span>
-        <select value={t.lane ?? ''} onChange={(e) => pick({ lane: e.target.value })} aria-label="Lane">
-          <option value="">{t.ref ? `Ref ${t.ref}` : 'The base branch'}</option>
-          {worker ? <WorkerLanes worker={worker} repoId={repoId} current={t.lane} /> : <LocalLanes repo={t.repo} current={t.lane} />}
-        </select>
-      </label>
-      {candidates.length > 1 && !t.lane && (
-        <label>
-          <span className="faint">Worker</span>
-          <select
-            aria-label="Worker"
-            value={t.worker ?? ''}
-            onChange={(e) => go(routes.repoFiles({ repo: t.repo, path: t.path, workspace: t.workspace, ...(t.ref ? { ref: t.ref } : {}), ...(e.target.value ? { worker: e.target.value } : {}) }))}
-          >
-            {/* Unpinned, the controller's rule chooses: the primary worker, else the freshest copy. */}
-            <option value="">{t.worker ? 'Chosen by rule' : `${worker} (chosen by rule)`}</option>
-            {candidates.map((c) => (
-              <option key={c.worker} value={c.worker}>
-                {c.worker}
-                {c.primary ? ' · primary' : ''}
-                {c.fetched ? ` · fetched ${since(c.fetched, now)} ago` : ' · never fetched'}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label>
-        <span className="faint">Ref</span>
-        <input value={draft} placeholder="a branch, tag or commit" onChange={(e) => setDraft(e.target.value)} />
-      </label>
-      <Button type="submit" variant="secondary" size="small">Show</Button>
-    </form>
+    <label className="sh-repo-worker">
+      <span className="faint">Worker</span>
+      <select
+        aria-label="Worker"
+        value={t.worker ?? ''}
+        onChange={(e) => go(routes.repoFiles({ repo: t.repo, path: t.path, workspace: t.workspace, ...(t.ref ? { ref: t.ref } : {}), ...(t.view ? { view: t.view, q: t.q } : {}), ...(e.target.value ? { worker: e.target.value } : {}) }))}
+      >
+        <option value="">{t.worker ? 'Chosen by rule' : `${worker} (chosen by rule)`}</option>
+        {candidates.map((c) => (
+          <option key={c.worker} value={c.worker}>
+            {c.worker}
+            {c.primary ? ' · primary' : ''}
+            {c.fetched ? ` · fetched ${since(c.fetched, now)} ago` : ' · never fetched'}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
-function laneOptions(names: string[], current?: string) {
-  const all = current && !names.includes(current) ? [...names, current] : names
-  return all.map((n) => (
-    <option key={n} value={n}>
-      Lane {n}
-    </option>
-  ))
-}
-
-function LocalLanes({ repo, current }: { repo: string; current?: string }) {
+/** The names of the repo's open lanes, here or on the worker, with the one read even when it is not among them. */
+function useLaneNames(repo: string, repoId: number, worker: string | undefined, current?: string): string[] {
   const snap = useSnapshot()
-  return <>{laneOptions(snap.lanes.filter((l) => l.repo === repo && l.state === 'open').map((l) => l.name), current)}</>
-}
-
-function WorkerLanes({ worker, repoId, current }: { worker: string; repoId: number; current?: string }) {
   const work = useClusterWork()
-  const names = (workerOf(work, worker)?.lanes ?? []).filter((l) => l.lane.repo_id === repoId && l.lane.state === 'open').map((l) => l.lane.name)
-  return <>{laneOptions(names, current)}</>
+  const names = worker
+    ? (workerOf(work, worker)?.lanes ?? []).filter((l) => l.lane.repo_id === repoId && l.lane.state === 'open').map((l) => l.lane.name)
+    : snap.lanes.filter((l) => l.repo === repo && l.state === 'open').map((l) => l.name)
+  return current && !names.includes(current) ? [...names, current] : names
 }
 
 export default RepoFilesPage
