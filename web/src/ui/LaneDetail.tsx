@@ -217,7 +217,20 @@ export function LaneDetail({ lane, runs, now, tab, onTab, feedLast, conversation
       ),
     },
     { id: 'runs', label: tabLabel('Runs', runs.length), content: <RunsTable runs={runs} variant="full" /> },
-    { id: 'files', label: 'Files', content: known && lane.state === 'open' ? <FileBrowser laneId={lane.id} layout="tree-viewer" /> : <p className="lane-note faint">{NO_WORKTREE}</p> },
+    {
+      id: 'files',
+      label: 'Files',
+      content: (
+        <>
+          <p className="lane-note">
+            <a className="sh-link" href={href.repoFiles({ repo: lane.repo, ...(lane.state === 'open' ? { lane: lane.name } : {}) })}>
+              {lane.state === 'open' ? 'Read this lane’s files rendered' : `Read ${lane.repo}’s files at its base branch`}
+            </a>
+          </p>
+          {known && lane.state === 'open' ? <FileBrowser laneId={lane.id} layout="tree-viewer" /> : <p className="lane-note faint">{NO_WORKTREE}</p>}
+        </>
+      ),
+    },
   ]
 
   // The tab and how far it was scrolled outlive the panel: the page opens where the panel was.

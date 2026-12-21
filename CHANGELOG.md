@@ -19,7 +19,17 @@ protocol) is listed under **Interface changes** in the release that makes it.
   Tenant lists the keys the tenant's settings set; Users says that people and roles are
   managed with `shepherd user`. The old `#/settings` and `#/settings?scope=` addresses open
   the matching page. See [docs/web-settings.md](docs/web-settings.md#the-pages).
-
+- **Read a repo's files in the web UI, with markdown rendered.** A repo's files have their
+  own page, `#/repos/<repo>/files/<path>` (and `#/workers/<name>/repos/...` for a worker's
+  repo), at the base branch, a ref or an open lane's HEAD. A directory lists its entries with
+  its readme rendered under them; a markdown file is rendered (tables, task lists,
+  highlighted code, links between files that stay in the viewer) with **View source**; other
+  text files are numbered and lightly highlighted; a binary or too large file says so with
+  its size. Everything from a repo passes DOMPurify, external links open with
+  `rel="noopener noreferrer"`, and remote images are never fetched. Reached from repo names
+  on Groups and a group's page, a lane's Files tab, a worker's lane and repo, and Files. The
+  new libraries (markdown-it, DOMPurify, highlight.js) load only with these pages. See
+  [docs/repo-files.md](docs/repo-files.md#web-ui).
 - **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
   `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
   repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,

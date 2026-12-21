@@ -59,6 +59,10 @@ const ALL_PAGES = [
   ['artifact-undecided', '#/artifacts?open=artifact%3A4'],
   ['files', '#/files?lane=4', { click: [['README.md', '.sh-file-tree-item']] }],
   ['files-tree', '#/files?lane=1', { click: [['internal', '.sh-file-tree-item'], ['auth', '.sh-file-tree-item'], ['session.go', '.sh-file-tree-item']] }],
+  // A repo's files: the top with its readme rendered, a markdown file, and a code file.
+  ['repo-files', '#/repos/acme-web/files/'],
+  ['repo-file-md', '#/repos/acme-web/files/docs/plans/export-csv.md'],
+  ['repo-file-code', '#/repos/acme-web/files/internal/auth/session.go?lane=feat%2Fexport-csv'],
   ['runs', '#/runs'],
   ['run-panel', '#/runs?open=run%3A17'],
   ['run-page', '#/runs?open=run%3A17/full'],

@@ -8,6 +8,46 @@ named. A controller reads a worker's repos the same way, through the worker's li
 Editing a file is not done here: a change goes through a lane (its own branch and
 worktree) and lands by merge request like any other work, so the repo's rules apply.
 
+## Web UI
+
+The web UI reads a repo's files on their own page, at `#/repos/<repo>/files/<path>`, and a
+worker's repo at `#/workers/<name>/repos/<repo>/files/<path>`, through the controller. The
+repo is its name; when two workspaces have a repo by that name, the page asks which and adds
+`?workspace=`. A path ending in `/` is a directory. `?ref=` reads a branch, tag or commit
+and `?lane=` an open lane's `HEAD`, as the API does; **Read at** picks the base branch or
+one of the repo's open lanes, and **Ref** takes a ref typed in. Each choice is an address,
+so Back undoes it.
+
+| You open | The page shows |
+|---|---|
+| A directory | Its entries, directories first, each with its size or kind (`j`, `k` and Enter move and open), and its readme rendered under them as forges show it: `README.md` first, then another readme |
+| A markdown file | The file rendered, with **View source** for its text as numbered lines |
+| Another text file | Its lines numbered and lightly highlighted by its name (Go, TypeScript, JavaScript, JSON, YAML, shell, Python, CSS, HTML and XML, markdown, diff, SQL, INI and TOML, Dockerfile, Makefile); a file over 64 KiB is shown plain |
+| A binary file, or one over 160 KiB | That it is not shown, why, and its size |
+
+Markdown is rendered as GitHub-flavoured markdown: tables, task lists (ticked boxes nobody
+can change), fenced code highlighted by its language, strikethrough and bare URLs as links.
+A repo's content is untrusted, so the rendered file passes DOMPurify before it reaches the
+page:
+
+- Scripts, event handlers, styles and `style` attributes, frames, forms, media and inline
+  SVG are dropped, as are a file's own `id`, `name`, `class` and `data-` attributes, so it
+  cannot pose as part of the page. Safe HTML a readme uses, such as `<details>` and
+  `<kbd>`, stays.
+- A relative link opens the file it names in the same repo and ref, resolved against the
+  file's directory (`/x` is the repo's root); a link that climbs out of the repo has no
+  target. A `#heading` link scrolls to that heading. A link to another site opens in a new
+  tab with `rel="noopener noreferrer"`; `javascript:` and other schemes are dropped.
+- Images: the file reads serve text only, so an image file of the repo is shown as a link
+  to it that says so. An SVG file is text, so it is read and shown as an image. An image
+  on another site is never fetched: it is a link that says it was not loaded. A `data:`
+  image stays.
+
+Entry points: a repo's name on Groups and on a group's page, a repo on a worker in the
+side panel, a lane's **Files** tab (its own files at its `HEAD`), a worker's lane page, and
+the Files page. The markdown renderer (markdown-it), DOMPurify and the highlighter
+(highlight.js) load with these pages only, never with the board.
+
 ## CLI
 
 ```

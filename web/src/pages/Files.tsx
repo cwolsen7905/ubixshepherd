@@ -87,6 +87,11 @@ export function FilesPage({ repo = 0, lane = 0, gitRef = '' }: { repo?: number; 
                 This lane is closed, so its files are read at the branch {target.branch}. If the branch was deleted after the merge, enter a ref above, such as the base branch or a tag.
               </p>
             )}
+            <p className="files-note">
+              <a className="sh-link" href={href.repoFiles({ repo: target.repo, ...(gitRef ? { ref: gitRef } : target.state === 'open' ? { lane: target.name } : { ref: target.branch }) })}>
+                Read these files with markdown rendered
+              </a>
+            </p>
             <FileBrowser
               laneId={target.id}
               gitRef={gitRef || (target.state === 'open' ? undefined : target.branch)}

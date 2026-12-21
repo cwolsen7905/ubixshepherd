@@ -602,6 +602,24 @@ Orders, sessions and the web storefront.
 - \`docs\`: install guide and plans.
 
 Run \`make check\` before every push.
+
+| Area | Owner | State |
+| --- | --- | --- |
+| Sessions | api team | shipping |
+| CSV export | web team | in review |
+
+- [x] Store sessions server side
+- [ ] Stream the CSV export
+
+\`\`\`go
+// Open returns the session for id, or ErrExpired.
+func (s *Store) Open(id string) (*Session, error) {
+	return s.load(id)
+}
+\`\`\`
+
+See the [install guide](docs/install.md) and [the export plan](docs/plans/export-csv.md).
+![Orders by week](docs/img/orders-by-week.png)
 `
 // The files each lane's worktree holds, by path; a directory lists its children.
 const FILES = {
@@ -910,6 +928,21 @@ http.createServer((req, res) => {
     if (a?.kind === 'image') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(samplePng()) }
     res.writeHead(200, { 'content-type': 'text/plain' })
     return res.end(a ? (ARTIFACT_TEXT[a.id] ?? '') : '')
+  }
+  // The repo file reads (docs/repo-files.md), from the same files at a made-up commit.
+  if (p === '/v1/repos') return json(res, { repos: [{ id: 1, name: 'acme-api', workspace: 'acme', state: 'managed', open_lanes: 3 }, { id: 2, name: 'acme-web', workspace: 'acme', state: 'managed', open_lanes: 2 }, { id: 3, name: 'acme-docs', workspace: 'acme', state: 'managed', open_lanes: 0 }] })
+  if ((m = p.match(/^\/v1\/repos\/(\d+)\/(files|file)$/))) {
+    const path = (u.searchParams.get('path') ?? '').replace(/\/$/, '')
+    const lane = u.searchParams.get('lane')
+    const src = { ref: u.searchParams.get('ref') || (lane ? 'HEAD' : 'origin/main'), commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b', ...(lane ? { lane } : {}) }
+    const node = fileNode(path)
+    if (!node) return json(res, { error: `no ${path} at ${src.ref}` }, 404)
+    if (m[2] === 'file') {
+      if (node.kind === 'dir') return json(res, { error: `${path} is a directory, not a file Shepherd reads` }, 400)
+      return json(res, { ...src, path, size: node.size, text: node.data })
+    }
+    if (node.kind !== 'dir') return json(res, { error: `${path} is a file, not a directory: read it with repo cat` }, 400)
+    return json(res, { ...src, path, entries: node.children.map((c) => ({ name: c.name, path: c.path, kind: c.kind, ...(c.kind === 'file' ? { size: c.size } : {}) })) })
   }
   if ((m = p.match(/^\/v1\/lanes\/(\d+)\/files$/))) {
     const node = fileNode(u.searchParams.get('path') ?? '')

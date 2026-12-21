@@ -71,7 +71,9 @@ export function WorkerLaneView({ worker, id, full = false }: { worker: string; i
       )}
       <dl className="sh-dl">
         <dt>Repo</dt>
-        <dd>{lane.repo}</dd>
+        <dd>
+          {lane.repo} · <a href={href.repoFiles({ repo: lane.repo, worker, ...(lane.state === 'open' ? { lane: lane.name } : {}) })}>Read its files</a>
+        </dd>
         <dt>Branch</dt>
         <dd>
           <code>{lane.branch}</code> from <code>{lane.base}</code>
