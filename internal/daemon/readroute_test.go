@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/store"
+	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
 
 // A read of a repo two workers hold goes to the primary worker when it is online with
@@ -19,10 +21,11 @@ import (
 func TestRouteReadChoosesTheWorker(t *testing.T) {
 	fastLink(t)
 	h := newControllerRig(t)
+	stops := map[string]func(){}
 	for _, name := range []string{"alpha", "beta"} {
 		m := h.worker(t, "")
 		m.saveRepos("ws", store.Repo{Name: "app", Remote: appOrigin})
-		linkAs(t, h, m, name)
+		stops[name] = linkAs(t, h, m, name)
 	}
 	// The workers' repos are not real checkouts, so their fetch times are set here.
 	fetched := func(worker, at string) {
@@ -81,6 +84,26 @@ func TestRouteReadChoosesTheWorker(t *testing.T) {
 	}
 	if code, _, raw := route(""); code != 400 {
 		t.Fatalf("no repo named: %d %s", code, raw)
+	}
+
+	// A lane's files come from the lane's own worker, over the primary and the freshest
+	// copy; a lane no worker has is 404, and one whose worker is offline 409.
+	cfg.Cluster.PrimaryWorker = "beta"
+	h.s.live.Store(&cfg)
+	ms := h.s.workerStore()
+	if err := ms.AddWorkerLane(context.Background(), "alpha", store.DefaultTenantID, store.WorkerLane{ID: 7, Name: "feat-docs", Origin: workspace.NormalizeRemote(appOrigin)}); err != nil {
+		t.Fatal(err)
+	}
+	if code, got, raw := route("repo=app&lane=feat-docs"); code != 200 || got.Worker != "alpha" || got.Why != "the lane's own worker" || got.Candidates[0].Worker != "alpha" {
+		t.Fatalf("a lane's own worker: %d %s", code, raw)
+	}
+	if code, _, raw := route("repo=app&lane=nope"); code != 404 {
+		t.Fatalf("a lane no worker has: %d %s", code, raw)
+	}
+	stops["alpha"]()
+	eventually(t, "alpha offline", func() bool { mb, _ := workerOf(h.cluster(), "alpha"); return !mb.Online })
+	if code, _, raw := route("repo=app&lane=feat-docs"); code != 409 {
+		t.Fatalf("a lane whose worker is offline: %d %s", code, raw)
 	}
 }
 

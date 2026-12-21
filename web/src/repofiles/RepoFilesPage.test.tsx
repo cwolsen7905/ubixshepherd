@@ -28,7 +28,7 @@ function daemon(files: Record<string, Answer>, list: unknown = repos) {
   return seen
 }
 
-async function show(ui: ReactNode) {
+async function show(ui: ReactNode, live?: { current?: Live }) {
   const api: Api = {
     status: async () => status(),
     lanes: async () => [lane({ id: 3, name: 'feat-docs', repo: 'app', repo_id: 4 })],
@@ -45,11 +45,14 @@ async function show(ui: ReactNode) {
     undismissRun: async () => { throw new Error('unused') },
     answer: async () => { throw new Error('unused') },
   }
-  const live = new Live(api, still)
-  await act(() => live.refresh())
+  const l = new Live(api, still)
+  if (live) live.current = l
+  await act(() => l.refresh())
+  let out: ReturnType<typeof render> | undefined
   await act(async () => {
-    render(<LiveProvider live={live}>{ui}</LiveProvider>)
+    out = render(<LiveProvider live={l}>{ui}</LiveProvider>)
   })
+  return out as ReturnType<typeof render>
 }
 
 afterEach(() => {
@@ -105,6 +108,20 @@ describe('RepoFilesPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'View source' }))
     expect(screen.queryByRole('heading', { name: 'Guide' })).toBeNull()
     expect(document.querySelector('[data-component="CodeView"]')?.textContent).toBe('# Guide\n\n- [x] done')
+  })
+
+  it('keeps the rendered file when the page renders again with the same address', async () => {
+    daemon({ 'file a.md': { body: { ...src, path: 'a.md', size: 30, text: '<details><summary>More</summary>\n\nHidden\n\n</details>\n' } } })
+    const live: { current?: Live } = {}
+    const r = await show(<RepoFilesPage repo="app" path="a.md" />, live)
+    const details = (await screen.findByText('More')).closest('details') as HTMLDetailsElement
+    details.open = true
+    // The app spreads a new route object into the page on every render.
+    await act(async () => {
+      r.rerender(<LiveProvider live={live.current as Live}><RepoFilesPage {...{ repo: 'app', path: 'a.md' }} /></LiveProvider>)
+    })
+    expect(screen.getByText('More').closest('details')).toBe(details)
+    expect(details.open).toBe(true)
   })
 
   it('shows another text file as numbered lines', async () => {
