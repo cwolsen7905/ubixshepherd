@@ -1,6 +1,6 @@
-import { cameFrom, go, href, parse, withOpen, type Open, type Route } from '../router'
+import { cameFrom, go, href, parse, POLICY_SECTIONS, withOpen, type Open, type Route } from '../router'
 import type { PageChrome } from '../ui/PageHeader'
-import { currentItem } from '../shell/nav'
+import { SETTINGS_LABELS } from '../shell/nav'
 
 /** What a route is called in a "back to" link. */
 export function routeName(r: Route): string {
@@ -14,12 +14,11 @@ export function routeName(r: Route): string {
     case 'artifacts': return 'Artifacts'
     case 'history': return 'History'
     case 'files': return 'Files'
-    case 'rules': return r.view ? (currentItem(r)?.label ?? 'Rules') : 'Rules'
     case 'groups': return 'Groups'
     case 'group': return r.name
     case 'unassigned': return 'Ungrouped'
     case 'chat': return 'Chat'
-    case 'settings': return 'Settings'
+    case 'settings': return (POLICY_SECTIONS as readonly string[]).includes(r.section) ? SETTINGS_LABELS[r.section] : 'Settings'
     case 'status': return 'Status'
     case 'lane': return `Lane ${r.id}`
     case 'log': return `Run ${r.run}`

@@ -3,8 +3,8 @@
 The **Groups** tab of the web UI (`shepherd web`) shows groups, which until now existed
 only in `config.yaml` and the store (see [groups.md](groups.md)), and the **Board**
 can group its lanes by group. The views are read-only: a group is changed in
-[Settings](web-settings.md#groups) (the **Edit** link on a group's page and the **New
-group** button on the Groups page lead there) or the configuration file, and its brief
+[Settings, Group config](web-settings.md#groups) (the **Edit** link on a group's page and
+the **New group** button on the Groups page lead there) or the configuration file, and its brief
 is approved by the person through the front desk.
 
 ## Groups view

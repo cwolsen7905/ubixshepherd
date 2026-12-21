@@ -859,6 +859,8 @@ http.createServer((req, res) => {
   if (p === '/v1/feed/stream') return sse(res)
   if (p === '/v1/status') return json(res, status(u.searchParams.get('detail') === '1'))
   if (p === '/v1/web/session') return json(res, { role: 'operator', csrf: 'shots', allow_settings: true })
+  // No review bot is configured here: Review bots and merging shows its empty section.
+  if (p === '/v1/review-bots') return json(res, { as_of: new Date().toISOString(), bots: [] })
   if (p === '/v1/agents/signin') {
     return json(res, { agents: [{ agent: 'claude', label: 'Claude Code', machine: 'shepherd-0', for_user: true, can_tenant: true, kinds: { api_key: 'API key', oauth_token: 'token from claude setup-token' }, tenant: { kind: 'oauth_token', set: new Date(Date.now() - 3 * 86400000).toISOString() } }] })
   }

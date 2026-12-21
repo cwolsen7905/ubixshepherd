@@ -1,5 +1,5 @@
-import type { Route } from '../router'
-import { currentItem } from './nav'
+import { POLICY_SECTIONS, type Route } from '../router'
+import { currentItem, SETTINGS_LABELS } from './nav'
 
 /** What the page bar names the route: the page's own subject where it has one, else its nav entry. */
 export function pageTitle(route: Route, lanes: readonly { id: number; name: string }[] = []): string {
@@ -22,6 +22,9 @@ export function pageTitle(route: Route, lanes: readonly { id: number; name: stri
       return 'Ungrouped'
     case 'status':
       return 'Status'
+    case 'settings':
+      // A policy page was a view of its own, and is still named for itself.
+      return (POLICY_SECTIONS as readonly string[]).includes(route.section) ? SETTINGS_LABELS[route.section] : 'Settings'
     case 'kit':
       return 'Kit'
     case 'missing':

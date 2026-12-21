@@ -59,7 +59,7 @@ describe('router', () => {
     expect(parse(href.runs())).toEqual({ page: 'runs' })
     const f = { range: 'week', agent: 'claude', lane: 7 } as const
     expect(parse(href.runs(f))).toEqual({ page: 'runs', ...f })
-    expect(parse(href.reviewbots())).toEqual({ page: 'usage', view: 'review-bots' })
+    expect(parse(href.reviewbots())).toEqual({ page: 'settings', section: 'merging' })
     expect(parse(href.usage())).toEqual({ page: 'usage' })
     expect(parse(href.usage({ range: 'month' }))).toEqual({ page: 'usage', range: 'month' })
     const u = { range: 'custom', from: '2026-10-01', to: '2026-10-07' } as const
@@ -136,7 +136,7 @@ describe('open=', () => {
 })
 
 describe('the view table', () => {
-  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Workers', 'Timeline', 'History', 'Groups', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
+  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Groups', 'Files', 'Runs', 'Artifacts', 'Workers', 'Timeline', 'History', 'Usage', 'Settings', 'Status']
 
   it('lists every view in the nav, in the design order, each reaching its own route', () => {
     const items = NAV.flatMap((g) => g.items)
@@ -154,19 +154,33 @@ describe('the view table', () => {
     expect(parse(href.files())).toEqual({ page: 'files' })
     expect(parse(href.files({ repo: 2, lane: 5, ref: 'dev' }))).toEqual({ page: 'files', repo: 2, lane: 5, ref: 'dev' })
     expect(parse('#/files?lane=x')).toEqual({ page: 'files' })
-    expect(parse(href.rules())).toEqual({ page: 'rules' })
+    expect(parse(href.rules())).toEqual({ page: 'settings', section: 'rules' })
   })
 
-  it('routes the two placeholder pages', () => {
-    expect(href.classifiers()).toBe('#/classifiers')
-    expect(href.guardrails()).toBe('#/guardrails')
-    expect(parse(href.classifiers())).toEqual({ page: 'rules', view: 'classifiers' })
-    expect(parse(href.guardrails())).toEqual({ page: 'rules', view: 'guardrails' })
+  it('routes the policy pages as Settings sub-pages', () => {
+    expect(href.rules()).toBe('#/settings/rules')
+    expect(href.classifiers()).toBe('#/settings/classifiers')
+    expect(href.guardrails()).toBe('#/settings/guardrails')
+    expect(href.reviewbots()).toBe('#/settings/merging')
+    expect(parse(href.classifiers())).toEqual({ page: 'settings', section: 'classifiers' })
+    expect(parse(href.guardrails())).toEqual({ page: 'settings', section: 'guardrails' })
   })
 
-  it('names the placeholder pages by their own label in a back link, not Rules', () => {
+  it('redirects the policy pages’ old top-level addresses to Settings, keeping the query', () => {
+    expect(canonical('#/rules')).toBe('#/settings/rules')
+    expect(canonical('#/classifiers')).toBe('#/settings/classifiers')
+    expect(canonical('#/guardrails')).toBe('#/settings/guardrails')
+    expect(canonical('#/review-bots')).toBe('#/settings/merging')
+    expect(canonical('#/review-bots?open=lane:4')).toBe('#/settings/merging?open=lane:4')
+    expect(parse('#/rules')).toEqual({ page: 'settings', section: 'rules' })
+    expect(parse('#/review-bots')).toEqual({ page: 'settings', section: 'merging' })
+  })
+
+  it('names the policy pages by their own label in a back link, other sub-pages Settings', () => {
     expect(routeName(parse(href.classifiers()))).toBe('Classifiers')
     expect(routeName(parse(href.guardrails()))).toBe('Guardrails')
     expect(routeName(parse(href.rules()))).toBe('Rules')
+    expect(routeName(parse(href.reviewbots()))).toBe('Review bots and merging')
+    expect(routeName(parse(href.settingsPage('repos')))).toBe('Settings')
   })
 })
