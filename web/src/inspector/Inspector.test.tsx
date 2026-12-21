@@ -6,7 +6,7 @@ import { Live, type Api, type Clock } from '../state/live'
 import { decision, FakeSource, fakeDeskApi, lane, spend, status } from '../test/fixtures'
 import { DeskThread } from '../state/desk'
 import { act, waitFor } from '@testing-library/react'
-import { InspectorFrame } from './Inspector'
+import { InspectorFrame, titleOf } from './Inspector'
 import { storedArtifacts } from '../artifacts/api'
 import { modeFor } from './useMode'
 
@@ -46,7 +46,7 @@ describe('InspectorFrame', () => {
   it('names what is open and focuses the heading', () => {
     render(<InspectorFrame open={open} mode="split">page</InspectorFrame>)
     expect(screen.getByText('Open: topic 5')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'topic 5' })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'Topic 5' })).toHaveFocus()
   })
 
   it('shows a breadcrumb head with Open as page and Close Esc', () => {
@@ -323,5 +323,16 @@ describe('the swapped layout (WEB-012)', () => {
     await swapped('#/?open=decision%3A5', 'overlay')
     expect(document.querySelector('.sh-swap-side')).toBeNull()
     expect(screen.getByRole('radiogroup', { name: /Options for/ })).toBeInTheDocument()
+  })
+})
+
+describe('the title chip', () => {
+  it('is in sentence case and keeps a name as given', () => {
+    const snap = { lanes: [] }
+    expect(titleOf({ kind: 'worker', id: 1, worker: 'laptop' }, snap)).toBe('Worker laptop')
+    expect(titleOf({ kind: 'signin', id: 1, tab: 'claude' }, snap)).toBe('Sign Claude in')
+    expect(titleOf({ kind: 'run', id: 5 }, snap)).toBe('Run 5')
+    expect(titleOf({ kind: 'lane', id: 4, worker: 'home-box' }, snap)).toBe('Lane 4 on home-box')
+    expect(titleOf({ kind: 'mr', id: 4 }, snap)).toBe('MR of lane 4')
   })
 })
