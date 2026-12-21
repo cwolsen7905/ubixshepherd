@@ -12,8 +12,8 @@ import (
 )
 
 // Reading a managed repo's files (docs/repo-files.md): GET /v1/repos/{id}/files and
-// /v1/repos/{id}/file, read-only, from git's objects at one commit. A controller serves
-// both for its workers through the link (clustercall.go), each in its caller's tenant.
+// /v1/repos/{id}/file, with its search, history, last commits and refs, read-only, from
+// git's objects at one commit. A controller serves them for its workers through the link (clustercall.go), each in its caller's tenant.
 // A file's text is never logged.
 
 // repoFiles answers GET /v1/repos/{id}/files: a directory's entries.
@@ -78,6 +78,56 @@ func (s *Server) repoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+// repoCommits is GET /v1/repos/{id}/commits: the commits that touched a path at the ref
+// or lane, newest first (fold.FileLog).
+func (s *Server) repoCommits(w http.ResponseWriter, r *http.Request) {
+	src, ok := s.filesSource(w, r)
+	if !ok {
+		return
+	}
+	_, _, n, err := counts("", "", r.URL.Query().Get("max"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	out, err := fold.FileLog(r.Context(), src, r.URL.Query().Get("path"), n)
+	if err != nil {
+		filesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// repoLastCommits is GET /v1/repos/{id}/last-commits: the last commit that touched each
+// entry of a directory at the ref or lane (fold.LastCommits).
+func (s *Server) repoLastCommits(w http.ResponseWriter, r *http.Request) {
+	src, ok := s.filesSource(w, r)
+	if !ok {
+		return
+	}
+	out, err := fold.LastCommits(r.Context(), src, r.URL.Query().Get("path"))
+	if err != nil {
+		filesError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// repoRefs is GET /v1/repos/{id}/refs: the repo's branches on origin, local branches and
+// tags, with the ref and commit the read names (fold.ListRefs).
+func (s *Server) repoRefs(w http.ResponseWriter, r *http.Request) {
+	src, ok := s.filesSource(w, r)
+	if !ok {
+		return
+	}
+	out, err := fold.ListRefs(r.Context(), src)
+	if err != nil {
+		filesError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
