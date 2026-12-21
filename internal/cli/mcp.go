@@ -73,6 +73,10 @@ var (
 	propPath = map[string]any{"type": "string", "description": "Absolute directory to resolve. Default: where the MCP server runs."}
 )
 
+// mcpCatMax is the most text repo_cat returns at a time, in bytes: a reader that pays for
+// every character (the front desk) reads a big file in parts.
+const mcpCatMax = 32 << 10
+
 func mcpTools() []mcpTool {
 	return withRoutes([]mcpTool{
 		{
@@ -517,18 +521,85 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name: "repo_cat",
-			Description: "One file of a managed repo, read-only, as committed: its text, up to 160 KiB. A binary or larger file is named with its size, not shown. " +
+			Description: "Part of one file of a managed repo, read-only, as committed: from line offset (default 1), at most limit lines, and never more than 32 KiB at a time; the last line says which lines it returned, of how many, and where to read on. Search first (repo_search) and read only the lines you need. A binary file, or one over 8 MiB, is named with its size, not shown. " +
 				"Default: the repo's base branch as of its last fetch. lane=<name> reads that open lane's HEAD; ref=<branch|tag|commit> reads that instead. A symlink is not followed.",
 			InputSchema: obj(map[string]any{
-				"repo": propRepo,
-				"path": map[string]any{"type": "string", "description": "The file, relative to the repo's root."},
-				"ref":  map[string]any{"type": "string", "description": "A branch, tag or commit to read at."},
-				"lane": map[string]any{"type": "string", "description": "An open lane's name: read its worktree's HEAD."},
+				"repo":   propRepo,
+				"path":   map[string]any{"type": "string", "description": "The file, relative to the repo's root."},
+				"ref":    map[string]any{"type": "string", "description": "A branch, tag or commit to read at."},
+				"lane":   map[string]any{"type": "string", "description": "An open lane's name: read its worktree's HEAD."},
+				"offset": map[string]any{"type": "integer", "description": "The first line to read, from 1 (default 1)."},
+				"limit":  map[string]any{"type": "integer", "description": "The most lines to read. Default: as many as fit in 32 KiB."},
 			}, "repo", "path"),
 			args: func(a map[string]any) ([]string, error) {
-				return append([]string{"repo", "cat", str(a, "repo"), str(a, "path")}, filesFlags(a)...), nil
+				out := []string{"repo", "cat", str(a, "repo"), str(a, "path"), "--max", fmt.Sprint(mcpCatMax)}
+				offset, limit := 1, 0
+				if n, ok := a["offset"].(float64); ok && n > 0 {
+					offset = int(n)
+				}
+				if n, ok := a["limit"].(float64); ok && n > 0 {
+					limit = int(n)
+				}
+				out = append(out, "--offset", fmt.Sprint(offset))
+				if limit > 0 {
+					out = append(out, "--limit", fmt.Sprint(limit))
+				}
+				return append(out, filesFlags(a)...), nil
 			},
-			more: "Files over the cap are not shown; read a smaller one, or ask the person to open it.",
+			more: "Read a smaller part with offset and limit; repo_search finds the lines first.",
+		},
+		{
+			Name: "repo_search",
+			Description: "Find lines in a managed repo's text files, read-only, from git at one commit: each matching line with its path and line number, at most 200 (fewer with max). " +
+				"Use it before reading a whole file: search, then repo_cat the lines around a hit with offset and limit. The pattern is a fixed string unless regex; path narrows it to a directory or file. " +
+				"Default: the repo's base branch as of its last fetch. lane=<name> searches that open lane's HEAD; ref=<branch|tag|commit> searches that instead. Binary files are skipped.",
+			InputSchema: obj(map[string]any{
+				"repo":        propRepo,
+				"pattern":     map[string]any{"type": "string", "description": "What to find: a fixed string, or with regex an extended regular expression."},
+				"path":        map[string]any{"type": "string", "description": "A directory or file relative to the repo's root to search under; default the whole repo."},
+				"regex":       map[string]any{"type": "boolean"},
+				"ignore_case": map[string]any{"type": "boolean"},
+				"max":         map[string]any{"type": "integer", "description": "The most lines to return (at most 200)."},
+				"ref":         map[string]any{"type": "string", "description": "A branch, tag or commit to search at."},
+				"lane":        map[string]any{"type": "string", "description": "An open lane's name: search its worktree's HEAD."},
+			}, "repo", "pattern"),
+			args: func(a map[string]any) ([]string, error) {
+				if str(a, "pattern") == "" {
+					return nil, fmt.Errorf("pattern is required")
+				}
+				out := []string{"repo", "search", str(a, "repo"), str(a, "pattern")}
+				if p := str(a, "path"); p != "" {
+					out = append(out, p)
+				}
+				if b, _ := a["regex"].(bool); b {
+					out = append(out, "--regex")
+				}
+				if b, _ := a["ignore_case"].(bool); b {
+					out = append(out, "--ignore-case")
+				}
+				if n, ok := a["max"].(float64); ok && n > 0 {
+					out = append(out, "--max", fmt.Sprint(int64(n)))
+				}
+				return append(out, filesFlags(a)...), nil
+			},
+			more: "Narrow the search with path, or a more exact pattern.",
+		},
+		{
+			Name:        "group_list",
+			Description: "The groups of repos, each with its repos (on a controller, its workers' repos by origin and their open lanes), open and running lanes, and what waits on the person. Read only. Start here to say where a body of work stands.",
+			InputSchema: obj(map[string]any{}),
+			args:        func(map[string]any) ([]string, error) { return []string{"group", "list"}, nil },
+		},
+		{
+			Name:        "group_brief",
+			Description: "A group's approved brief: what the group is for and where it stands, as the person approved it, with its age; and whether a draft waits for approval. Read only. Read it before any repo file to answer what a group's work is or where it stands.",
+			InputSchema: obj(map[string]any{
+				"group": map[string]any{"type": "string", "description": "The group's name, as group_list shows it."},
+			}, "group"),
+			args: func(a map[string]any) ([]string, error) {
+				return []string{"group", "brief", str(a, "group")}, nil
+			},
+			more: "The brief is long: ask the person to read it in Settings, or read what you need of it.",
 		},
 		{
 			Name: "next_list",

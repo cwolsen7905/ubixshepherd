@@ -43,6 +43,7 @@ var toolRoutes = map[string]toolRoute{
 	"lane_diff":       {repo: "repo", lane: "name", read: true},
 	"repo_files":      {repo: "repo", lane: "lane", read: true},
 	"repo_cat":        {repo: "repo", lane: "lane", read: true},
+	"repo_search":     {repo: "repo", lane: "lane", read: true},
 	"run_list":        {},
 	"run_status":      {},
 	"run_continue":    {},

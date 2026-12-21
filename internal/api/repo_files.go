@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // Reading a managed repo's files, read-only (docs/repo-files.md). Both take the query
@@ -12,21 +13,42 @@ import (
 const (
 	// RepoFilesSuffix is GET /v1/repos/{id}/files: a directory's entries (fold.FileList).
 	RepoFilesSuffix = "/files"
-	// RepoFileSuffix is GET /v1/repos/{id}/file: one file's text (fold.FileRead).
+	// RepoFileSuffix is GET /v1/repos/{id}/file: one file's text (fold.FileRead). With
+	// offset, limit or max it is a part of the file (fold.ReadFileWindow): lines from
+	// offset (1-based), at most limit of them and max bytes.
 	RepoFileSuffix = "/file"
+	// RepoSearchSuffix is GET /v1/repos/{id}/search: the lines of the repo's text files
+	// that match q (fold.FileSearch), under path, a fixed string unless regex=1, any case
+	// with icase=1, at most max of them.
+	RepoSearchSuffix = "/search"
 )
 
-// FilesQuery is what a files or file read asks for.
+// FilesQuery is what a files, file or search read asks for: Offset, Limit and Max are a
+// file read's window, and a search's Max; Pattern, Regex and IgnoreCase a search's.
 type FilesQuery struct {
-	Path, Ref, Lane string
+	Path, Ref, Lane    string
+	Offset, Limit, Max int
+	Pattern            string
+	Regex, IgnoreCase  bool
 }
 
-// PathRepoFiles is the path of a files read (suffix RepoFilesSuffix or RepoFileSuffix).
+// PathRepoFiles is the path of a files read (suffix RepoFilesSuffix, RepoFileSuffix or
+// RepoSearchSuffix).
 func PathRepoFiles(repoID int64, suffix string, q FilesQuery) string {
 	v := url.Values{}
-	for k, s := range map[string]string{"path": q.Path, "ref": q.Ref, "lane": q.Lane} {
+	for k, s := range map[string]string{"path": q.Path, "ref": q.Ref, "lane": q.Lane, "q": q.Pattern} {
 		if s != "" {
 			v.Set(k, s)
+		}
+	}
+	for k, n := range map[string]int{"offset": q.Offset, "limit": q.Limit, "max": q.Max} {
+		if n != 0 {
+			v.Set(k, strconv.Itoa(n))
+		}
+	}
+	for k, b := range map[string]bool{"regex": q.Regex, "icase": q.IgnoreCase} {
+		if b {
+			v.Set(k, "1")
 		}
 	}
 	p := fmt.Sprintf("%s/%d%s", PathRepos, repoID, suffix)

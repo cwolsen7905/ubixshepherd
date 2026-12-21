@@ -29,6 +29,8 @@ func runRepo(ctx context.Context, env Env, args []string) error {
 		return repoScan(ctx, env, args[1:])
 	case "files":
 		return repoFiles(ctx, env, args[1:])
+	case "search":
+		return repoSearch(ctx, env, args[1:])
 	case "cat":
 		return repoCat(ctx, env, args[1:])
 	}

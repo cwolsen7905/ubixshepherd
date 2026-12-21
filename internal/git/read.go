@@ -16,6 +16,12 @@ import (
 // trimmed (a file's content keeps its whitespace). over says stdout went past max. A
 // failure's error carries git's stderr, redacted, like Run's; it never carries stdout.
 func Output(ctx context.Context, dir string, max int64, args ...string) (out []byte, over bool, err error) {
+	return OutputExit(ctx, dir, max, 0, args...)
+}
+
+// OutputExit is Output for a command whose exit status ok (besides 0) is not a failure:
+// git grep's 1, which says nothing matched.
+func OutputExit(ctx context.Context, dir string, max int64, ok int, args ...string) (out []byte, over bool, err error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
@@ -42,6 +48,8 @@ func Output(ctx context.Context, dir string, max int64, args ...string) (out []b
 		return out, true, nil
 	case rerr != nil:
 		return nil, false, rerr
+	case werr != nil && ok != 0 && exitCode(werr) == ok:
+		return out, false, nil
 	case werr != nil:
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
@@ -50,4 +58,11 @@ func Output(ctx context.Context, dir string, max int64, args ...string) (out []b
 		return nil, false, fmt.Errorf("git %s: %s", strings.Join(args, " "), redact.String(msg))
 	}
 	return out, false, nil
+}
+
+func exitCode(err error) int {
+	if ee, ok := err.(*exec.ExitError); ok {
+		return ee.ExitCode()
+	}
+	return -1
 }

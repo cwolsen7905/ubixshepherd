@@ -72,15 +72,34 @@ func TestRepoFilesCLIAndMCP(t *testing.T) {
 		t.Fatalf("cat with no path: %d", code)
 	}
 
+	// A part of a file, and a search, through the CLI.
+	h.out.Reset()
+	h.err.Reset()
+	if code := h.run("repo", "cat", "app", "src/a.go", "--lane", "feat/r", "--offset", "1", "--limit", "1"); code != 0 || h.out.String() != "package a\n" || !strings.Contains(h.err.String(), "[lines 1-1 of 1 of src/a.go") {
+		t.Fatalf("repo cat --offset: %d %q %s", code, h.out.String(), h.err)
+	}
+	h.out.Reset()
+	if code := h.run("repo", "search", "app", "PACKAGE", "src", "--lane", "feat/r", "--ignore-case"); code != 0 || !strings.Contains(h.out.String(), "src/a.go:1: package a") {
+		t.Fatalf("repo search: %d %q %s", code, h.out.String(), h.err)
+	}
+	h.out.Reset()
+	if code := h.run("repo", "search", "app", "nothing-like-this"); code != 0 || !strings.Contains(h.out.String(), "no line of app") {
+		t.Fatalf("repo search, no match: %d %q %s", code, h.out.String(), h.err)
+	}
+
 	resps := mcpExchange(t, h.env,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_files","arguments":{"repo":"app"}}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"repo_cat","arguments":{"repo":"app","path":"src/a.go","lane":"feat/r"}}}`,
 		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"repo_cat","arguments":{"repo":"app","path":"src/a.go","ref":"main@{1}"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"repo_search","arguments":{"repo":"app","pattern":"package","lane":"feat/r"}}}`,
 	)
+	if text, isErr := toolText(t, resps[3]); isErr || !strings.Contains(text, "src/a.go:1: package a") {
+		t.Errorf("repo_search: %v %q", isErr, text)
+	}
 	if text, isErr := toolText(t, resps[0]); isErr || !strings.Contains(text, "origin/main") {
 		t.Errorf("repo_files: %v %s", isErr, text)
 	}
-	if text, isErr := toolText(t, resps[1]); isErr || text != "package a" {
+	if text, isErr := toolText(t, resps[1]); isErr || !strings.HasPrefix(text, "package a\n") || !strings.Contains(text, "[lines 1-1 of 1 of src/a.go at lane feat/r") {
 		t.Errorf("repo_cat: %v %q", isErr, text)
 	}
 	if _, isErr := toolText(t, resps[2]); !isErr {
