@@ -103,8 +103,16 @@ export function isWide(open: Open): boolean {
 /** The words for a tab in the breadcrumb. */
 const section = (tab: string | undefined) => (tab ? tab.charAt(0).toUpperCase() + tab.slice(1) : undefined)
 
-/** The title chip's words: "run 5", or the merge request as the forge numbers it. */
-function titleOf(open: Open, snap: ReturnType<typeof useSnapshot>): string {
+/** Sentence case: the first letter up, the rest as given, so a worker's or agent's name keeps its own case. */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** The title chip's words, in sentence case as shown: "Run 5", or the merge request as the forge numbers it. */
+export function titleOf(open: Open, snap: Pick<ReturnType<typeof useSnapshot>, 'lanes'>): string {
+  return sentence(rawTitle(open, snap))
+}
+
+function rawTitle(open: Open, snap: Pick<ReturnType<typeof useSnapshot>, 'lanes'>): string {
+  if (open.kind === 'worker' && open.worker) return `Worker ${open.worker}`
   if (open.worker) return `${open.kind === 'repo' ? 'Open a lane' : `${open.kind} ${open.id}`} on ${open.worker}`
   if (open.kind === 'signin') return `Sign ${open.tab ? open.tab.charAt(0).toUpperCase() + open.tab.slice(1) : 'an agent'} in`
   if (open.kind !== 'mr') return `${open.kind} ${open.id}`

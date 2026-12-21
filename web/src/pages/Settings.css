@@ -3,6 +3,7 @@
 .sh-settings-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; min-height: 45px; padding: 10px 20px; border-bottom: 1px solid var(--sh-rule); }
 .sh-settings-head h1 { font-size: var(--sh-t-view); margin: 0 8px 0 0; }
 .sh-settings-body { flex: 1; padding: 4px 20px 24px; }
+.sh-settings-lead { margin: var(--sh-s4) 0 0; }
 .sh-settings .sh-section h2 { font-size: var(--sh-t-card); margin: 22px 0 2px; }
 .sh-settings .sh-section h2:first-of-type { margin-top: 18px; }
 .sh-settings .banner { margin: var(--sh-s4) 0 0; padding: var(--sh-s3) var(--sh-s4); border: 1px solid var(--sh-rule); border-radius: var(--sh-r); background: var(--sh-surface); font-size: var(--sh-t-small); }
@@ -54,7 +55,8 @@
 .sh-advanced h3 { margin: var(--sh-s4) 0 var(--sh-s2); font-size: var(--sh-t-small); font-weight: 600; color: var(--sh-muted); }
 .sh-advanced .settings-nav h3:first-child { margin-top: 0; }
 .sh-advanced ul { list-style: none; margin: 0; padding: 0; }
-.sh-advanced .settings-nav a { display: block; padding: 5px 10px; color: var(--sh-ink); text-decoration: none; border-radius: var(--sh-r); }
+.sh-field-editor { border-top: 0; margin-top: var(--sh-s4); padding-top: 0; }
+.sh-advanced .settings-nav a { display: flex; justify-content: space-between; gap: var(--sh-s3); padding: 5px 10px; color: var(--sh-ink); text-decoration: none; border-radius: var(--sh-r); }
 .sh-advanced .settings-nav a:hover { background: var(--sh-sunk); }
 .sh-advanced .settings-nav a[aria-current="page"] { background: var(--sh-lichen-wash); font-weight: 600; }
 .sh-advanced .add-repo { display: flex; gap: var(--sh-s2); margin-top: var(--sh-s3); }

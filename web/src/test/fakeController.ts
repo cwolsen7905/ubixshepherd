@@ -41,6 +41,8 @@ export interface FakeController {
   /** Each action's answers by worker and path, taken in order; the last repeats. */
   acts: Record<string, Record<string, ActAnswer[]>>
   route: { status?: number; worker?: string; why?: string; error?: string }
+  /** The controller's groups, as GET /v1/groups lists them. */
+  groups?: unknown[]
 }
 
 function json(body: unknown, status = 200) {
@@ -75,6 +77,7 @@ export function fakeController(init: Partial<FakeController> = {}): FakeControll
     reads: init.reads ?? { work: workerReads() },
     acts: init.acts ?? {},
     route: init.route ?? { worker: 'work', why: 'your own worker' },
+    ...(init.groups ? { groups: init.groups } : {}),
   }
   vi.stubGlobal('fetch', vi.fn(async (input: string, req?: RequestInit) => {
     const url = new URL(input, 'http://controller.test')
@@ -85,6 +88,7 @@ export function fakeController(init: Partial<FakeController> = {}): FakeControll
     f.calls.push({ method, path: decodeURIComponent(path), ...(headers['Idempotency-Key'] ? { key: headers['Idempotency-Key'] } : {}), ...(body !== undefined ? { body } : {}) })
     if (url.pathname === '/v1/web/session') return json({ role: 'web', csrf: '' })
     if (url.pathname === '/v1/cluster') return json({ role: 'controller', daemon_id: 'c-1', workers: f.workers })
+    if (url.pathname === '/v1/groups' && f.groups) return json({ groups: f.groups })
     if (url.pathname === '/v1/cluster/route') {
       if (f.route.status && f.route.status !== 200) return json({ error: f.route.error ?? 'no route' }, f.route.status)
       return json({ worker: f.route.worker, why: f.route.why })

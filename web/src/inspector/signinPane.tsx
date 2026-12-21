@@ -3,7 +3,8 @@ import { agentSignIns, ApiError } from '../api/client'
 import type { AgentSignIn, SignInState } from '../api/types'
 import { since } from '../format'
 import { useNow } from '../hooks'
-import { Button, Confirm, OFFLINE_SEND, StatusGlyph, useOffline } from '../ui'
+import { Button, Confirm, OFFLINE_SEND, StatusGlyph, useOffline, useToast } from '../ui'
+import { closeInspector } from './fullChrome'
 
 const reason = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e))
 
@@ -61,8 +62,9 @@ function KeptRow({ who, state, a, now, busy, onSignOut }: {
  * kept for the person and their tenant, never a value; a paste field whose kind is told from
  * the prefix; a confirm before it is kept; and Sign out for each kept one.
  */
-export function SignInPane({ agent }: { agent: string }) {
+export function SignInPane({ agent, onSignedIn = closeInspector }: { agent: string; onSignedIn?: () => void }) {
   const now = useNow()
+  const toast = useToast()
   const offline = useOffline()
   const field = useId()
   const [a, setA] = useState<AgentSignIn | null>(null)
@@ -99,12 +101,19 @@ export function SignInPane({ agent }: { agent: string }) {
   const where: Scope = !a.for_user ? 'tenant' : a.can_tenant ? scope : 'user'
   const kind = kindOf(value)
   const off = offline.offline ? OFFLINE_SEND : undefined
-  const act = async (run: () => Promise<AgentSignIn>, done: string) => {
+  // A sign-in that took closes the panel and says so in a toast: what the person came to do
+  // is done. A sign-out stays, with the panel showing what is left.
+  const act = async (run: () => Promise<AgentSignIn>, done: string, close = false) => {
     setBusy(true)
     setProblem('')
     setNotice('')
     try {
       setA(await run())
+      if (close) {
+        toast(done, 'ok')
+        onSignedIn()
+        return
+      }
       setNotice(done)
     } catch (e) {
       setProblem(reason(e))
@@ -118,7 +127,7 @@ export function SignInPane({ agent }: { agent: string }) {
     const out = await agentSignIns.signIn(a.agent, value, where)
     setValue('')
     return out
-  }, `${a.label} is signed in ${where === 'tenant' ? 'for everyone in this tenant' : 'for you'}.`)
+  }, `${a.label} is signed in ${where === 'tenant' ? 'for everyone in this tenant' : 'for you'}.`, true)
 
   return (
     <div className="inspector-body sh-signin-pane" data-component="SignInPane">

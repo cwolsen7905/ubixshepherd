@@ -1,9 +1,9 @@
-import { href, type Route } from '../router'
+import { href, SETTINGS_SECTIONS, type Route, type SettingsSection } from '../router'
 import { attentionOf, inboxCount } from '../state/attention'
 import type { Waiting } from '../api/types'
 import type { IconName } from '../ui/icons'
 
-export type NavKey = 'inbox' | 'chat' | 'board' | 'next' | 'artifacts' | 'runs' | 'timeline' | 'history' | 'files' | 'rules' | 'classifiers' | 'guardrails' | 'groups' | 'reviewbots' | 'usage' | 'settings' | 'status'
+export type NavKey = 'inbox' | 'chat' | 'board' | 'next' | 'artifacts' | 'runs' | 'workers' | 'timeline' | 'history' | 'files' | 'rules' | 'classifiers' | 'guardrails' | 'groups' | 'reviewbots' | 'usage' | 'settings' | 'status'
 
 export interface NavItem {
   key: NavKey
@@ -16,7 +16,36 @@ export interface NavItem {
   /** Optional count badge; the tone for the Badge component. */
   count?: number
   countTone?: 'neutral' | 'attention' | 'bad' | 'ok'
+  /** Sub-pages, listed under the entry while one of them is open. */
+  children?: SubItem[]
 }
+
+/** A sub-page of an entry: Settings' General, Repos, Workers and the rest. */
+export interface SubItem {
+  key: string
+  label: string
+  to: () => string
+  current: (r: Route) => boolean
+}
+
+/** Settings' sub-pages, by section, with their sidebar names. */
+export const SETTINGS_LABELS: Record<SettingsSection, string> = {
+  general: 'General',
+  tenant: 'Tenant',
+  groups: 'Groups',
+  repos: 'Repos',
+  agents: 'Agents',
+  workers: 'Workers',
+  users: 'Users',
+  merging: 'Review bots and merging',
+}
+
+const SETTINGS_CHILDREN: SubItem[] = SETTINGS_SECTIONS.map((s) => ({
+  key: s,
+  label: SETTINGS_LABELS[s],
+  to: () => href.settingsPage(s),
+  current: (r) => r.page === 'settings' && r.section === s,
+}))
 
 export interface NavGroup {
   name: string
@@ -43,6 +72,7 @@ export const NAV: NavGroup[] = [
       { key: 'artifacts', label: 'Artifacts', icon: 'artifacts', to: () => href.artifacts(), current: (r) => r.page === 'artifacts' },
       { key: 'files', label: 'Files', icon: 'files', to: () => href.files(), current: (r) => r.page === 'files' },
       { key: 'runs', label: 'Runs', icon: 'runs', to: () => href.runs(), current: (r) => r.page === 'runs' || r.page === 'log' || r.page === 'worker-log' },
+      { key: 'workers', label: 'Workers', icon: 'workers', to: () => href.workers(), current: (r) => r.page === 'workers' || r.page === 'worker' },
       { key: 'timeline', label: 'Timeline', icon: 'timeline', to: () => href.timeline(), current: (r) => r.page === 'timeline' },
       { key: 'history', label: 'History', icon: 'history', to: () => href.history(), current: (r) => r.page === 'history' },
     ],
@@ -62,7 +92,7 @@ export const NAV: NavGroup[] = [
       { key: 'guardrails', label: 'Guardrails', icon: 'guardrails', to: () => href.guardrails(), current: (r) => r.page === 'rules' && r.view === 'guardrails' },
       { key: 'reviewbots', label: 'Review bots', icon: 'reviewbots', to: () => href.reviewbots(), current: (r) => r.page === 'usage' && r.view === 'review-bots' },
       { key: 'usage', label: 'Usage', icon: 'usage', to: () => href.usage(), current: (r) => r.page === 'usage' && r.view !== 'review-bots' },
-      { key: 'settings', label: 'Settings', icon: 'settings', to: () => href.settings(), current: (r) => r.page === 'settings' },
+      { key: 'settings', label: 'Settings', icon: 'settings', to: () => href.settings(), current: (r) => r.page === 'settings', children: SETTINGS_CHILDREN },
       { key: 'status', label: 'Status', icon: 'status', to: () => href.status(), current: (r) => r.page === 'status' },
     ],
   },

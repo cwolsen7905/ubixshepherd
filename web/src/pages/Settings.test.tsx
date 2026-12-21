@@ -79,7 +79,7 @@ describe('SettingsPage groups', () => {
   it('adds a group and writes it with an empty repo list', async () => {
     const seen = daemon(withGroups(), (_m, p) => (p === '/v1/config/preview' ? diffOf('+  lab:\n+    repos: []\n') : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage scope="repo:api" />)
+    render(<SettingsPage section="groups" />)
     await user.type(await screen.findByPlaceholderText('add a group'), 'lab{Enter}')
     expect(await screen.findByText('1 unsaved change')).toBeInTheDocument()
     expect(await previewed(seen)).toEqual([{ path: ['groups', 'lab', 'repos'], value: [] }])
@@ -88,7 +88,7 @@ describe('SettingsPage groups', () => {
   it('refuses a group name that is not a plain key', async () => {
     daemon(withGroups())
     const user = userEvent.setup()
-    render(<SettingsPage scope="repo:api" />)
+    render(<SettingsPage section="groups" />)
     await user.type(await screen.findByPlaceholderText('add a group'), 'a b!{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('letters, digits')
   })
@@ -96,7 +96,7 @@ describe('SettingsPage groups', () => {
   it('shows which group each repo is in, and moves one with a single staged change', async () => {
     const seen = daemon(withGroups(), (_m, p) => (p === '/v1/config/preview' ? diffOf('-    repos: [api, web]\n+    repos: [web]\n') : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage scope="group:site" />)
+    render(<SettingsPage section="groups" scope="group:site" />)
     const picker = await screen.findByRole('group', { name: 'Repos' })
     expect(within(picker).getAllByText('in shop: ticking moves it here')).toHaveLength(2)
     expect(within(picker).getByText('in no group')).toBeInTheDocument()
@@ -111,7 +111,7 @@ describe('SettingsPage groups', () => {
   it('deletes a group only after confirming, and says its repos become unassigned', async () => {
     const seen = daemon(withGroups(), (_m, p) => (p === '/v1/config/preview' ? diffOf('-  shop: ...\n') : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage scope="group:shop" />)
+    render(<SettingsPage section="groups" scope="group:shop" />)
     await user.click(await screen.findByRole('button', { name: 'Delete group…' }))
     const ask = screen.getByRole('group', { name: 'Delete group shop' })
     expect(ask).toHaveTextContent('api, web) become Ungrouped')
@@ -122,7 +122,7 @@ describe('SettingsPage groups', () => {
 
   it('cannot add or delete in a session that may not save', async () => {
     daemon({ ...withGroups(), can_write: false, why: 'read-only' })
-    render(<SettingsPage scope="group:shop" />)
+    render(<SettingsPage section="groups" scope="group:shop" />)
     await screen.findByText(/read-only/)
     expect(screen.queryByPlaceholderText('add a group')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete group…' })).toBeNull()
@@ -136,22 +136,44 @@ describe('SettingsPage sections', () => {
     document.documentElement.removeAttribute('data-theme')
   })
 
-  it('lists Budget, Agents, Forge, Merging, Appearance and Keyboard in one column', async () => {
+  it('puts each part on its own sub-page: General, Agents, and Review bots and merging', async () => {
     daemon(doc())
-    render(<SettingsPage />)
+    const { rerender } = render(<SettingsPage section="general" />)
     await screen.findByText('Daily cap')
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Budget', 'Agents', 'Forge', 'Merging', 'Appearance', 'Keyboard'])
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('General')
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Budget', 'Limits', 'Forge', 'Appearance', 'Keyboard'])
     expect(screen.getByText('$20.00')).toBeInTheDocument()
     expect(screen.getByText('Parallel lanes')).toBeInTheDocument()
+    expect(await screen.findByText(/Polled \d+s ago · every 60s/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Merging for api/ })).toBeNull()
+    rerender(<SettingsPage section="agents" />)
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Agents', 'Sign-ins', 'Models and permission modes'])
     // The model shows without its provider prefix, the full id in the title.
     expect(screen.getByText('claude-sonnet-5')).toHaveAttribute('title', 'anthropic/claude-sonnet-5')
-    expect(await screen.findByText(/Polled \d+s ago · every 60s/)).toBeInTheDocument()
+    expect(screen.queryByText('Daily cap')).toBeNull()
+    rerender(<SettingsPage section="merging" />)
     expect(screen.getByRole('button', { name: 'Merging for api: By a person' })).toHaveTextContent('By a person')
+    expect(screen.getAllByRole('link', { name: 'Open' }).map((a) => a.getAttribute('href'))).toEqual(['#/review-bots', '#/rules'])
+  })
+
+  it('keeps a staged change while the person moves between sub-pages, in one diff', async () => {
+    const seen = daemon(doc(), (_m, p) => (p === '/v1/config/preview' ? diffOf('+x\n') : undefined))
+    const user = userEvent.setup()
+    const { rerender } = render(<SettingsPage section="general" />)
+    await user.click(await screen.findByRole('button', { name: 'More daily cap' }))
+    rerender(<SettingsPage section="merging" />)
+    await user.click(screen.getByRole('button', { name: /^Merging for api/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'After approval' }))
+    expect(screen.getByText('2 unsaved changes')).toBeInTheDocument()
+    expect(await previewed(seen)).toEqual([
+      { path: ['daemon', 'budget'], value: 25 },
+      { path: ['repos', 'api', 'autonomy', 'merge'], value: 'after_approval' },
+    ])
   })
 
   it('shows each agent sign-in on the daemon, with Sign in opening its panel', async () => {
     daemon(doc())
-    render(<SettingsPage />)
+    render(<SettingsPage section="agents" />)
     expect(await screen.findByText(/Not signed in by Shepherd on shepherd-0/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign Claude in' }).getAttribute('href')).toContain('open=signin%3A1%2Fclaude')
   })
@@ -172,8 +194,8 @@ describe('SettingsPage sections', () => {
       return json({ runs: [], count: 0, cost_usd: 0, credits: 0, agents: [], lanes: [] })
     })
     const tick = vi.spyOn(window, 'setInterval')
-    render(<SettingsPage />)
-    await screen.findByText('Daily cap')
+    render(<SettingsPage section="agents" />)
+    await screen.findByText('Sign-ins')
     await waitFor(() => expect(seen.some((s) => claude(s.path))).toBe(true))
     // Asked and not yet answered: no figures, no zeros.
     expect(document.querySelector('[data-agent="claude"]')).toBeNull()
@@ -236,7 +258,7 @@ describe('SettingsPage sections', () => {
   it('offers after_approval in the merge-rule dropdown, and saves it', async () => {
     const seen = daemon(doc(), (_m, p) => (p === '/v1/config/preview' ? diffOf('+        merge: after_approval\n') : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    render(<SettingsPage section="merging" />)
     await user.click(await screen.findByRole('button', { name: /^Merging for api/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'After approval' }))
     expect(screen.getByText('Not saved · was By a person')).toBeInTheDocument()
@@ -253,7 +275,7 @@ describe('SettingsPage sections', () => {
       return undefined
     })
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    render(<SettingsPage section="merging" />)
     await user.click(await screen.findByRole('button', { name: /^Merging for api/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'By an agent' }))
     expect(screen.getByText('Not saved · was By a person')).toBeInTheDocument()
@@ -280,7 +302,7 @@ describe('SettingsPage sections', () => {
         : undefined,
     )
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    render(<SettingsPage section="merging" />)
     await user.click(await screen.findByRole('button', { name: /^Merging for api/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'By an agent' }))
     const diff = await screen.findByRole('region', { name: 'Diff of config.yaml' })
@@ -296,7 +318,7 @@ describe('SettingsPage sections', () => {
         : undefined,
     )
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    render(<SettingsPage section="merging" />)
     await user.click(await screen.findByRole('button', { name: /^Merging for api/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'By an agent' }))
     const list = await screen.findByRole('list', { name: 'Risky changes not shown on a line' })
@@ -309,7 +331,7 @@ describe('SettingsPage sections', () => {
       p === '/v1/config/preview' ? json({ error: 'invalid', problems: ['repos.api.autonomy.merge: "robot" is not human or agent'] }, 422) : undefined,
     )
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    render(<SettingsPage section="merging" />)
     await user.click(await screen.findByRole('button', { name: /^Merging for api/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'By an agent' }))
     const alert = await screen.findByRole('alert')
@@ -357,10 +379,11 @@ describe('SettingsPage sections', () => {
     expect(seen.filter((s) => s.method !== 'GET')).toEqual([])
   })
 
-  it('keeps the field editor under All settings: an inherited value greyed until overridden', async () => {
+  it('edits a repo profile on Repos: an inherited value greyed until overridden', async () => {
     daemon(doc())
     const user = userEvent.setup()
-    render(<SettingsPage scope="repo:api" />)
+    render(<SettingsPage section="repos" scope="repo:api" />)
+    expect(await screen.findByText('1 set')).toHaveAttribute('title', '1 key set over the defaults')
     const gate = await screen.findByLabelText('Gate')
     expect(gate).toBeDisabled()
     expect(screen.getByText(/inherited: make check/)).toBeInTheDocument()
@@ -382,15 +405,16 @@ describe('SettingsPage devices', () => {
         ? json({ devices: [{ id: 'd1', name: 'laptop', created: '2026-11-01T00:00:00Z', last_used: '2026-11-04T00:00:00Z', expires: '2026-12-04T00:00:00Z', max_expires: '2027-01-30T00:00:00Z' }] })
         : undefined,
     )
-    render(<SettingsPage />)
+    render(<SettingsPage section="users" />)
     expect(await screen.findByText('laptop')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sign out everywhere' })).toBeTruthy()
   })
 
   it('shows no device list on a loopback-only daemon', async () => {
     const seen = daemon(doc())
-    render(<SettingsPage />)
-    await screen.findByText('Settings')
+    render(<SettingsPage section="users" />)
+    expect(await screen.findByText(/This daemon is not hosted/)).toBeInTheDocument()
+    expect(screen.getByText(/Listing and changing them here is not built yet/)).toBeInTheDocument()
     expect(screen.queryByText('Signed-in devices')).toBeNull()
     expect(seen.some((s) => s.path === '/v1/devices')).toBe(false)
   })
@@ -405,21 +429,21 @@ describe('SettingsPage workers', () => {
 
   it('lists workers on a controller and shows none on a daemon on its own', async () => {
     daemon(doc({ effective: effective('controller') }), list)
-    const { unmount } = render(<SettingsPage />)
-    expect(await screen.findByText('Workers')).toBeTruthy()
+    const { unmount } = render(<SettingsPage section="workers" />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Workers' })).toBeTruthy()
     expect(await screen.findByText('work')).toBeTruthy()
     unmount()
     const seen = daemon(doc())
-    render(<SettingsPage />)
-    await screen.findByText('Settings')
-    expect(screen.queryByText('Workers')).toBeNull()
+    render(<SettingsPage section="workers" />)
+    expect(await screen.findByText(/This daemon is not a controller/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Workers' })).toBeNull()
     expect(seen.some((s) => s.path === '/v1/cluster')).toBe(false)
   })
 
   it('still lists workers when the role is the old name, hub', async () => {
     daemon(doc({ effective: effective('hub') }), list)
-    render(<SettingsPage />)
-    expect(await screen.findByText('Workers')).toBeTruthy()
+    render(<SettingsPage section="workers" />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Workers' })).toBeTruthy()
   })
 })
 
@@ -439,11 +463,12 @@ describe('SettingsPage tenant settings', () => {
   it('stays on the config file, with a notice, when the tenant’s settings cannot be read', async () => {
     daemon(doc(), (m, p) => (p === '/v1/tenant-settings' && m === 'GET' ? json({ error: 'no such tenant' }, 403) : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    const { rerender } = render(<SettingsPage section="tenant" />)
     const pick = await screen.findByRole('group', { name: 'Settings to edit' })
     await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
     expect(await screen.findByText(/Could not read this tenant’s settings/)).toBeInTheDocument()
     expect(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
+    rerender(<SettingsPage section="general" />)
     expect(screen.getByText('Forge watcher')).toBeInTheDocument()
   })
 
@@ -457,7 +482,7 @@ describe('SettingsPage tenant settings', () => {
       return calls === 1 ? json({ error: 'no' }, 404) : new Promise<Response>((r) => { release = r })
     })
     const user = userEvent.setup()
-    render(<SettingsPage />)
+    render(<SettingsPage section="tenant" />)
     const pick = await screen.findByRole('group', { name: 'Settings to edit' })
     await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
     await user.click(within(pick).getByRole('button', { name: 'Config file' }))
@@ -471,9 +496,10 @@ describe('SettingsPage tenant settings', () => {
     over.origins = { ...over.origins, 'repos.api.gate': 'tenant', 'repos.api.autonomy.merge': 'tenant' }
     over.repos = { api: { raw: { gate: 'go test ./...' }, effective: { gate: 'go test ./...', autonomy: { push: 'human', merge: 'after_approval' } }, overridden: ['gate'] } }
     daemon(doc(), (m, p) => (p === '/v1/tenant-settings' && m === 'GET' ? json(over) : undefined))
-    render(<SettingsPage scope="repo:api" />)
+    const { rerender } = render(<SettingsPage section="repos" scope="repo:api" />)
     expect(await screen.findByText(/in force from this tenant’s settings: go test/)).toBeInTheDocument()
     expect(screen.getAllByText('Tenant overrides')).toHaveLength(1)
+    rerender(<SettingsPage section="merging" />)
     expect(screen.getByText(/Not in force: this tenant’s settings set it to after_approval/)).toBeInTheDocument()
   })
 
@@ -487,19 +513,23 @@ describe('SettingsPage tenant settings', () => {
       return undefined
     })
     const user = userEvent.setup()
-    render(<SettingsPage scope="repo:api" />)
+    const { rerender } = render(<SettingsPage section="tenant" />)
     const pick = await screen.findByRole('group', { name: 'Settings to edit' })
     expect(within(pick).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
     expect(await screen.findByText(/The settings of tenant acme, kept in the store/)).toBeInTheDocument()
+    rerender(<SettingsPage section="repos" scope="repo:api" />)
     expect(screen.getByText(/from the file: make check/)).toBeInTheDocument()
+    rerender(<SettingsPage section="general" />)
     expect(screen.queryByText('Forge watcher')).toBeNull()
+    rerender(<SettingsPage section="merging" />)
     await user.click(screen.getByRole('button', { name: /^Merging for api/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'By an agent' }))
     const diff = await screen.findByRole('region', { name: 'Diff of tenant acme settings' })
     await waitFor(() => expect(within(diff).getByText('Risky')).toBeInTheDocument())
     expect(seen.some((s) => s.path === '/v1/config/preview')).toBe(false)
     // Switching away with a staged change is refused, so nothing is lost.
+    rerender(<SettingsPage section="tenant" />)
     await user.click(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' }))
     expect(screen.getByText('Save or discard the staged changes before switching.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save…' }))
@@ -513,11 +543,12 @@ describe('SettingsPage tenant settings', () => {
   it('returns to the config file when tenant settings cannot be read', async () => {
     const seen = daemon(doc(), (m, p) => (p === '/v1/tenant-settings' && m === 'GET' ? json({ error: 'tenant settings forbidden' }, 403) : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage scope="repo:api" />)
+    const { rerender } = render(<SettingsPage section="tenant" />)
     const pick = await screen.findByRole('group', { name: 'Settings to edit' })
     await user.click(within(pick).getByRole('button', { name: 'This tenant' }))
     expect(await screen.findByText(/Could not read this tenant’s settings/)).toBeInTheDocument()
     expect(within(screen.getByRole('group', { name: 'Settings to edit' })).getByRole('button', { name: 'Config file' })).toHaveAttribute('aria-pressed', 'true')
+    rerender(<SettingsPage section="general" />)
     expect(screen.getByText('Daily cap')).toBeInTheDocument()
     expect(seen.some((s) => s.path === '/v1/tenant-settings' && s.method === 'GET')).toBe(true)
   })

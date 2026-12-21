@@ -68,9 +68,18 @@ const ALL_PAGES = [
   ['group', '#/groups/acme'],
   ['rules', '#/rules'],
   ['usage', '#/usage'],
-  ['settings', '#/settings'],
+  ['settings', '#/settings/general'],
+  ['settings-tenant', '#/settings/tenant'],
+  ['settings-groups', '#/settings/groups'],
+  ['settings-repos', '#/settings/repos?scope=repo%3Aacme-api'],
+  ['settings-agents', '#/settings/agents'],
+  ['settings-users', '#/settings/users'],
+  ['settings-merging', '#/settings/merging'],
   ['status', '#/status'],
   // Work on workers, read and acted on through the controller (the stub's WORKERS=1).
+  ['workers', '#/workers?open=worker%3A1%40laptop'],
+  ['workers-worker', '#/workers/laptop'],
+  ['workers-worker-offline', '#/workers/home'],
   ['workers-board', '#/board', { into: '[data-component=WorkerLanes]' }],
   ['workers-lane-panel', '#/board?open=lane%3A4%40laptop'],
   ['workers-lane', '#/workers/laptop/lanes/4'],
@@ -79,7 +88,7 @@ const ALL_PAGES = [
   ['workers-runs', '#/runs?open=run%3A201%40laptop'],
   ['workers-groups', '#/groups?open=repo%3A1%40laptop'],
   ['workers-inbox', '#/inbox?open=decision%3A5%40laptop'],
-  ['workers-settings', '#/settings', { fill: [['#worker-name', 'travel']], click: [['Add worker', 'button']], into: '[data-component=WorkerList]' }],
+  ['workers-settings', '#/settings/workers', { fill: [['#worker-name', 'travel']], click: [['Add worker', 'button']], into: '[data-component=WorkerList]' }],
 ]
 // SHOTS_PAGES names the pages to take ("timeline board"); by default, all of them.
 const only = (SHOTS_PAGES ?? '').split(/\s+/).filter(Boolean)

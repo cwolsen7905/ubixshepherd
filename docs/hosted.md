@@ -126,6 +126,13 @@ Logging out (Sign out in the web UI, `POST /v1/web/signout`) ends one session.
 no one else's. Both are rows in the store, so they hold
 across a restart.
 
+Sessions are rows in the store too, so a daemon or pod restart signs no one out, and a
+session keeps its user and its slid expiry across it. Nothing a session needs is made at
+start: the cookie holds a random value whose hash is the row's key, and the CSRF token is
+stored with it. A page open through a restart shows the daemon as offline until it answers
+again, then carries on; it shows the sign-in page only when the session has ended (signed
+out, signed out everywhere, or expired).
+
 ### Tenants and roles
 
 Every request acts in one tenant, with the caller's role there. A user's browser session and
@@ -247,7 +254,7 @@ credentials, forge tokens and git push keys.
 | Where | What |
 |---|---|
 | The sidebar's footer, "Signed in as" | Names the user this browser signed in as, and Sign out ends this browser's session only: your other sessions and device tokens keep working, and the sign-in page shows, ready for you or another user. No confirm, as nothing else ends. Shown only on a hosted daemon |
-| Settings, "Signed-in devices" | Lists your own device tokens by name and times, revokes one, or signs you out everywhere. Shown only on a hosted daemon |
+| Settings, Users, "Signed-in devices" | Lists your own device tokens by name and times, revokes one, or signs you out everywhere. Shown only on a hosted daemon |
 | `shepherd account sign-out-all` | The owner's sign-out, from the daemon's machine |
 | `shepherd user signout <name>` | Another user's, from the daemon's machine |
 | `GET /v1/devices`, `POST /v1/devices/{id}/revoke`, `POST /v1/web/signout-all` | The routes behind them, for a session or a device token |

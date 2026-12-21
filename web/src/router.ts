@@ -20,13 +20,33 @@ export type TimelineRange = 'today' | '24h' | 'week'
 export type Open = { kind: string; id: number; tab?: string; full?: boolean; worker?: string }
 
 /** The kinds the inspector can hold. A bare unknown kind is ignored rather than shown. */
-export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo', 'signin'] as const
+export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo', 'signin', 'worker'] as const
 
 /**
  * The Sign in panel for an agent CLI: `open=signin:1/claude`. The id is always 1 (an agent has
  * a name, not a number); the tab names the agent.
  */
 export const signInOpen = (agent: string): Open => ({ kind: 'signin', id: 1, tab: agent })
+
+/**
+ * Settings' sub-pages, in the sidebar's order: each its own route, `#/settings/<section>`.
+ * `merging` is review bots and merge rules.
+ */
+export const SETTINGS_SECTIONS = ['general', 'tenant', 'groups', 'repos', 'agents', 'workers', 'users', 'merging'] as const
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
+
+/**
+ * The sub-page a field editor's scope lives on: a repo's profile and the defaults under
+ * Repos, a group under Groups, the desk and OpenCode under Agents, and the daemon and chat
+ * under General.
+ */
+export function sectionOfScope(scope: string | undefined): SettingsSection {
+  if (!scope) return 'general'
+  if (scope === 'defaults' || scope.startsWith('repo:')) return 'repos'
+  if (scope === 'new-group' || scope.startsWith('group:')) return 'groups'
+  if (scope === 'opencode' || scope === 'desk') return 'agents'
+  return 'general'
+}
 
 /** A worker's name, as the controller allows it. */
 const WORKER_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -47,9 +67,12 @@ type Page =
   | { page: 'unassigned' }
   | { page: 'chat' }
   | { page: 'status' }
-  | { page: 'settings'; scope?: string }
+  | { page: 'settings'; section: SettingsSection; scope?: string }
   | { page: 'lane'; id: number }
   | { page: 'log'; run: number }
+  /** The controller's workers, and one worker's page. */
+  | { page: 'workers' }
+  | { page: 'worker'; name: string }
   /** A worker's lane and a worker's run, by the worker's own ids. */
   | { page: 'worker-lane'; worker: string; id: number }
   | { page: 'worker-log'; worker: string; run: number }
@@ -65,8 +88,8 @@ export function parseOpen(v: string | null | undefined): Open | undefined {
   if (!m || !(OPEN_KINDS as readonly string[]).includes(m[1] as string)) return undefined
   const id = Number(m[2])
   if (!Number.isSafeInteger(id) || id <= 0) return undefined
-  // A repo is opened only on a worker, to open a lane there.
-  if (m[1] === 'repo' && !m[3]) return undefined
+  // A repo is opened only on a worker, to open a lane there; a worker is named by its own name.
+  if ((m[1] === 'repo' || m[1] === 'worker') && !m[3]) return undefined
   return { kind: m[1] as string, id, ...(m[3] ? { worker: m[3] } : {}), ...(m[4] ? { tab: m[4] } : {}), ...(m[5] ? { full: true } : {}) }
 }
 
@@ -93,6 +116,19 @@ export function withOpen(hash: string, o: Open | undefined): string {
 export function canonical(hash: string): string {
   const bare = hash.replace(/^#/, '')
   const [path = '', query = ''] = bare.split('?')
+  // Settings was one page: `#/settings` goes to the sub-page its scope is on, General
+  // without one. A group's scope was a project's, for one release.
+  if (path === '/settings' || path.startsWith('/settings/')) {
+    const q = new URLSearchParams(query)
+    const scope = q.get('scope')
+    if (scope) {
+      const fixed = scope.replace(/^project:/, 'group:').replace(/^new-project$/, 'new-group')
+      if (fixed !== scope) q.set('scope', fixed)
+    }
+    if (path === '/settings') return `#/settings/${sectionOfScope(q.get('scope') ?? undefined)}${q.size ? `?${q}` : ''}`
+    if (scope && q.get('scope') !== scope) return `#${path}?${q}`
+    return hash
+  }
   if (path === '/projects' || path.startsWith('/projects/')) return `#/groups${path.slice('/projects'.length)}${query ? `?${query}` : ''}`
   if (path === '/history' && new URLSearchParams(query).has('project')) {
     const q = new URLSearchParams(query)
@@ -209,15 +245,18 @@ function parsePage(hash: string): Page {
   if (path === '/guardrails') return { page: 'rules', view: 'guardrails' }
   if (path === '/chat') return { page: 'chat' }
   if (path === '/status') return { page: 'status' }
-  if (path === '/settings') {
-    // A group's scope was a project's, for one release: project:<name> and new-project.
-    const scope = (q.get('scope') ?? '').replace(/^project:/, 'group:').replace(/^new-project$/, 'new-group')
-    return scope ? { page: 'settings', scope } : { page: 'settings' }
+  m = /^\/settings\/([a-z]+)$/.exec(path)
+  if (m && (SETTINGS_SECTIONS as readonly string[]).includes(m[1] as string)) {
+    const scope = q.get('scope')
+    return { page: 'settings', section: m[1] as SettingsSection, ...(scope ? { scope } : {}) }
   }
   m = /^\/lanes\/(\d+)$/.exec(path)
   if (m) return { page: 'lane', id: Number(m[1]) }
   m = /^\/runs\/(\d+)\/log$/.exec(path)
   if (m) return { page: 'log', run: Number(m[1]) }
+  if (path === '/workers') return { page: 'workers' }
+  m = /^\/workers\/([^/]+)$/.exec(path)
+  if (m && WORKER_NAME.test(m[1] as string)) return { page: 'worker', name: m[1] as string }
   m = /^\/workers\/([^/]+)\/(lanes|runs)\/(\d+)(\/log)?$/.exec(path)
   if (m && WORKER_NAME.test(m[1] as string) && Number(m[3]) > 0 && (m[2] === 'lanes') === !m[4]) {
     return m[2] === 'lanes' ? { page: 'worker-lane', worker: m[1] as string, id: Number(m[3]) } : { page: 'worker-log', worker: m[1] as string, run: Number(m[3]) }
@@ -281,9 +320,14 @@ export const href = {
   next: (item?: number) => (item ? `#/next?item=${item}` : '#/next'),
   chat: () => '#/',
   status: () => '#/status',
-  settings: (scope?: string) => (scope ? `#/settings?scope=${encodeURIComponent(scope)}` : '#/settings'),
+  /** A field editor's scope, on the sub-page it lives on; with none, General. */
+  settings: (scope?: string) => (scope ? `#/settings/${sectionOfScope(scope)}?scope=${encodeURIComponent(scope)}` : '#/settings/general'),
+  /** A settings sub-page, with a scope of its field editor when given. */
+  settingsPage: (section: SettingsSection, scope?: string) => (scope ? `#/settings/${section}?scope=${encodeURIComponent(scope)}` : `#/settings/${section}`),
   lane: (id: number) => `#/lanes/${id}`,
   log: (run: number) => `#/runs/${run}/log`,
+  workers: () => '#/workers',
+  worker: (name: string) => `#/workers/${name}`,
   /** A worker's lane and run pages: the id is the worker's own. */
   workerLane: (worker: string, id: number) => `#/workers/${worker}/lanes/${id}`,
   workerLog: (worker: string, run: number) => `#/workers/${worker}/runs/${run}/log`,

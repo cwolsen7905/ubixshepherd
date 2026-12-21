@@ -23,7 +23,25 @@ describe('router', () => {
     expect(parse('#/projects/shop')).toEqual({ page: 'group', name: 'shop' })
     expect(canonical('#/history?project=shop&q=x')).toBe('#/history?q=x&group=shop')
     expect(parse('#/history?project=shop')).toEqual({ page: 'history', group: 'shop' })
-    expect(parse('#/settings?scope=project%3Ashop')).toEqual({ page: 'settings', scope: 'group:shop' })
+    expect(parse('#/settings?scope=project%3Ashop')).toEqual({ page: 'settings', section: 'groups', scope: 'group:shop' })
+    // Settings was one page: its old address goes to the sub-page its scope is on.
+    expect(canonical('#/settings')).toBe('#/settings/general')
+    expect(canonical('#/settings?scope=repo%3Aapi')).toBe('#/settings/repos?scope=repo%3Aapi')
+    expect(canonical('#/settings?scope=defaults')).toBe('#/settings/repos?scope=defaults')
+    expect(canonical('#/settings?scope=new-project')).toBe('#/settings/groups?scope=new-group')
+    expect(canonical('#/settings?scope=opencode')).toBe('#/settings/agents?scope=opencode')
+    expect(canonical('#/settings?scope=daemon&open=signin%3A1%2Fclaude')).toBe('#/settings/general?scope=daemon&open=signin%3A1%2Fclaude')
+    expect(canonical('#/settings/workers')).toBe('#/settings/workers')
+    expect(parse(href.settingsPage('workers'))).toEqual({ page: 'settings', section: 'workers' })
+    expect(parse(href.settings('group:shop'))).toEqual({ page: 'settings', section: 'groups', scope: 'group:shop' })
+    expect(parse(href.settings())).toEqual({ page: 'settings', section: 'general' })
+    expect(parse('#/settings/nope')).toEqual({ page: 'missing', path: '/settings/nope' })
+    expect(parse(href.workers())).toEqual({ page: 'workers' })
+    expect(parse(href.worker('laptop'))).toEqual({ page: 'worker', name: 'laptop' })
+    expect(parse('#/workers/Not_A_Name')).toEqual({ page: 'missing', path: '/workers/Not_A_Name' })
+    expect(parse('#/workers?open=worker%3A1%40laptop')).toEqual({ page: 'workers', open: { kind: 'worker', id: 1, worker: 'laptop' } })
+    // A worker is opened only by its name.
+    expect(parseOpen('worker:1')).toBeUndefined()
     expect(parse(href.chat())).toEqual({ page: 'chat' })
     expect(href.status()).toBe('#/status')
     expect(parse(href.status())).toEqual({ page: 'status' })
@@ -118,7 +136,7 @@ describe('open=', () => {
 })
 
 describe('the view table', () => {
-  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Timeline', 'History', 'Groups', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
+  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Workers', 'Timeline', 'History', 'Groups', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
 
   it('lists every view in the nav, in the design order, each reaching its own route', () => {
     const items = NAV.flatMap((g) => g.items)

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ubixsys/ubixshepherd/internal/auth"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/store/sqlite"
 )
@@ -238,5 +239,31 @@ func TestWebSessionExpiryNotMovedWhenTheStoreRefuses(t *testing.T) {
 	}
 	if live, moved, err := a.extend(ws); !live || moved || err == nil || !ws.expires.Equal(before) {
 		t.Errorf("extend: live=%v moved=%v err=%v expires=%v", live, moved, err, ws.expires)
+	}
+}
+
+// A daemon restart signs no one out, and a session stays its user's: a slid session is
+// written back whole, with its user, so a restart never reads it as the owner's.
+func TestWebSessionKeepsItsUserAcrossSlideAndRestart(t *testing.T) {
+	st := sessionStore(t)
+	now := time.Now().UTC()
+	cur := now
+	u, err := st.Users().AddUser(context.Background(), "rita", "default", auth.RoleMember, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &webAuth{st: st, now: func() time.Time { return cur }}
+	val, ws, err := a.startFor(publicPort, false, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur = now.Add(time.Hour)
+	if !a.slide(ws) {
+		t.Fatal("did not slide")
+	}
+	b := &webAuth{st: st, now: func() time.Time { return cur.Add(time.Minute) }}
+	got, ok := b.session(val)
+	if !ok || got.user != u.ID || !got.expires.Equal(ws.expires) {
+		t.Fatalf("after a slide and a restart: %+v %v, want user %d", got, ok, u.ID)
 	}
 }

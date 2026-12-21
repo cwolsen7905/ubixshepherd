@@ -20,6 +20,7 @@ export function pageFor(open: Open): string | undefined {
     if (open.kind === 'lane' || open.kind === 'mr') return href.workerLane(open.worker, open.id)
     if (open.kind === 'run') return href.workerLog(open.worker, open.id)
     if (open.kind === 'repo') return withOpen(href.groups(), { ...open, full: true })
+    if (open.kind === 'worker') return href.worker(open.worker)
     if (open.kind === 'decision' || open.kind === 'request') return withOpen(href.inbox(), { ...open, full: true })
     return undefined
   }
@@ -31,7 +32,7 @@ export function pageFor(open: Open): string | undefined {
   if (open.kind === 'request') return href.inbox('request')
   if (open.kind === 'artifact') return `#/artifacts?view=${open.id}`
   // The Sign in panel's page is Settings, with the panel across the width.
-  if (open.kind === 'signin') return withOpen(href.settings(), { ...open, full: true })
+  if (open.kind === 'signin') return withOpen(href.settingsPage('agents'), { ...open, full: true })
   return undefined
 }
 

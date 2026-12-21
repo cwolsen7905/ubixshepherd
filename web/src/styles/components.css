@@ -21,6 +21,13 @@ a:hover { text-decoration: underline; }
 .sh-nav-item:hover { background: var(--sh-sunk); text-decoration: none; }
 .sh-nav-item.is-here { background: var(--sh-sunk); font-weight: 600; }
 .sh-nav-sep { height: 1px; background: var(--sh-rule); margin: 8px 4px; }
+.sh-nav-sub { list-style: none; margin: 0 0 4px; padding: 0 0 0 26px; display: flex; flex-direction: column; gap: 1px; }
+.sh-nav-subitem { display: block; padding: 2px 8px; border-radius: var(--sh-r); color: var(--sh-muted); text-decoration: none; font-size: var(--sh-t-meta); }
+.sh-nav-subitem:hover { background: var(--sh-sunk); color: var(--sh-ink); text-decoration: none; }
+.sh-nav-subitem.is-here { color: var(--sh-ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--sh-lichen); }
+.sh-nav-subitem:focus-visible { outline-offset: -2px; }
+/* The keys a tenant's settings set, on Settings, Tenant. */
+.sh-setting-keys { list-style: none; margin: var(--sh-s2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sh-s2) var(--sh-s4); font-size: var(--sh-t-small); }
 .sh-side-nav { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 /* Footer order: Keep going toggle + .sh-keep-bar (colour follows toggle) / daily spend + .sh-meter / .sh-daemon line.
    Hovering .sh-daemon shows .sh-status-pop beside the sidebar; "Details →" opens the Status view. */
@@ -633,6 +640,14 @@ p.sh-bots-note { margin: var(--sh-s6) 0 0; max-width: var(--sh-measure); }
 .sh-worker-page { max-width: 60rem; }
 .sh-worker-runs { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; }
 .sh-worker-log { max-height: 60vh; overflow: auto; }
+/* The Workers page and a worker's page: the summary, link facts and history, agents and repos. */
+.sh-workers-summary { font-size: var(--sh-t-small); color: var(--sh-muted); }
+.sh-workers-waiting { font-size: var(--sh-t-meta); color: var(--sh-lantern-ink); }
+.sh-worker-facts { grid-template-columns: 6.5rem minmax(0, 1fr); margin: var(--sh-s3) 0; }
+.sh-worker-history { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; font-size: var(--sh-t-small); display: grid; gap: var(--sh-s2); }
+.sh-worker-history time { font-family: var(--sh-mono); font-size: var(--sh-t-meta); color: var(--sh-muted); }
+.sh-worker-agents { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; display: grid; gap: var(--sh-s3); font-size: var(--sh-t-small); }
+.sh-worker-agents .sh-row-sub { display: inline; }
 /* The enrolment code: the one thing a person copies to their laptop, set apart in mono. */
 .sh-worker-code { display: grid; gap: var(--sh-s3); border: 1px solid var(--sh-control); background: var(--sh-sunk); border-radius: var(--sh-r); padding: var(--sh-s4) var(--sh-s5); margin: var(--sh-s4) 0; max-width: var(--sh-measure); }
 .sh-worker-code p { margin: 0; }

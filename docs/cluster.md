@@ -48,8 +48,7 @@ This code enrols one machine as "work", once, until 14:05.
 ```
 
 The code is eight words from the EFF short wordlist, lowercase, joined by `-`: about 81 bits.
-It works once and ends after five minutes. Settings in the web UI does the same under
-Workers.
+It works once and ends after five minutes. Settings, Workers in the web UI does the same.
 
 On the worker:
 
@@ -79,12 +78,15 @@ controller 6f1c2e0a-...
 
 `--json` gives the same as `GET /v1/cluster`: `role` is `controller`, `worker` or `alone`,
 and a controller lists `workers`. Each worker has its `tenant` (the slug), and, while it is
-online, `repos` (each an `origin` and the worker's `name` for it) and `agents`. On a worker
+online, `repos` (each an `origin` and the worker's `name` for it) and `agents`, and its
+`history`: its recent links (`linked`, with the version) and drops (`dropped`, with why),
+newest first, at most 20. The controller keeps the history in memory only: it starts
+empty when the controller starts, and a worker removed or added again starts afresh. On a worker
 the command shows the link: its state (`connected`, `connecting`, `waiting to retry`,
 `refused`), its tenant, since when, why the last try failed and when the next one is. The
 desk answers "is my work laptop connected" and "which machine has this repo" with the
-`cluster_status` MCP tool. In the web UI, Settings lists the workers on a controller, with
-each one's owner and each online worker's agents and repos, and the Board, Groups, Runs
+`cluster_status` MCP tool. In the web UI, **Workers** lists the workers on a controller and
+gives each a page, Settings, Workers adds and removes them, and the Board, Groups, Runs
 and Inbox show the work on them ([In the web UI](#in-the-web-ui)).
 
 ## What a worker reports
@@ -135,6 +137,7 @@ whatever the controller asks:
 | A run's events (its report) and why it failed | `GET /v1/runs/{id}/events`, `GET /v1/runs/{id}/diagnoses` |
 | Decisions, each naming its repo | `GET /v1/decisions` |
 | Requests, each naming its repo | `GET /v1/requests` |
+| Which agent CLIs Shepherd keeps a sign-in for, by kind and when, never a value | `GET /v1/agents/signin` |
 | A directory of a repo, read-only ([repo-files.md](repo-files.md)) | `GET /v1/repos/{id}/files?path=&ref=&lane=` |
 | A file of a repo, or a part of one, read-only | `GET /v1/repos/{id}/file?path=&ref=&lane=&offset=&limit=&max=` |
 | A search of a repo's text files, read-only | `GET /v1/repos/{id}/search?q=&path=&ref=&lane=` |
@@ -345,7 +348,9 @@ address.
 | Groups | **Repos on workers**: each worker's repos by origin; select one to open a lane in it. Each group also lists the worker repos and lanes its members match by origin |
 | Runs | **Runs on workers**: each worker's newest runs |
 | Inbox | A worker's open decisions and its requests that no rule could route, as the controller's `GET /v1/waiting` lists them, under **Answer** with the controller's own |
-| Settings, Workers | Each worker's owner and open lanes (kept while it is offline), and how many lanes and waiting items its last waiting frame left out; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |
+| Workers | A row per worker: online or offline (since when, or last seen), its version, open lanes, runs going, items waiting on you, and what its runs started today cost (from its newest 100 runs read through the link, with `+` when the day may hold more). Selecting one opens its summary in the side panel, with its recent links; **Open as page** is its page |
+| A worker's page (`#/workers/<name>`) | Its link and the links and drops the controller kept, its version with "update available" when older than the controller's, what runs there now (agent, model, lane, time, cost), its open lanes under the group each one's origin is in, its recent runs with outcome and cost (each opens its log), what waits on you there (answered in place), the repos it holds and their group, its agent CLIs and whether each is signed in, how many lanes and waiting items its last waiting frame left out, and Revoke and Remove behind a confirm |
+| Settings, Workers | Each worker's state, version, owner, tenant and daemon id, with a link to its page; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy; Revoke and Remove ask first |
 
 - **Each item names its worker.** A chip with the worker's name sits on every row and
   page. While a worker is offline and the row is the controller's last answer, the chip

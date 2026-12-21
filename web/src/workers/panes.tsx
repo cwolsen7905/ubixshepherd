@@ -7,6 +7,7 @@ import { WorkerDecisionAnswer, WorkerRequestClose } from './answer'
 import { WorkerRunView } from './RunView'
 import { WorkerLaneView } from './LaneView'
 import { WorkerOpenLane } from './OpenLane'
+import { WorkerSummaryPane } from './WorkerPage'
 import { findDecision, findRequest, useWorkerWaiting } from './waiting'
 
 function DecisionOn({ worker, id }: { worker: string; id: number }) {
@@ -42,6 +43,9 @@ export function WorkerPane({ open }: { open: Open & { worker: string } }) {
       break
     case 'request':
       body = <RequestOn key={`${worker}#${id}`} worker={worker} id={id} />
+      break
+    case 'worker':
+      body = <WorkerSummaryPane name={worker} />
       break
     case 'repo':
       body = <WorkerOpenLane key={`${worker}#${id}`} worker={worker} repoId={id} />

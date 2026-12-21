@@ -11,6 +11,26 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Groups,
+  Repos, Agents, Workers, Users, and Review bots and merging, each at its own address
+  (`#/settings/<page>`), listed under Settings in the sidebar while one is open. Every page
+  keeps the staged edit, diff and confirm, and they share one draft, so changes made on
+  several pages save as one. Repos shows how many keys each repo sets over the defaults;
+  Tenant lists the keys the tenant's settings set; Users says that people and roles are
+  managed with `shepherd user`. The old `#/settings` and `#/settings?scope=` addresses open
+  the matching page. See [docs/web-settings.md](docs/web-settings.md#the-pages).
+- **Workers in the web UI.** A controller's sidebar has **Workers**: a row per worker
+  with whether it is linked (or when it was last seen), its version, open lanes, runs
+  going, items waiting on you and what it spent today, opening in the side panel. Each
+  worker has a page (`#/workers/<name>`) with its link and recent links and drops, an
+  "update available" note when it is older than the controller, its running and recent
+  runs with cost and log, its open lanes by group, its waiting items answered in place, its
+  repos and their groups, its agent CLIs and whether each is signed in, and Revoke and
+  Remove behind a confirm. Settings, Workers keeps enrolment and links to each page.
+  Interface changes: `GET /v1/cluster` gives each worker its `history` of links and drops
+  (kept in the controller's memory, the newest 20), and a worker serves
+  `GET /v1/agents/signin` over its link. See [docs/cluster.md](docs/cluster.md#in-the-web-ui).
+
 - **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
   `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
   repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,

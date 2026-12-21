@@ -4,6 +4,25 @@ Status: **implemented** for approving a lane's merge request and for attaching f
 described in [web-chat.md](web-chat.md), [web-groups.md](web-groups.md),
 [web-settings.md](web-settings.md) and [web-daemon-status.md](web-daemon-status.md).
 
+## Settings
+
+Settings is a set of sub-pages, each with its own address under `#/settings/`: General,
+Tenant, Groups, Repos, Agents, Workers, Users, and Review bots and merging. The sidebar's
+**Settings** entry lists them while one is open. They share one draft, so changes staged on
+several pages are reviewed as one diff and saved together. What each holds is in
+[web-settings.md](web-settings.md#the-pages).
+
+## Workers
+
+On a controller, **Workers** (`#/workers`) lists each worker with whether it is linked, its
+version, its open lanes, the runs going, what waits on you there and what it spent today;
+`j`, `k` and Enter move through it, and a selected worker opens in the side panel. Each
+worker has a page, `#/workers/<name>`: its link and recent links and drops, an "update
+available" note when it runs an older version than the controller, its running and recent
+runs, its open lanes by group, its waiting items to answer in place, its repos, its agent
+CLIs and their sign-ins, and Revoke and Remove after a confirm. On a daemon that is not a
+controller the page says so. See [cluster.md](cluster.md#in-the-web-ui).
+
 ## Approving a lane's merge request
 
 The person can approve a lane's merge request from the Lane page's **Changes** tab, while

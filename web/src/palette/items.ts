@@ -32,6 +32,7 @@ const PAGE_WORDS: Partial<Record<NavKey, string>> = {
   next: 'plan',
   artifacts: 'files plans reports',
   runs: 'agents',
+  workers: 'machines cluster controller',
   timeline: 'history',
   groups: 'repos',
   usage: 'spend cost',
