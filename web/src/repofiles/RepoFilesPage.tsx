@@ -158,7 +158,7 @@ function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker
   })
 
   // Links inside a rendered file keep the repo, worker and what is read at.
-  const fileHref = useCallback((path: string) => routes.repoFiles({ ...t, path }), [t])
+  const fileHref = useCallback((path: string) => routes.repoFiles({ repo: t.repo, worker: t.worker, workspace: t.workspace, ref: t.ref, lane: t.lane, path }), [t.repo, t.worker, t.workspace, t.ref, t.lane])
   const readSvg = useCallback(
     async (path: string) => {
       const f = await readFile(worker, repo.id, path, at)
