@@ -311,3 +311,63 @@ func TestDeskQuestionLinksALaneAndAnItem(t *testing.T) {
 		t.Errorf("plain: %d %+v", code, plain)
 	}
 }
+
+// A question opened with options and a recommendation keeps them, and the History
+// trail is in the feed: asked, then answered with the person's words, or skipped.
+func TestDeskQuestionShapedLikeADecision(t *testing.T) {
+	s, ts := newServer(t)
+	ctx := context.Background()
+	root, _ := paths.Canonical(t.TempDir())
+	if _, err := s.Store.SaveWorkspace(ctx, store.Workspace{Name: "ws", Path: root}, nil); err != nil {
+		t.Fatal(err)
+	}
+	system, _ := s.mintTurn(false, "", 11)
+	var q, plain store.Question
+	open := api.QuestionOpen{Text: "Close lane 841?", Options: []string{"close it", "keep it open"}, Recommendation: "close it"}
+	if code := call(t, ts, system, "POST", api.PathQuestions, open, &q); code != http.StatusCreated {
+		t.Fatalf("open: %d", code)
+	}
+	if len(q.Options) != 2 || q.Recommendation != "close it" || q.Auto {
+		t.Errorf("opened: %+v", q)
+	}
+	many := api.QuestionOpen{Text: "Which?", Options: make([]string, store.MaxQuestionOptions+1)}
+	if code := call(t, ts, system, "POST", api.PathQuestions, many, nil); code != http.StatusBadRequest {
+		t.Errorf("too many options: %d", code)
+	}
+	if code := call(t, ts, system, "POST", api.PathQuestions, api.QuestionOpen{Text: "Why so slow?"}, &plain); code != http.StatusCreated {
+		t.Fatalf("open plain: %d", code)
+	}
+
+	// The person picks an option from the Inbox: a reply, whose words are the answer.
+	var acc api.DeskTurnAccepted
+	if code := call(t, ts, s.Token, "POST", api.PathDeskTurn, api.DeskTurn{Text: "keep it open", ReplyTo: q.ID}, &acc); code != http.StatusAccepted {
+		t.Fatalf("reply: %d", code)
+	}
+	got, _ := s.Store.Question(ctx, q.ID)
+	if got.State != store.QuestionAnswered || got.Answer != "keep it open" {
+		t.Errorf("answered: %+v", got)
+	}
+	if code := call(t, ts, s.Token, "POST", api.PathQuestion(plain.ID)+"/skip", struct{}{}, nil); code != http.StatusOK {
+		t.Fatalf("skip: %d", code)
+	}
+
+	feed, _ := s.Store.Feed(ctx, 0, 100)
+	var lines []string
+	for _, it := range feed {
+		if it.Kind == store.FeedQuestion || it.Kind == store.FeedQuestionClosed {
+			lines = append(lines, it.Kind+" "+it.Text)
+		}
+	}
+	want := []string{
+		"question_asked Q1 the front desk asked: Close lane 841? Options: close it; keep it open. Recommended: close it",
+		"question_asked Q2 the front desk asked: Why so slow?",
+		"question_answered Q1 answered: Close lane 841? Answer: keep it open",
+		"question_answered Q2 skipped without an answer: Why so slow?",
+	}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Errorf("feed:\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+	if api.EventKind(store.FeedQuestion) != api.EventQuestionAsked || api.EventKind(store.FeedQuestionClosed) != api.EventQuestionAnswer {
+		t.Error("the question feed kinds are not their events")
+	}
+}

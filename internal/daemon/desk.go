@@ -15,6 +15,7 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/attach"
 	"github.com/ubixsys/ubixshepherd/internal/desk"
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
+	"github.com/ubixsys/ubixshepherd/internal/redact"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
@@ -226,7 +227,12 @@ func (s *Server) deskTurn(w http.ResponseWriter, r *http.Request) {
 			// the person replies again or skips it.
 			var cerr error
 			for try := 0; try < 2; try++ {
-				if _, cerr = s.db(r.Context()).CloseQuestion(context.WithoutCancel(r.Context()), replyTo.ID, store.QuestionAnswered, id); cerr == nil || errors.Is(cerr, store.ErrConflict) {
+				var c store.Question
+				c, cerr = s.db(r.Context()).CloseQuestion(context.WithoutCancel(r.Context()), replyTo.ID, store.QuestionAnswered, id, redact.String(req.Text))
+				if cerr == nil {
+					s.feedQuestion(r.Context(), store.FeedQuestionClosed, api.QuestionClosedLine(c), c.ID)
+				}
+				if cerr == nil || errors.Is(cerr, store.ErrConflict) {
 					break
 				}
 			}

@@ -19,6 +19,7 @@ workspace.
 | Kind | What qualifies | Action |
 |---|---|---|
 | `decision` | An open decision (an agent's `ask_human`) | Answer, on the Decisions page |
+| `question` | An open desk question: one the front desk opened with `question_open`, or one Shepherd recorded from a reply's "Needs you:" section when the desk did not (see [desk-questions.md](desk-questions.md)) | Answer like a decision: pick an option or write an answer, in the Inbox or under the desk's message |
 | `mr` | An open lane merge request with no approval whose pipeline is held at, or failed at, the `require-approval` job | Approve (the Lane page's approve control: approve, then Shepherd retries that job, since the forge does not re-run on approval) |
 | `mr` | An open lane merge request whose pipeline failed elsewhere and no run is working on it | Open the lane; nothing Shepherd can do for the person |
 | `mr` | An open lane merge request with unresolved review threads the watcher has not handed back because the fix budget (`watch.fix_tries`) is spent or the lane has no agent conversation | Open the lane; the threads are the person's now (listed once in the feed) |

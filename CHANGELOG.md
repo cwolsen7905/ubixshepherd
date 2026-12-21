@@ -11,6 +11,15 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **A desk question is never lost, and has a decision's shape.** When a front desk reply
+  asks the person something under "Needs you:" and the turn recorded no question, Shepherd
+  records one from that section itself, so it waits in Waiting on you with a `Q` id even
+  when the desk forgot `question_open`. Items that name something already waiting (`D410`,
+  `!287`) are left out. `question_open` takes options and a recommendation as `ask_human`
+  does, and the desk's brief asks for them whenever there is a real choice. Each question
+  asked, answered (with the person's words) or skipped is a line in the feed, so History's
+  Answers lists desk questions beside decisions. See
+  [docs/desk-questions.md](docs/desk-questions.md#never-lost-shepherd-records-what-the-desk-forgot).
 - **The Files pages, laid out as a forge shows a repo.** Files is a table of every repo to
   read, with its group, where it is read from (this daemon, or each worker online or not),
   the last commit on its default branch and its open lanes, and a filter. A repo's page has a
@@ -477,6 +486,11 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Interface changes
 
+- Desk questions: `POST /v1/questions` and `shepherd question open` take `options`
+  (`--option`, repeatable, at most 12) and `recommendation`, and so does the MCP tool
+  `question_open`; a question carries `options`, `recommendation`, `answer` and `auto`.
+  `shepherd question list` names each question `Q<id>` and lists its options and answer.
+  The feed has two new kinds and events, `question_asked` and `question_answered`.
 - HTTP `POST /v1/lanes/{id}/narrow` (body `drop`, `to`) shrinks a lane's own scope; it is
   open to the desk, and `shepherd lane narrow` calls it. A worker serves it and
   `POST /v1/lanes/{id}/widen` as link actions.

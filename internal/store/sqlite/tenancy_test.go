@@ -355,6 +355,7 @@ func TestTenantOfAndWhoActed(t *testing.T) {
 // that step the schema back over it.
 func undoGroups(t *testing.T, db *DB) {
 	t.Helper()
+	undoQuestionShape(t, db)
 	for _, q := range []string{
 		`DROP INDEX group_briefs_group`, `DROP INDEX group_briefs_one_approved`, `DROP INDEX group_briefs_one_draft`, `DROP INDEX group_briefs_tenant`,
 		`ALTER TABLE group_briefs RENAME COLUMN group_name TO project`, `ALTER TABLE group_briefs RENAME TO project_briefs`,
@@ -368,6 +369,18 @@ func undoGroups(t *testing.T, db *DB) {
 	} {
 		if _, err := db.db.ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
+		}
+	}
+}
+
+// undoQuestionShape takes out what a desk question gained to look like a decision (its
+// options, recommendation, answer and auto mark), for tests that step the schema back
+// over it.
+func undoQuestionShape(t *testing.T, db *DB) {
+	t.Helper()
+	for _, c := range []string{"options", "recommendation", "answer", "auto"} {
+		if _, err := db.db.ExecContext(context.Background(), `ALTER TABLE desk_questions DROP COLUMN `+c); err != nil {
+			t.Fatalf("drop %s: %v", c, err)
 		}
 	}
 }

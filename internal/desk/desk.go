@@ -607,16 +607,24 @@ func digest(items []string, dropped int, waiting string, keepGoing bool) string 
 // waitingLine is the tagged line of what waits on the person in this workspace, or ""
 // when nothing does or it cannot be read.
 func (d *Desk) waitingLine() string {
+	if w := d.waiting(d.m.ctx); w != nil {
+		return w.Line()
+	}
+	return ""
+}
+
+// waiting is what waits on the person in this workspace, nil when it cannot be read.
+func (d *Desk) waiting(ctx context.Context) *api.Waiting {
 	o := d.m.o
 	if o.Config == nil {
-		return ""
+		return nil
 	}
-	ctx, cancel := context.WithTimeout(d.m.ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	w, err := waiting.Collect(ctx, o.Store, o.Config(), d.ws.ID)
 	if err != nil {
 		o.Log.Warn("desk: read what waits on the person", "workspace", d.ws.Name, "err", err)
-		return ""
+		return nil
 	}
 	if qs, err := o.Store.Questions(ctx, d.ws.ID, store.QuestionOpen); err == nil {
 		w.AddQuestions(qs)
@@ -626,7 +634,7 @@ func (d *Desk) waitingLine() string {
 	} else if len(held) > 0 {
 		w.AddItems(held)
 	}
-	return w.Line()
+	return &w
 }
 
 // run runs one turn and records what it produced.
@@ -683,6 +691,8 @@ func (d *Desk) run(t turn) {
 	defer o.Tokens.RevokeToken(tok)
 
 	var partial strings.Builder
+	// replies are the desk's messages in this turn, for the question its last one asks.
+	var replies []string
 	produced, signedOut := false, false
 	tokens, total := 0, 0.0
 	var stats *store.Usage
@@ -712,6 +722,9 @@ func (d *Desk) run(t turn) {
 		}
 		partial.Reset()
 		produced = true
+		if l.Kind == store.DeskAssistant {
+			replies = append(replies, l.Text)
+		}
 		add(l.Kind, redact.String(l.Text))
 	}
 	model := o.Model(bg)
@@ -731,6 +744,7 @@ func (d *Desk) run(t turn) {
 	if rest := strings.TrimSpace(partial.String()); rest != "" && !signedOut {
 		// The stream ended without the whole reply: keep what came.
 		add(store.DeskAssistant, redact.String(rest))
+		replies = append(replies, rest)
 		produced = true
 	}
 	if stats != nil {
@@ -758,6 +772,10 @@ func (d *Desk) run(t turn) {
 		add(store.DeskError, "the desk: "+redact.String(err.Error()))
 		end("failed")
 	default:
+		// A reply that asks the person something is a question in Waiting on you, even
+		// when the desk forgot question_open: recorded before the turn is seen to end, so
+		// a client reading the questions at the end finds it.
+		d.recordAsked(bg, t, replies)
 		// The agent has exited: rotate before the turn is seen to end, so the next turn
 		// finds the session already ended.
 		if why := rotateWhy(o.Config().Desk, tokens, total); why != "" {

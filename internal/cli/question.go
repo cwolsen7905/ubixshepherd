@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
@@ -27,6 +28,9 @@ func runQuestion(ctx context.Context, env Env, args []string) error {
 	lane := fs.Int64("lane", 0, "open: the lane the question is about (optional)")
 	item := fs.Int64("item", 0, "open: the next-up item the question is about (optional)")
 	repo := fs.String("repo", "", "open: the repo it is about (taken from the lane or item by default)")
+	var options textFlag
+	fs.Var(&options, "option", "open: a choice the person can pick (repeatable)")
+	rec := fs.String("recommendation", "", "open: which choice you recommend, and why")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -62,7 +66,8 @@ func runQuestion(ctx context.Context, env Env, args []string) error {
 		if len(pos) != 1 {
 			return errUsage
 		}
-		q, err := c.OpenQuestion(ctx, api.QuestionOpen{Text: pos[0], Turn: *turn, TopicID: *topic, LaneID: *lane, NextID: *item, Repo: *repo})
+		q, err := c.OpenQuestion(ctx, api.QuestionOpen{Text: pos[0], Turn: *turn, TopicID: *topic, LaneID: *lane, NextID: *item, Repo: *repo,
+			Options: options, Recommendation: *rec})
 		if err != nil {
 			return err
 		}
@@ -97,7 +102,20 @@ func writeQuestion(w io.Writer, q store.Question) {
 	if q.NextID != 0 {
 		about += fmt.Sprintf("  item %d", q.NextID)
 	}
-	fmt.Fprintf(w, "%d  %s  turn %d%s  %s\n", q.ID, q.State, q.Turn, about, q.Text)
+	fmt.Fprintf(w, "Q%d  %s  turn %d%s  %s\n", q.ID, q.State, q.Turn, about, q.Text)
+	for i, o := range q.Options {
+		mark := ""
+		if strings.TrimSpace(o) == strings.TrimSpace(q.Recommendation) {
+			mark = "  (recommended)"
+		}
+		fmt.Fprintf(w, "      %d. %s%s\n", i+1, o, mark)
+	}
+	if q.Recommendation != "" && !slices.Contains(q.Options, q.Recommendation) {
+		fmt.Fprintf(w, "      Recommended: %s\n", q.Recommendation)
+	}
+	if q.Answer != "" {
+		fmt.Fprintf(w, "      Answer: %s\n", q.Answer)
+	}
 }
 
 func printQuestion(env Env, q store.Question, asJSON bool, what string) error {

@@ -19,6 +19,8 @@ import "github.com/ubixsys/ubixshepherd/internal/store"
 //	pipeline           the forge's pipeline only: pass, fail or hand-back (old rows that
 //	                   described the gate stay pipeline)
 //	report, decision_asked, decision_answered, request, request_attention,
+//	question_asked     the front desk asked the person a question (Ref is the question)
+//	question_answered  the person answered or skipped a desk question
 //	plan               a next-up item was added, approved, deferred, dropped or finished
 //	mr_approve         the person approved a merge request from the web
 //	artifact           a run produced a file to read, or changed one (Ref is the artifact)
@@ -43,6 +45,8 @@ const (
 	EventReport           = "report"         // an agent's typed progress report
 	EventDecisionAsked    = "decision_asked" // waits for the person
 	EventDecisionAnswer   = "decision_answered"
+	EventQuestionAsked    = "question_asked"    // the desk asked the person; waits for them
+	EventQuestionAnswer   = "question_answered" // the person answered or skipped it
 	EventRequest          = "request"           // between lanes, moving normally
 	EventRequestAttention = "request_attention" // stuck or failed: the person or front desk must act
 	EventMR               = "mr"                // a merge request opened, updated, merged or closed
@@ -77,6 +81,8 @@ var eventKinds = map[string]string{
 	store.FeedReport:         EventReport,
 	store.FeedDecision:       EventDecisionAsked,
 	store.FeedDecisionAnswer: EventDecisionAnswer,
+	store.FeedQuestion:       EventQuestionAsked,
+	store.FeedQuestionClosed: EventQuestionAnswer,
 	store.FeedRequest:        EventRequest,
 	store.FeedRequestRouted:  EventRequest,
 	store.FeedRequestReplied: EventRequest,

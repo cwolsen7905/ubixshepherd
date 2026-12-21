@@ -16,12 +16,18 @@ const (
 	QuestionOutdated = "outdated"
 )
 
-// MaxQuestionText bounds a question's text; longer text is cut.
+// MaxQuestionText bounds a question's text; longer text is cut. An answer is cut the same.
 const MaxQuestionText = 2000
 
-// Question is something the front desk asked the person in a reply, marked explicitly
-// by the desk (never detected from the text). It waits in the "Waiting on you" list
-// until cleared.
+// MaxQuestionOptions bounds a question's options, and MaxQuestionOption each one's text.
+const (
+	MaxQuestionOptions = 12
+	MaxQuestionOption  = 300
+)
+
+// Question is something the front desk asked the person in a reply, marked by the desk
+// with question_open, or recorded by Shepherd from the reply's "Needs you:" section when
+// the desk forgot (Auto). It waits in the "Waiting on you" list until cleared.
 type Question struct {
 	ID          int64 `json:"id"`
 	WorkspaceID int64 `json:"workspace_id"`
@@ -34,7 +40,17 @@ type Question struct {
 	LaneID int64  `json:"lane_id,omitempty"`
 	NextID int64  `json:"next_id,omitempty"`
 	Text   string `json:"text"`
-	State  string `json:"state"`
+	// Options are the choices the person can pick, as a decision's are; Recommendation
+	// is the desk's pick and why. Both are optional: a question with none takes words.
+	Options        []string `json:"options,omitempty"`
+	Recommendation string   `json:"recommendation,omitempty"`
+	State          string   `json:"state"`
+	// Answer is the person's answer in their own words, once answered; empty while open,
+	// when skipped, or when the desk marked it answered by a message it could not read.
+	Answer string `json:"answer,omitempty"`
+	// Auto says Shepherd recorded it from the reply's "Needs you" section because the
+	// desk asked without calling question_open.
+	Auto bool `json:"auto,omitempty"`
 	// AnsweredTurn is the person's turn that answered it; 0 while open or when skipped.
 	AnsweredTurn int64      `json:"answered_turn,omitempty"`
 	Created      time.Time  `json:"created"`

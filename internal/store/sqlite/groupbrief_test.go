@@ -347,9 +347,9 @@ func TestGroupRenameKeepsBriefsAndRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := len(migrations) - 1
+	old := len(migrations) - 2
 	if !strings.Contains(migrations[old], "RENAME TO group_briefs") {
-		t.Fatal("the rename is not the last migration; find it by name")
+		t.Fatal("the rename is not the migration before the last; find it by name")
 	}
 	for i := 0; i < old; i++ {
 		if _, err := raw.ExecContext(ctx, migrations[i]); err != nil {
