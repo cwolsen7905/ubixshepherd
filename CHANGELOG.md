@@ -30,6 +30,14 @@ protocol) is listed under **Interface changes** in the release that makes it.
   on Groups and a group's page, a lane's Files tab, a worker's lane and repo, and Files. The
   new libraries (markdown-it, DOMPurify, highlight.js) load only with these pages. See
   [docs/repo-files.md](docs/repo-files.md#web-ui).
+- **Read a repo's files from the right worker.** On a controller, a repo only workers hold
+  is read on one: a lane's own worker, else the repo's primary worker when it is online,
+  else the worker with the most recent fetch. The page says where the content came from
+  and offers the other workers that hold it; Files lists every repo to read. Interface
+  changes: `cluster.primary_worker` and `repos.<name>.primary_worker` (tenant-settable),
+  `GET /v1/cluster/route?for=read` (by `origin` or `repo`, answering `candidates` and
+  `fetched`), and a `fetched` time on each repo a worker reports. See
+  [docs/repo-files.md](docs/repo-files.md#which-worker).
 - **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
   `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
   repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,

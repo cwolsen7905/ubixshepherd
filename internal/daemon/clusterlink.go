@@ -488,7 +488,7 @@ func (s *Server) linkReport(ctx context.Context) (api.LinkFrame, error) {
 		}
 		for _, r := range rs {
 			if o := workspace.NormalizeRemote(r.Remote); o != "" {
-				repos = append(repos, api.LinkRepo{Origin: o, Name: r.Name})
+				repos = append(repos, api.LinkRepo{Origin: o, Name: r.Name, Fetched: lastFetch(r.Path)})
 			}
 		}
 	}
@@ -507,4 +507,15 @@ func (s *Server) linkReport(ctx context.Context) (api.LinkFrame, error) {
 	}
 	f.Repos, f.Agents = repos, s.Runner.InstalledAgents()
 	return f, nil
+}
+
+// lastFetch is when the repo at path was last fetched, by its FETCH_HEAD, as RFC 3339 in
+// UTC to the second; "" when it never was or the file cannot be read.
+func lastFetch(path string) string {
+	for _, p := range []string{filepath.Join(path, ".git", "FETCH_HEAD"), filepath.Join(path, "FETCH_HEAD")} {
+		if fi, err := os.Stat(p); err == nil {
+			return fi.ModTime().UTC().Truncate(time.Second).Format(time.RFC3339)
+		}
+	}
+	return ""
 }

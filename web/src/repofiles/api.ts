@@ -101,3 +101,32 @@ export const readFile = (worker: string | undefined, repoId: number, path: strin
 
 /** A file read refused because the path is a directory: the page lists it instead. */
 export const isDirectoryRefusal = (e: unknown) => e instanceof FilesError && e.status === 400 && /is a directory/.test(e.message)
+
+/** An online worker holding a repo a read could go to. */
+export interface ReadCandidate {
+  worker: string
+  repo: string
+  fetched?: string
+  primary?: boolean
+}
+
+/** Which worker a read of a repo's files goes to, and why (docs/repo-files.md#which-worker). */
+export interface ReadRoute {
+  worker: string
+  why: string
+  repo?: string
+  fetched?: string
+  candidates?: ReadCandidate[]
+}
+
+/**
+ * Asks the controller which worker serves a read of the repo named `repo`: a lane's own
+ * worker, the one named, the repo's primary worker, or the freshest copy.
+ */
+export async function routeRead(o: { repo: string; lane?: string; worker?: string }): Promise<ReadRoute> {
+  try {
+    return await get<ReadRoute>(`/v1/cluster/route?${qs({ for: 'read', repo: o.repo, ...(o.lane ? { lane: o.lane } : {}), ...(o.worker ? { worker: o.worker } : {}) })}`)
+  } catch (e) {
+    throw asFilesError(e)
+  }
+}

@@ -43,6 +43,32 @@ page:
   on another site is never fetched: it is a link that says it was not loaded. A `data:`
   image stays.
 
+On a controller, a repo this daemon does not have is read on a worker that does: the
+page says where the content came from (`from macbook-pro · fetched 4m ago`, the rule that
+chose it on hover), and when more than one online worker holds the repo it offers
+**Worker** to pick another; picking one puts the worker in the address. Files lists every
+repo to read, this daemon's own and those on its workers.
+
+### Which worker
+
+When more than one online worker holds a repo, a read of its files goes to one by a single
+rule, the same for the web UI and the front desk (`GET /v1/cluster/route?for=read&repo=` or
+`&origin=`, in the caller's tenant):
+
+1. A lane's files (`lane=`) come from the worker the lane is on.
+2. A worker the caller names (`worker=`) is used when it is online with the repo, else the
+   answer is `409`.
+3. Else the repo's primary worker, when it is online with the repo:
+   `repos.<name>.primary_worker`, else `cluster.primary_worker`, from the tenant's settings
+   ([config.md](config.md#cluster-cluster)).
+4. Else the online worker whose last fetch of the repo is the most recent, then by name.
+   A worker reports when it last fetched each repo (its `FETCH_HEAD`) with its repos.
+
+The answer names the worker, why, the worker's name for the repo and when it fetched it,
+and every online worker holding it (`candidates`, the chosen one first, each with its
+fetch time and whether it is the primary). A name that two different origins answer to is
+refused with `409`: name the origin.
+
 Entry points: a repo's name on Groups and on a group's page, a repo on a worker in the
 side panel, a lane's **Files** tab (its own files at its `HEAD`), a worker's lane page, and
 the Files page. The markdown renderer (markdown-it), DOMPurify and the highlighter

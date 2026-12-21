@@ -510,6 +510,7 @@ a.sh-ws { color: var(--sh-ink); text-decoration: none; min-width: 0; }
 .sh-repo-pick label { display: flex; flex-direction: column; gap: var(--sh-s1); font-size: var(--sh-t-meta); }
 .sh-repo-files > .sh-page-head + * { margin-top: var(--sh-s8); }
 .sh-repo-dir-list { list-style: none; margin: 0 0 var(--sh-s8); padding: 0; }
+.sh-repo-index { margin-top: var(--sh-s8); }
 .sh-repo-readme, .sh-repo-file { margin-bottom: var(--sh-s8); }
 .sh-repo-file .sh-tabs { padding: 0 var(--sh-s5); }
 .sh-repo-note { padding: var(--sh-s5); margin: 0; color: var(--sh-muted); }

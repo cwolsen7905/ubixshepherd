@@ -10,7 +10,9 @@ import { PageHeader } from '../ui/PageHeader'
 import { Button, EmptyState, ErrorState, ListRow, LoadingRows, Tabs } from '../ui'
 import { useListKeys } from '../workers/parts'
 import { useClusterWork, workerOf } from '../workers/work'
-import { FilesError, isDirectoryRefusal, listDir, listRepos, readFile, type FileEntry, type FileList, type FileRead, type RepoRef } from './api'
+import { FilesError, isDirectoryRefusal, listDir, listRepos, readFile, routeRead, type FileEntry, type FileList, type FileRead, type ReadRoute, type RepoRef } from './api'
+import { useNow } from '../hooks'
+import { since } from '../format'
 import { bare, crumbs, isMarkdown, nameOf, pickReadme, sizeWords } from './paths'
 import { CodeView, MarkdownView } from './views'
 
@@ -36,14 +38,53 @@ function useRead<T>(key: string, fn: () => Promise<T>): { key: string; data?: T;
   return got?.key === key ? got : undefined
 }
 
-const where = (t: RepoFilesTarget) => (t.worker ? ` on ${t.worker}` : '')
+type Header = (meta?: ReactNode, actions?: ReactNode) => ReactNode
+
+/**
+ * Where the page reads: a worker named in the address, this daemon's own repo of that
+ * name, or else the worker the controller chooses for the read (a lane's own worker, the
+ * repo's primary worker, or the freshest copy).
+ */
+type Source = { worker?: string; route?: ReadRoute }
 
 export function RepoFilesPage(t: RepoFilesTarget) {
-  const repos = useRead(`repos ${t.worker ?? ''}`, () => listRepos(t.worker))
-  const matches = (repos?.data ?? []).filter((r) => r.name === t.repo && (!t.workspace || r.workspace === t.workspace))
-  const repo = matches.length === 1 ? matches[0] : undefined
+  const key = `${t.worker ?? ''}|${t.repo}|${t.workspace ?? ''}|${t.lane ?? ''}`
+  const source = useRead<Source>(key, async () => {
+    if (t.worker) {
+      // The route only says how fresh the worker's copy is and who else has it: a daemon that is no controller answers none.
+      const route = await routeRead({ repo: t.repo, worker: t.worker, ...(t.lane ? { lane: t.lane } : {}) }).catch(() => undefined)
+      return { worker: t.worker, ...(route ? { route } : {}) }
+    }
+    const here = await listRepos()
+    if (here.some((r) => r.name === t.repo && (!t.workspace || r.workspace === t.workspace))) return {}
+    try {
+      const route = await routeRead({ repo: t.repo, ...(t.lane ? { lane: t.lane } : {}) })
+      return { worker: route.worker, route }
+    } catch (e) {
+      // No worker has it either: the page says there is no such repo here.
+      if (e instanceof FilesError && (e.status === 404 || e.status === 400)) return {}
+      throw e
+    }
+  })
+  if (!source || source.error) {
+    return (
+      <div className="page page-wide sh-repo-files" data-component="RepoFilesPage">
+        <PageHeader back={<BackLink />} {...pageExit(undefined)} handleEscape title={<Crumbs t={t} />} />
+        {source?.error ? <ErrorState what={`Where ${t.repo} is read`} error={source.error.message} /> : <LoadingRows />}
+      </div>
+    )
+  }
+  return <Resolved key={source.data?.worker ?? ''} t={t} worker={source.data?.worker} route={source.data?.route} />
+}
 
-  const header = (meta?: ReactNode, actions?: ReactNode) => (
+function Resolved({ t, worker, route }: { t: RepoFilesTarget; worker?: string; route?: ReadRoute }) {
+  const name = route?.repo || t.repo
+  const repos = useRead(`repos ${worker ?? ''}`, () => listRepos(worker))
+  const matches = (repos?.data ?? []).filter((r) => r.name === name && (!t.workspace || r.workspace === t.workspace))
+  const repo = matches.length === 1 ? matches[0] : undefined
+  const on = worker ? ` on ${worker}` : ''
+
+  const header: Header = (meta, actions) => (
     <PageHeader
       back={<BackLink />}
       {...pageExit(undefined)}
@@ -56,10 +97,10 @@ export function RepoFilesPage(t: RepoFilesTarget) {
 
   let body
   if (!repos) body = <LoadingRows />
-  else if (repos.error) body = <ErrorState what={`The repos${where(t)}`} error={repos.error.message} />
+  else if (repos.error) body = <ErrorState what={`The repos${on}`} error={repos.error.message} />
   else if (matches.length === 0) {
     body = (
-      <EmptyState title={`No repo named ${t.repo}${where(t)}.`}>
+      <EmptyState title={`No repo named ${t.repo}${on}.`}>
         Shepherd reads only the repos it manages{t.workspace ? ` in workspace ${t.workspace}` : ''}. <code>shepherd repo list</code> names them.
       </EmptyState>
     )
@@ -76,7 +117,7 @@ export function RepoFilesPage(t: RepoFilesTarget) {
     )
   }
   if (body) return <div className="page page-wide sh-repo-files" data-component="RepoFilesPage">{header()}{body}</div>
-  return <Browse t={t} repo={repo as RepoRef} header={header} />
+  return <Browse t={t} worker={worker} route={route} repo={repo as RepoRef} header={header} />
 }
 
 /** The repo, then each directory down to the path, each a link but the last. */
@@ -96,20 +137,20 @@ function Crumbs({ t }: { t: RepoFilesTarget }) {
   )
 }
 
-function Browse({ t, repo, header }: { t: RepoFilesTarget; repo: RepoRef; header: (meta?: ReactNode, actions?: ReactNode) => ReactNode }) {
+function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker?: string; route?: ReadRoute; repo: RepoRef; header: Header }) {
   const at = useMemo(() => ({ ...(t.ref ? { ref: t.ref } : {}), ...(t.lane ? { lane: t.lane } : {}) }), [t.ref, t.lane])
   const wantDir = t.path === '' || t.path.endsWith('/')
-  const key = `${t.worker ?? ''}|${repo.id}|${t.path}|${t.ref ?? ''}|${t.lane ?? ''}`
+  const key = `${worker ?? ''}|${repo.id}|${t.path}|${t.ref ?? ''}|${t.lane ?? ''}`
   const shown = useRead<Shown>(key, async () => {
     const dir = async (): Promise<Shown> => {
-      const list = await listDir(t.worker, repo.id, bare(t.path), at)
+      const list = await listDir(worker, repo.id, bare(t.path), at)
       const r = pickReadme(list.entries)
-      const readme = r ? await readFile(t.worker, repo.id, r.path, at).catch((e: unknown) => (e instanceof FilesError ? e : new FilesError(0, String(e)))) : undefined
+      const readme = r ? await readFile(worker, repo.id, r.path, at).catch((e: unknown) => (e instanceof FilesError ? e : new FilesError(0, String(e)))) : undefined
       return { kind: 'dir', list, ...(readme ? { readme } : {}) }
     }
     if (wantDir) return dir()
     try {
-      return { kind: 'file', file: await readFile(t.worker, repo.id, t.path, at) }
+      return { kind: 'file', file: await readFile(worker, repo.id, t.path, at) }
     } catch (e) {
       if (isDirectoryRefusal(e)) return dir()
       throw e
@@ -120,11 +161,11 @@ function Browse({ t, repo, header }: { t: RepoFilesTarget; repo: RepoRef; header
   const fileHref = useCallback((path: string) => routes.repoFiles({ ...t, path }), [t])
   const readSvg = useCallback(
     async (path: string) => {
-      const f = await readFile(t.worker, repo.id, path, at)
+      const f = await readFile(worker, repo.id, path, at)
       if (f.binary || f.too_large) throw new FilesError(0, `${path} is not text`)
       return f.text
     },
-    [t.worker, repo.id, at],
+    [worker, repo.id, at],
   )
 
   const src = shown?.data ? (shown.data.kind === 'dir' ? shown.data.list : shown.data.file) : undefined
@@ -138,13 +179,13 @@ function Browse({ t, repo, header }: { t: RepoFilesTarget; repo: RepoRef; header
       ) : (
         'Reading'
       )}
-      {t.worker && <> · on {t.worker}</>} · Read-only.
+      {worker && <FromWorker worker={worker} route={route} />} · Read-only.
     </span>
   )
 
   return (
     <div className="page page-wide sh-repo-files" data-component="RepoFilesPage">
-      {header(meta, <Picker t={t} repoId={repo.id} />)}
+      {header(meta, <Picker t={t} worker={worker} route={route} repoId={repo.id} />)}
       {!shown ? (
         <LoadingRows />
       ) : shown.error ? (
@@ -155,6 +196,18 @@ function Browse({ t, repo, header }: { t: RepoFilesTarget; repo: RepoRef; header
         <FileView file={shown.data.file} fileHref={fileHref} readSvg={readSvg} />
       ) : null}
     </div>
+  )
+}
+
+/** Where a worker's content came from: "from macbook-pro · fetched 4m ago", the rule that chose it on hover. */
+function FromWorker({ worker, route }: { worker: string; route?: ReadRoute }) {
+  const now = useNow()
+  const fetched = route?.worker === worker ? route.fetched : undefined
+  return (
+    <span data-component="RepoFilesFrom" title={route?.worker === worker ? `Read from ${worker}: ${route.why}` : `Read from ${worker}`}>
+      {' '}· from {worker}
+      {fetched ? ` · fetched ${since(fetched, now)} ago` : route?.worker === worker ? ' · never fetched' : ''}
+    </span>
   )
 }
 
@@ -264,7 +317,9 @@ function FileView({ file, fileHref, readSvg }: { file: FileRead; fileHref: (path
 }
 
 /** The base branch, a lane's HEAD, or a ref typed in. Each choice is an address, so Back undoes it. */
-function Picker({ t, repoId }: { t: RepoFilesTarget; repoId: number }) {
+function Picker({ t, worker, route, repoId }: { t: RepoFilesTarget; worker?: string; route?: ReadRoute; repoId: number }) {
+  const now = useNow()
+  const candidates = route?.candidates ?? []
   const [draft, setDraft] = useState(t.ref ?? '')
   const [seen, setSeen] = useState(t.ref ?? '')
   if (seen !== (t.ref ?? '')) {
@@ -287,9 +342,29 @@ function Picker({ t, repoId }: { t: RepoFilesTarget; repoId: number }) {
         <span className="faint">Read at</span>
         <select value={t.lane ?? ''} onChange={(e) => pick({ lane: e.target.value })} aria-label="Lane">
           <option value="">{t.ref ? `Ref ${t.ref}` : 'The base branch'}</option>
-          {t.worker ? <WorkerLanes worker={t.worker} repoId={repoId} current={t.lane} /> : <LocalLanes repo={t.repo} current={t.lane} />}
+          {worker ? <WorkerLanes worker={worker} repoId={repoId} current={t.lane} /> : <LocalLanes repo={t.repo} current={t.lane} />}
         </select>
       </label>
+      {candidates.length > 1 && !t.lane && (
+        <label>
+          <span className="faint">Worker</span>
+          <select
+            aria-label="Worker"
+            value={t.worker ?? ''}
+            onChange={(e) => go(routes.repoFiles({ repo: t.repo, path: t.path, workspace: t.workspace, ...(t.ref ? { ref: t.ref } : {}), ...(e.target.value ? { worker: e.target.value } : {}) }))}
+          >
+            {/* Unpinned, the controller's rule chooses: the primary worker, else the freshest copy. */}
+            <option value="">{t.worker ? 'Chosen by rule' : `${worker} (chosen by rule)`}</option>
+            {candidates.map((c) => (
+              <option key={c.worker} value={c.worker}>
+                {c.worker}
+                {c.primary ? ' · primary' : ''}
+                {c.fetched ? ` · fetched ${since(c.fetched, now)} ago` : ' · never fetched'}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         <span className="faint">Ref</span>
         <input value={draft} placeholder="a branch, tag or commit" onChange={(e) => setDraft(e.target.value)} />

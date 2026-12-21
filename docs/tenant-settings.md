@@ -11,6 +11,7 @@ A tenant's own settings live in the daemon's store, not only in a machine's
 | `keep_going` | Keep-going's limits |
 | `desk` | The front desk's model, wake mode, rotation and budget |
 | `daemon.budget`, `daemon.budget_cap` | The daily spend ceiling |
+| `cluster.primary_worker` | The worker its repos' files are read from first, on a controller ([repo-files.md](repo-files.md#which-worker)); a repo's own is `repos.<name>.primary_worker` |
 
 Everything else in the file (where the daemon listens, `daemon.public`, the cluster, the
 web UI, update checks, OpenCode's limits, review bots) is the machine's and stays in the
@@ -72,7 +73,8 @@ what it writes before writing anything:
 - one entry per repo profile, group and agent's model policy the file names, each
   replacing the tenant's entry of the same name whole and leaving the others;
 - one per other section (`defaults`, `keep_going`, `desk`), replacing it whole;
-- `daemon.budget` and `daemon.budget_cap`, and nothing else of `daemon`.
+- `daemon.budget` and `daemon.budget_cap`, and nothing else of `daemon`;
+- `cluster.primary_worker`, and nothing else of `cluster`.
 
 The machine's sections are listed as left to the file. The diff of the tenant's document
 follows. An import that gives agents more power than the tenant has now (a raised

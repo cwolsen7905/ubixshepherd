@@ -2,8 +2,8 @@
 // config.yaml's own shape, and how they combine with the file (docs/tenant-settings.md).
 //
 // The document holds only the sections a tenant owns: repo profiles (defaults and repos),
-// groups, the model policy, keep-going's limits, the desk's settings, and the daily
-// budget. The rest of the file (where the daemon listens, its cluster, the web UI, update
+// groups, the model policy, keep-going's limits, the desk's settings, the daily budget,
+// and the primary worker a controller reads its repos from. The rest of the file (where the daemon listens, its cluster, the web UI, update
 // checks) is the machine's and stays in the file.
 //
 // The rule that combines them is one sentence: the store overrides the file per key. A
@@ -36,11 +36,16 @@ import (
 // those whose entries are keyed by name (one per repo, group or agent). A document that
 // still says projects, the old name of groups, is read as groups (configedit.Renamed).
 var (
-	Sections = []string{"defaults", "repos", "groups", "models", "keep_going", "desk", "daemon"}
+	Sections = []string{"defaults", "repos", "groups", "models", "keep_going", "desk", "daemon", "cluster"}
 	Named    = []string{"repos", "groups", "models"}
 	// DaemonKeys are the keys under daemon a tenant may set: its daily spend. Where the
 	// daemon listens and how it runs are the machine's.
 	DaemonKeys = []string{"budget", "budget_cap"}
+	// ClusterKeys are the keys under cluster a tenant may set: the worker its repos' files
+	// are read from first. The cluster's role and controller are the machine's.
+	ClusterKeys = []string{"primary_worker"}
+	// Partial are the sections a tenant may set only some keys of, with those keys.
+	Partial = map[string][]string{"daemon": DaemonKeys, "cluster": ClusterKeys}
 )
 
 // Origins of a value.
@@ -90,7 +95,7 @@ func Migrate(doc []byte) (out []byte, changed bool, err error) {
 }
 
 // Check says what is wrong with a settings document on its own: it must be a mapping
-// whose keys are Sections, and under daemon only DaemonKeys.
+// whose keys are Sections, and under a Partial section only its keys.
 func Check(doc []byte) error {
 	m, err := tree(doc)
 	if err != nil {
@@ -102,17 +107,18 @@ func Check(doc []byte) error {
 			errs = append(errs, fmt.Errorf("%s is the machine's setting, not a tenant's: a tenant sets %s", k, strings.Join(Sections, ", ")))
 			continue
 		}
-		if k != "daemon" || m[k] == nil {
+		keys, partial := Partial[k]
+		if !partial || m[k] == nil {
 			continue
 		}
 		d, ok := m[k].(map[string]any)
 		if !ok {
-			errs = append(errs, errors.New("daemon is a section"))
+			errs = append(errs, fmt.Errorf("%s is a section", k))
 			continue
 		}
 		for _, dk := range slices.Sorted(maps.Keys(d)) {
-			if !slices.Contains(DaemonKeys, dk) {
-				errs = append(errs, fmt.Errorf("daemon.%s is the machine's setting, not a tenant's: under daemon a tenant sets %s", dk, strings.Join(DaemonKeys, ", ")))
+			if !slices.Contains(keys, dk) {
+				errs = append(errs, fmt.Errorf("%s.%s is the machine's setting, not a tenant's: under %s a tenant sets %s", k, dk, k, strings.Join(keys, ", ")))
 			}
 		}
 	}
@@ -184,14 +190,16 @@ func Origins(base, over []byte) (map[string]string, error) {
 				k[s] = v
 			}
 		}
-		if d, ok := k["daemon"].(map[string]any); ok {
-			dd := map[string]any{}
-			for _, dk := range DaemonKeys {
-				if v, ok := d[dk]; ok {
-					dd[dk] = v
+		for sec, keys := range Partial {
+			if d, ok := k[sec].(map[string]any); ok {
+				dd := map[string]any{}
+				for _, dk := range keys {
+					if v, ok := d[dk]; ok {
+						dd[dk] = v
+					}
 				}
+				k[sec] = dd
 			}
-			k["daemon"] = dd
 		}
 		return k
 	}
@@ -236,13 +244,13 @@ func Import(file []byte) (ops []configedit.Op, skipped []string, err error) {
 		switch {
 		case !slices.Contains(Sections, k):
 			skipped = append(skipped, k)
-		case k == "daemon":
+		case Partial[k] != nil:
 			d, _ := v.(map[string]any)
 			for _, dk := range slices.Sorted(maps.Keys(d)) {
-				if slices.Contains(DaemonKeys, dk) {
-					ops = append(ops, configedit.Op{Path: []string{"daemon", dk}, Value: d[dk]})
+				if slices.Contains(Partial[k], dk) {
+					ops = append(ops, configedit.Op{Path: []string{k, dk}, Value: d[dk]})
 				} else {
-					skipped = append(skipped, "daemon."+dk)
+					skipped = append(skipped, k+"."+dk)
 				}
 			}
 		case slices.Contains(Named, k):
@@ -306,6 +314,7 @@ func Graft(machine, tenant config.Config) config.Config {
 	out.Defaults, out.Repos, out.Groups, out.Models = tenant.Defaults, tenant.Repos, tenant.Groups, tenant.Models
 	out.KeepGoing, out.Desk = tenant.KeepGoing, tenant.Desk
 	out.Daemon.Budget, out.Daemon.BudgetCap = tenant.Daemon.Budget, tenant.Daemon.BudgetCap
+	out.Cluster.PrimaryWorker = tenant.Cluster.PrimaryWorker
 	return out
 }
 
@@ -318,7 +327,7 @@ func Entries(doc []byte) []string {
 	}
 	var out []string
 	for k, v := range m {
-		if sub, ok := v.(map[string]any); ok && (slices.Contains(Named, k) || k == "daemon") {
+		if sub, ok := v.(map[string]any); ok && (slices.Contains(Named, k) || Partial[k] != nil) {
 			for name := range sub {
 				out = append(out, k+"."+name)
 			}

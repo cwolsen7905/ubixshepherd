@@ -174,6 +174,35 @@ describe('RepoFilesPage', () => {
     })
     await show(<RepoFilesPage repo="app" path="a.txt" worker="w1" />)
     expect(await screen.findByText('hi')).toBeInTheDocument()
-    expect(screen.getByText(/on w1/)).toBeInTheDocument()
+    expect(screen.getByText(/from w1/)).toBeInTheDocument()
+  })
+
+  it('reads a repo only workers have from the worker the controller chooses, and offers the others', async () => {
+    const seen: string[] = []
+    const fetched = new Date(Date.now() - 4 * 60_000).toISOString()
+    vi.stubGlobal('fetch', async (path: string) => {
+      seen.push(path)
+      const wrap = (body: unknown) => new Response(JSON.stringify({ worker: 'mac', online: true, status: 200, body }), { status: 200 })
+      if (path === '/v1/repos') return new Response(JSON.stringify({ repos: [] }), { status: 200 })
+      if (path.startsWith('/v1/cluster/route?')) {
+        return new Response(JSON.stringify({
+          worker: 'mac', why: 'the most recently fetched copy', repo: 'app', fetched,
+          candidates: [{ worker: 'mac', repo: 'app', fetched }, { worker: 'build', repo: 'app', primary: true }],
+        }), { status: 200 })
+      }
+      if (path === '/v1/cluster/workers/mac/read/repos') return wrap(repos)
+      if (path.startsWith('/v1/cluster/workers/mac/read/repos/4/file?')) return wrap({ ...src, path: 'a.txt', size: 2, text: 'hi' })
+      return new Response(JSON.stringify({ workers: [] }), { status: 200 })
+    })
+    await show(<RepoFilesPage repo="app" path="a.txt" />)
+    expect(await screen.findByText('hi')).toBeInTheDocument()
+    expect(seen).toContain('/v1/cluster/route?for=read&repo=app')
+    const from = document.querySelector('[data-component="RepoFilesFrom"]') as HTMLElement
+    expect(from).toHaveTextContent('from mac · fetched 4m ago')
+    expect(from.title).toBe('Read from mac: the most recently fetched copy')
+    const pick = screen.getByRole('combobox', { name: 'Worker' })
+    expect([...pick.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['mac (chosen by rule)', 'mac · fetched 4m ago', 'build · primary · never fetched'])
+    fireEvent.change(pick, { target: { value: 'build' } })
+    expect(window.location.hash).toBe('#/workers/build/repos/app/files/a.txt')
   })
 })

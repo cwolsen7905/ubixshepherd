@@ -245,6 +245,10 @@ A worker is someone's own by its **owner**: the user who added it, or the one na
 `shepherd worker add <name> --owner USER` (`"owner"` in the HTTP body). A worker added with
 the operator token is nobody's. Settings and `shepherd cluster status --json` show it.
 
+A **read of a repo's files** has its own rule, with `for=read`: see
+[repo-files.md](repo-files.md#which-worker). It names the repo by `origin` or by `repo`
+(its name on the workers), and answers with every online worker that holds it.
+
 ### The controller runs no agent for a worker's repo
 
 When an online worker in the caller's tenant reports a repo, the controller refuses to

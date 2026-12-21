@@ -468,14 +468,21 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane st
 }
 
 // clusterRoute is GET /v1/cluster/route?origin=&agent=&worker=&lane=: which worker serves
-// the repo for the caller (routeWorker). worker names the lane's own worker, when there is
+// the repo for the caller (routeWorker). With for=read, which worker a read of its files
+// goes to (routeRead), the repo named by origin= or repo=. worker names the lane's own worker, when there is
 // a lane; lane names the lane, whose worker the store records.
 func (s *Server) clusterRoute(w http.ResponseWriter, r *http.Request) {
 	if s.workers(w) == nil {
 		return
 	}
 	q := r.URL.Query()
-	out, err := s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"), q.Get("lane"))
+	var out api.WorkerRoute
+	var err error
+	if q.Get("for") == "read" {
+		out, err = s.routeRead(r.Context(), q.Get("origin"), q.Get("repo"), q.Get("lane"), q.Get("worker"))
+	} else {
+		out, err = s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"), q.Get("lane"))
+	}
 	var nr errNoRoute
 	switch {
 	case errors.As(err, &nr):

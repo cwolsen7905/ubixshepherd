@@ -122,14 +122,16 @@ func (s *Server) tenantSettingsDoc(w http.ResponseWriter, r *http.Request) {
 			out.Effective[k] = v
 		}
 	}
-	if d, ok := out.Effective["daemon"].(map[string]any); ok {
-		keep := map[string]any{}
-		for _, k := range tenantconf.DaemonKeys {
-			if v, ok := d[k]; ok {
-				keep[k] = v
+	for sec, keys := range tenantconf.Partial {
+		if d, ok := out.Effective[sec].(map[string]any); ok {
+			keep := map[string]any{}
+			for _, k := range keys {
+				if v, ok := d[k]; ok {
+					keep[k] = v
+				}
 			}
+			out.Effective[sec] = keep
 		}
-		out.Effective["daemon"] = keep
 	}
 	// A profile's raw is the tenant's own document, so an editor shows what the file or the
 	// defaults give as inherited, and unsetting a key gives that value back.
@@ -154,9 +156,9 @@ func (s *Server) tenantSettingsDoc(w http.ResponseWriter, r *http.Request) {
 	out.LegacyProjects = out.Groups
 	for _, sec := range configSections() {
 		if len(sec.Root) > 0 && slices.Contains(tenantconf.Sections, sec.Root[0]) {
-			if sec.Root[0] == "daemon" {
+			if keys := tenantconf.Partial[sec.Root[0]]; keys != nil {
 				sec.Fields = slices.DeleteFunc(slices.Clone(sec.Fields), func(f api.ConfigField) bool {
-					return len(f.Key) == 0 || !slices.Contains(tenantconf.DaemonKeys, f.Key[0])
+					return len(f.Key) == 0 || !slices.Contains(keys, f.Key[0])
 				})
 			}
 			out.Sections = append(out.Sections, sec)

@@ -29,7 +29,8 @@ const (
 	// WorkerActSuffix is the same for an action: POST /v1/cluster/workers/{name}/act/runs
 	// is the worker's own POST /v1/runs, done as the person who asked.
 	WorkerActSuffix = "/act/"
-	// PathClusterRoute answers which worker serves a repo (GET, ?origin=&agent=&worker=).
+	// PathClusterRoute answers which worker serves a repo (GET, ?origin=&agent=&worker=);
+	// with for=read, which one a read of its files goes to (?origin= or ?repo=, &lane=, &worker=).
 	PathClusterRoute = "/v1/cluster/route"
 )
 
@@ -356,6 +357,9 @@ const (
 type LinkRepo struct {
 	Origin string `json:"origin"`
 	Name   string `json:"name"`
+	// Fetched is when the worker last fetched the repo (RFC 3339, UTC), "" when it never
+	// did or cannot tell. A read of the repo goes to the freshest copy (docs/repo-files.md).
+	Fetched string `json:"fetched,omitempty"`
 }
 
 // Link frame types.
@@ -402,6 +406,19 @@ type WorkerRoute struct {
 	Why    string `json:"why"`
 	// Others are the other online workers in the tenant that could serve it.
 	Others []string `json:"others,omitempty"`
+	// For a read (for=read): the worker's name for the repo, when it last fetched it, and
+	// every online worker in the tenant that holds the repo, the chosen one first.
+	Repo       string          `json:"repo,omitempty"`
+	Fetched    string          `json:"fetched,omitempty"`
+	Candidates []ReadCandidate `json:"candidates,omitempty"`
+}
+
+// ReadCandidate is an online worker holding a repo a read could go to.
+type ReadCandidate struct {
+	Worker  string `json:"worker"`
+	Repo    string `json:"repo"`
+	Fetched string `json:"fetched,omitempty"`
+	Primary bool   `json:"primary,omitempty"`
 }
 
 // WorkerRead is a read through a worker's link, and the answer to an action through it

@@ -5,6 +5,7 @@ import { BackLink, pageExit } from '../components/BackLink'
 import { Button, EmptyState } from '../ui'
 import { PageHeader } from '../ui/PageHeader'
 import { FileBrowser } from '../ui/FileBrowser'
+import { RepoIndex } from '../repofiles/RepoIndex'
 import './Files.css'
 
 /** Read-only files of any managed repo: a lane's worktree, or a branch, tag or sha read through one of the repo's lanes. */
@@ -73,9 +74,7 @@ export function FilesPage({ repo = 0, lane = 0, gitRef = '' }: { repo?: number; 
         actions={repos.length > 0 ? picker : undefined}
       />
       {repos.length === 0 ? (
-        <EmptyState title={snap.ready ? 'No repo to browse.' : 'Loading…'}>
-          {snap.ready && 'A repo is browsable once it has a lane. Open one with shepherd lane open.'}
-        </EmptyState>
+        <RepoIndex globalKeys />
       ) : (
         <>
           {!target ? (
@@ -99,6 +98,7 @@ export function FilesPage({ repo = 0, lane = 0, gitRef = '' }: { repo?: number; 
             />
             </>
           )}
+          <RepoIndex />
         </>
       )}
     </div>

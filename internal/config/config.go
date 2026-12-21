@@ -618,6 +618,10 @@ type Profile struct {
 	// WidenProtected are globs added to autowiden.DefaultProtected: files no auto-widen
 	// may reach.
 	WidenProtected []string `yaml:"widen_protected,omitempty" json:"widen_protected,omitempty"`
+	// PrimaryWorker is the worker a controller reads this repo's files from when it is
+	// online with the repo, over cluster.primary_worker (docs/repo-files.md#which-worker).
+	// Only a repo sets it: defaults has none.
+	PrimaryWorker string `yaml:"primary_worker,omitempty" json:"primary_worker,omitempty"`
 }
 
 // Widen modes.
@@ -1212,8 +1216,24 @@ func (c Config) Profile(repo string) Profile {
 	return merge(c.Defaults, c.Repos[repo])
 }
 
+// PrimaryWorker is the worker a controller reads the repo's files from first: the repo's
+// own primary_worker, else cluster.primary_worker; "" for none.
+func (c Config) PrimaryWorker(repo string) string {
+	if w := c.Repos[repo].PrimaryWorker; w != "" {
+		return w
+	}
+	return c.Cluster.PrimaryWorker
+}
+
 func (p Profile) validate(at string) []error {
 	var errs []error
+	switch {
+	case p.PrimaryWorker == "":
+	case at == "defaults":
+		errs = append(errs, errors.New("defaults.primary_worker: a primary worker is set for every repo with cluster.primary_worker, or per repo under repos"))
+	case !ValidWorkerName(p.PrimaryWorker):
+		errs = append(errs, fmt.Errorf("%s.primary_worker: %q is not a worker's name (lower-case letters, digits and hyphens, at most 32)", at, p.PrimaryWorker))
+	}
 	if p.BaseBranch == "" {
 		errs = append(errs, fmt.Errorf("%s.base_branch: empty", at))
 	}
@@ -1520,6 +1540,9 @@ func merge(base, over Profile) Profile {
 	}
 	if over.Follows != nil {
 		out.Follows = over.Follows
+	}
+	if over.PrimaryWorker != "" {
+		out.PrimaryWorker = over.PrimaryWorker
 	}
 	return out
 }
