@@ -249,6 +249,17 @@ describe('RepoFilesPage', () => {
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '#/repos/app/files/?view=history')
   })
 
+  it('does not treat inherited object properties as entry commits', async () => {
+    daemon({
+      'files ': { body: { ...src, path: '', entries: [{ name: 'constructor', path: 'constructor', kind: 'file', size: 1 }] } },
+      'commits ': { body: { ...src, path: '', commits: [] } },
+      'last-commits ': { body: { ...src, path: '', entries: {} } },
+    })
+    await show(<RepoFilesPage repo="app" path="" />)
+    const row = (await screen.findByRole('link', { name: /constructor/ })).closest('tr') as HTMLElement
+    expect(row.querySelector('.sh-repo-cell-commit')).toBeEmptyDOMElement()
+  })
+
   it('says when the worker’s version does not report commits', async () => {
     vi.stubGlobal('fetch', async (path: string) => {
       const wrap = (status: number, body: unknown) => new Response(JSON.stringify({ worker: 'w1', online: true, status, body }), { status })

@@ -71,7 +71,8 @@ export function DirTable({ t, list, commits, worker }: {
         </thead>
         <tbody>
           {rows.map((r, i) => {
-            const c = r.up ? undefined : commits?.data?.entries[r.name]
+            const entries = commits?.data?.entries
+            const c = !r.up && entries && Object.hasOwn(entries, r.name) ? entries[r.name] : undefined
             const name = (
               <>
                 <span className="sh-repo-glyph" aria-hidden="true">{r.up ? '▴' : GLYPH[r.kind]}</span>
