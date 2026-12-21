@@ -156,6 +156,11 @@ func TestNextItemStartsOnAWorker(t *testing.T) {
 	if code := h.call("GET", api.PathNextItem(it.ID), nil, &v); code != 200 || v.State != store.NextStarted || v.Worker != "work" || v.LaneName != "review-bugs" {
 		t.Fatalf("the item after its lane opened on the worker: %d %+v", code, v)
 	}
+	// An item that only expects a lane of that name is not taken for one started.
+	var hint api.NextItemView
+	if code := h.call("POST", api.PathNext, api.NextAdd{Title: "another", Repo: "app", Lane: "review-bugs"}, &hint); code != 200 || hint.State == store.NextStarted || hint.Worker != "" {
+		t.Fatalf("an item expecting the lane's name: %d %+v", code, hint)
+	}
 	// The same open again (a retry with its key) is answered once, not refused.
 	if code, _, raw := h.act(tok, "", "work", api.PathLanes, open, "k1"); code != 200 {
 		t.Fatalf("a retry of the open: %d %s", code, raw)

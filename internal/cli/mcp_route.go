@@ -23,7 +23,12 @@ import (
 
 // toolRoute names the arguments of a tool that say which repo and lane a call is about.
 // A tool with neither (a run's id) goes to a worker only when the call names one.
-type toolRoute struct{ repo, lane string }
+type toolRoute struct {
+	repo, lane string
+	// read says the tool changes nothing: a lane the controller has not stored may be
+	// looked for by the repo alone. A tool that acts never guesses a lane's worker.
+	read bool
+}
 
 // toolRoutes are the tools a call may send to a worker, each with the arguments that
 // route it. A tool not listed always runs on the daemon the desk talks to: the next-up
@@ -35,9 +40,9 @@ var toolRoutes = map[string]toolRoute{
 	"lane_close":      {repo: "repo", lane: "name"},
 	"lane_ship":       {repo: "repo", lane: "name"},
 	"lane_run":        {repo: "repo", lane: "lane"},
-	"lane_diff":       {repo: "repo", lane: "name"},
-	"repo_files":      {repo: "repo", lane: "lane"},
-	"repo_cat":        {repo: "repo", lane: "lane"},
+	"lane_diff":       {repo: "repo", lane: "name", read: true},
+	"repo_files":      {repo: "repo", lane: "lane", read: true},
+	"repo_cat":        {repo: "repo", lane: "lane", read: true},
 	"run_list":        {},
 	"run_status":      {},
 	"run_continue":    {},
@@ -106,7 +111,7 @@ func routeTool(ctx context.Context, env Env, t mcpTool, a map[string]any) (Env, 
 	if repo != "" {
 		q := client.RouteQuery{Repo: repo, Lane: lane, Worker: worker}
 		got, err := c.Route(ctx, q)
-		if err != nil && lane != "" && worker == "" && t.Name == "lane_diff" && statusOf(err) == http.StatusNotFound {
+		if err != nil && lane != "" && worker == "" && t.route.read && statusOf(err) == http.StatusNotFound {
 			// The controller has not stored the lane (it learns a worker's lanes from its
 			// waiting frames): for this read-only tool, route by the repo alone.
 			q.Lane = ""

@@ -64,6 +64,10 @@ func (f *fakeController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			js(404, api.Error{Error: "no online worker in this tenant has " + origin})
 			return
 		}
+		if q.Get("lane") == "unstored" {
+			js(404, api.Error{Error: "no worker in this tenant has lane unstored of gitlab.example.com/g/app"})
+			return
+		}
 		if pin := q.Get("worker"); pin != "" {
 			if !strings.Contains(strings.Join(f.holders, ","), pin) {
 				js(409, api.Error{Error: "the lane's worker " + pin + " is not online with gitlab.example.com/g/app"})
@@ -179,6 +183,19 @@ func TestDeskToolsGoToTheRepoWorker(t *testing.T) {
 	// A run's id is the worker's: the desk names the worker.
 	if text, isErr := deskTool(t, env, "run_status", map[string]any{"id": float64(9), "worker": "work"}); !strings.Contains(text, "on worker work") || len(f.took("GET "+api.PathClusterWorkers+"/work/read/runs/9")) == 0 {
 		t.Fatalf("run_status on a worker: %v %s", isErr, text)
+	}
+	// A lane the controller has not stored: a read looks by the repo alone; an action
+	// never guesses the lane's worker.
+	if text, isErr := deskTool(t, env, "lane_close", map[string]any{"repo": "app", "name": "unstored"}); !isErr || !strings.Contains(text, "no worker in this tenant has lane unstored") {
+		t.Fatalf("lane_close of an unstored lane: %v %s", isErr, text)
+	}
+	if acts := f.took("POST " + api.PathClusterWorkers + "/work/act/lanes/"); len(acts) != 0 {
+		t.Fatalf("an unstored lane was acted on: %v", acts)
+	}
+	before := len(f.took("GET " + api.PathClusterRoute))
+	deskTool(t, env, "repo_files", map[string]any{"repo": "app", "lane": "unstored"})
+	if routes := f.took("GET " + api.PathClusterRoute); len(routes) != before+2 || strings.Contains(routes[len(routes)-1], "lane=") {
+		t.Fatalf("a read of an unstored lane did not route by the repo: %v", routes[before:])
 	}
 	// Nothing ran on the controller's own lanes or runs.
 	if own := append(f.took("POST "+api.PathLanes), f.took("POST "+api.PathRuns)...); len(own) != 0 {

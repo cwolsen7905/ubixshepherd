@@ -97,7 +97,10 @@ another tenant's worker. On a daemon that is no controller the tools run where t
 
 A next-up item names a worker's repo by its origin. `lane_open` with its `item` opens the
 lane on the worker; the controller keeps the item, checks it as for a local lane, and
-links it by the lane's name, so the item shows started on that worker.
+links it as `<lane>@<worker>` in the item's lane, so the item shows started on that worker.
+An item that only expects a lane name is never taken for one started, since no lane's name
+holds an `@`. A tool that acts on a lane the controller has not yet stored is refused
+rather than sent to a guessed worker; a read of one looks for it by the repo alone.
 
 ## Reading a lane's changes
 

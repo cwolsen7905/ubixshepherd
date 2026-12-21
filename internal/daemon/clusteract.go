@@ -653,7 +653,7 @@ func (s *Server) takeLaneItem(ctx context.Context, w http.ResponseWriter, body [
 	// An item already started in a lane of this name on a worker is this open again (a
 	// retry with its key): the worker answers it once.
 	wl, has := s.workerLaneOf(ctx, it)
-	again = err == nil && has && wl.Name == req.Name
+	again = err == nil && has && wl.Name == req.Name && it.Lane == workerLaneLink(req.Name, wl.Worker)
 	if !again {
 		if err := s.checkLaneItem(ctx, item); err != nil {
 			s.nextError(w, err)

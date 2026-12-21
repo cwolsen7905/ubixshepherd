@@ -455,17 +455,19 @@ func (s *Server) checkLaneItem(ctx context.Context, item int64) error {
 }
 
 // workerLaneOf is the open lane on a worker of this controller that an item was started
-// in: a lane the controller has stored by the item's lane name, of the item's repo when
-// the item names one (by origin, or by the origin's last segment). A worker's lane ids are
-// its own, so the item keeps its lane by name (linkWorkerItem), and its state is derived
-// from what the controller knows, never stored.
+// in. A worker's lane ids are its own, so linkWorkerItem keeps the link in the item's
+// lane as "<lane>@<worker>": no lane's name holds an @, so an item that only expects a
+// lane name is never taken for one started. The lane must be one the controller has
+// stored on that worker, of the item's repo when both name one. The item's state is
+// derived from it, never stored.
 func (s *Server) workerLaneOf(ctx context.Context, it store.NextItem) (store.WorkerLane, bool) {
-	if it.LaneID != 0 || it.Lane == "" {
+	name, worker, linked := strings.Cut(it.Lane, "@")
+	if it.LaneID != 0 || !linked || name == "" || worker == "" {
 		return store.WorkerLane{}, false
 	}
 	norm := workspace.NormalizeRemote(it.Repo)
 	for _, l := range s.storedLanes(ctx, principalOf(ctx).tenant) {
-		if l.Name != it.Lane {
+		if l.Worker != worker || l.Name != name {
 			continue
 		}
 		if norm == "" || l.Origin == "" || l.Origin == norm || path.Base(l.Origin) == norm {
@@ -475,14 +477,18 @@ func (s *Server) workerLaneOf(ctx context.Context, it store.NextItem) (store.Wor
 	return store.WorkerLane{}, false
 }
 
-// linkWorkerItem records that a lane opened on a worker is the item's, by the lane's name.
-// It returns a line for the opener.
+// workerLaneLink is the item's lane as linkWorkerItem keeps it.
+func workerLaneLink(lane, worker string) string { return lane + "@" + worker }
+
+// linkWorkerItem records that a lane opened on a worker is the item's (workerLaneOf). It
+// returns a line for the opener.
 func (s *Server) linkWorkerItem(ctx context.Context, worker string, item int64, lane string) (string, error) {
 	it, err := s.db(ctx).NextItem(ctx, item)
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.db(ctx).UpdateNextItem(ctx, item, store.NextPatch{Lane: &lane}); err != nil {
+	link := workerLaneLink(lane, worker)
+	if _, err := s.db(ctx).UpdateNextItem(ctx, item, store.NextPatch{Lane: &link}); err != nil {
 		return "", err
 	}
 	s.postFeed(ctx, store.FeedPlan, item, fmt.Sprintf("next-up item %d started in lane %s on worker %s: %s", item, lane, worker, it.Title))
