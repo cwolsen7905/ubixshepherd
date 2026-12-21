@@ -340,6 +340,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Changed
 
+- CI: `require-approval` reads the group's `KELPIE_GITLAB_TOKEN` first and falls back to `APPROVAL_CHECK_TOKEN`, so one group variable serves Kelpie and the approval check; the 401 message names whichever token was used.
+
 - **Projects are now groups.** A Shepherd project (a named set of repos with a brief, a
   budget and intake rules) is a **group**: GitLab calls every repo a project, so the old
   name confused people. A group need not match a group on the forge. Config `groups:`
