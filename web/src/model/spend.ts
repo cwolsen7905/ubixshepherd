@@ -1,10 +1,10 @@
 // The usage view's arithmetic: what today's spend says, the card rows, and the 14-day
-// chart's days. Pure functions over the daemon's spend, usage and project answers, so the
+// chart's days. Pure functions over the daemon's spend, usage and group answers, so the
 // page stays a drawing of them. The 14-day usage endpoint feeds the By agent, By model and
-// By project cards; the project list only lends the budget caps. The chart reads one day
+// By group cards; the group list only lends the budget caps. The chart reads one day
 // of usage per bar: the endpoint answers a single day when from and to name it.
 
-import type { ProjectSummary, RunRecord, SpendToday, UsageGroup, UsageStats } from '../api/types'
+import type { GroupSummary, RunRecord, SpendToday, UsageGroup, UsageStats } from '../api/types'
 import { usd } from '../format'
 
 /** The chart's window: the last 14 days, today included, oldest first. */
@@ -128,31 +128,31 @@ export function modelRows(stats: UsageStats | null): CardRow[] {
   )
 }
 
-/** By project: the 14 days' lanes attributed through their repos, biggest spend first. A
- * repo the configuration puts in no project counts as Unassigned; a record with no lane
+/** By group: the 14 days' lanes attributed through their repos, biggest spend first. A
+ * repo the configuration puts in no group counts as Ungrouped; a record with no lane
  * keeps its own name. */
-export function projectRows(stats: UsageStats | null, ofRepo: (repo: string) => string): CardRow[] {
+export function groupRows(stats: UsageStats | null, ofRepo: (repo: string) => string): CardRow[] {
   const by = new Map<string, number>()
   for (const g of stats?.by_lane ?? []) {
-    const label = g.repo ? ofRepo(g.repo) || 'Unassigned' : g.key
+    const label = g.repo ? ofRepo(g.repo) || 'Ungrouped' : g.key
     by.set(label, (by.get(label) ?? 0) + g.cost_usd)
   }
   return cardRows([...by].map(([label, dollars]) => ({ key: label, label, usd: dollars })))
 }
 
-/** Which project's group a repo sits in: the name, or '' for Unassigned. */
-export function projectOfRepo(projects: ProjectSummary[]): (repo: string) => string {
+/** Which group's group a repo sits in: the name, or '' for Ungrouped. */
+export function groupOfRepo(groups: GroupSummary[]): (repo: string) => string {
   const by = new Map<string, string>()
-  for (const p of projects) {
+  for (const p of groups) {
     if (p.unassigned) continue
     for (const r of p.repos) by.set(r, p.name)
   }
   return (repo) => by.get(repo) ?? ''
 }
 
-/** A project's budget cap: its amount, or null when it has none. */
-export function projectCap(projects: ProjectSummary[], name: string): number | null {
-  const p = projects.find((q) => !q.unassigned && q.name === name)
+/** A group's budget cap: its amount, or null when it has none. */
+export function groupCap(groups: GroupSummary[], name: string): number | null {
+  const p = groups.find((q) => !q.unassigned && q.name === name)
   if (!p?.budget || !(p.budget.amount > 0)) return null
   return p.budget.amount
 }

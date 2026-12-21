@@ -10,7 +10,7 @@ describe('pageTitle', () => {
   })
   it('follows the route where the nav item is broader', () => {
     expect(pageTitle(parse('#/runs/12/log'))).toBe('Run 12 log')
-    expect(pageTitle(parse('#/projects/acme'))).toBe('acme')
+    expect(pageTitle(parse('#/groups/acme'))).toBe('acme')
     expect(pageTitle(parse('#/status'))).toBe('Status')
   })
   it('uses the nav label for the plain pages', () => {

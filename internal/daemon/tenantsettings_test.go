@@ -29,7 +29,8 @@ repos:
         claude: opus
 `
 
-// The laptop's file being imported: two repos, a project and the desk's model.
+// The laptop's file being imported: two repos, a group under its old key, projects,
+// and the desk's model.
 const laptopFile = `daemon:
   listen: 127.0.0.1:0
 repos:
@@ -129,7 +130,7 @@ func TestTenantSettingsImport(t *testing.T) {
 	if code := opCall(t, s, base, "", "POST", api.PathTenantSettingsImport, api.SettingsImport{YAML: laptopFile, DryRun: true}, &dry); code != http.StatusOK {
 		t.Fatalf("dry run: %d", code)
 	}
-	if strings.Join(dry.Entries, " ") != "desk projects.core repos.api repos.web" || strings.Join(dry.Skipped, ",") != "daemon.listen" || !dry.Changed || dry.Written {
+	if strings.Join(dry.Entries, " ") != "desk groups.core repos.api repos.web" || strings.Join(dry.Skipped, ",") != "daemon.listen" || !dry.Changed || dry.Written {
 		t.Errorf("dry run = %+v", dry)
 	}
 	if !strings.Contains(dry.Diff, "+  web:") || dry.ETag != "v0" {
@@ -254,7 +255,40 @@ func TestTenantSettingsRefuseABadReload(t *testing.T) {
 	if err := s.ReloadConfig(context.Background()); err == nil {
 		t.Fatal("a reload under settings that no longer load over the file was applied; it must be refused")
 	}
-	if _, ok := s.LiveConfig().Projects["core"]; !ok {
+	if _, ok := s.LiveConfig().Groups["core"]; !ok {
 		t.Error("a refused reload changed the config in force")
+	}
+}
+
+// Settings stored under the old projects key are renamed to groups when the daemon
+// starts, as a save of their own, in every tenant; they are in force either way.
+func TestTenantSettingsMigrateProjectsToGroups(t *testing.T) {
+	s, _ := settingsDaemon(t)
+	ctx := context.Background()
+	legacy := "projects:\n  core:\n    repos: [api] # the API\n"
+	for _, id := range []int64{store.DefaultTenantID, 2} {
+		ss := s.Store.ForTenant(id).(store.SettingsStore)
+		if _, err := ss.PutTenantSettings(ctx, legacy, 0, "person"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.migrateTenantSettings(ctx)
+	for _, id := range []int64{store.DefaultTenantID, 2} {
+		cur, err := s.Store.ForTenant(id).(store.SettingsStore).TenantSettings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cur.Version != 2 || cur.UpdatedBy != SettingsMigratedBy || cur.Doc != "groups:\n  core:\n    repos: [api] # the API\n" {
+			t.Errorf("tenant %d: v%d by %q:\n%s", id, cur.Version, cur.UpdatedBy, cur.Doc)
+		}
+	}
+	// Again changes nothing.
+	s.migrateTenantSettings(ctx)
+	if cur, _ := s.Store.ForTenant(store.DefaultTenantID).(store.SettingsStore).TenantSettings(ctx); cur.Version != 2 {
+		t.Errorf("migrated twice: v%d", cur.Version)
+	}
+	s.startTenantSettings(ctx)
+	if got := s.LiveConfig().Groups["core"].Repos; len(got) != 1 || got[0] != "api" {
+		t.Errorf("groups in force = %+v", s.LiveConfig().Groups)
 	}
 }

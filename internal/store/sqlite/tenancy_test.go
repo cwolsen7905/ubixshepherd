@@ -162,6 +162,9 @@ func undoTenants(t *testing.T, db *DB) {
 		if ten.kind != rootTable || name == "memberships" || name == "worker_feed" || name == "worker_lanes" || name == "tenant_settings" { // undoUsers dropped them
 			continue
 		}
+		if name == "group_briefs" { // undoGroups named it back
+			name = "project_briefs"
+		}
 		for _, q := range []string{`DROP INDEX ` + name + `_tenant`, `ALTER TABLE ` + name + ` DROP COLUMN tenant_id`} {
 			if _, err := db.db.ExecContext(ctx, q); err != nil {
 				t.Fatalf("%s: %v", q, err)
@@ -199,6 +202,7 @@ func undoUsers(t *testing.T, db *DB) {
 // over them, and the tenants' settings that came after.
 func undoActedBy(t *testing.T, db *DB) {
 	t.Helper()
+	undoGroups(t, db)
 	for _, q := range []string{`DROP TABLE tenant_settings`, `DROP TABLE worker_feed`, `DROP TABLE worker_lanes`, `ALTER TABLE cluster_members DROP COLUMN owner`, `ALTER TABLE runs DROP COLUMN started_by`, `ALTER TABLE crook_verdicts DROP COLUMN user_id`} {
 		if _, err := db.db.ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -344,5 +348,26 @@ func TestTenantOfAndWhoActed(t *testing.T) {
 	}
 	if got, _ := db.TenantOf(ctx, "crook_verdicts", v.ID); got != 2 {
 		t.Errorf("verdict in tenant %d, want 2", got)
+	}
+}
+
+// undoGroups takes back the migration that renamed projects to groups, for the tests
+// that step the schema back over it.
+func undoGroups(t *testing.T, db *DB) {
+	t.Helper()
+	for _, q := range []string{
+		`DROP INDEX group_briefs_group`, `DROP INDEX group_briefs_one_approved`, `DROP INDEX group_briefs_one_draft`, `DROP INDEX group_briefs_tenant`,
+		`ALTER TABLE group_briefs RENAME COLUMN group_name TO project`, `ALTER TABLE group_briefs RENAME TO project_briefs`,
+		`CREATE INDEX project_briefs_project ON project_briefs (project, id)`,
+		`CREATE UNIQUE INDEX project_briefs_one_approved ON project_briefs (project) WHERE state = 'approved'`,
+		`CREATE UNIQUE INDEX project_briefs_one_draft ON project_briefs (project) WHERE state = 'draft'`,
+		`CREATE INDEX project_briefs_tenant ON project_briefs (tenant_id)`,
+		`DROP INDEX requests_group`,
+		`ALTER TABLE requests RENAME COLUMN to_group TO project`, `ALTER TABLE requests RENAME COLUMN from_group TO from_project`,
+		`CREATE INDEX requests_project ON requests (project) WHERE project IS NOT NULL`,
+	} {
+		if _, err := db.db.ExecContext(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
 	}
 }

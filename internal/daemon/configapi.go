@@ -71,10 +71,11 @@ func (s *Server) configDoc(w http.ResponseWriter, r *http.Request) {
 		rr := subMap(rawRepos, name)
 		out.Repos[name] = api.ConfigProfile{Raw: rr, Effective: toMap(cfg.Profile(name)), Overridden: leaves(rr)}
 	}
-	out.Projects = map[string]any{}
-	for name := range cfg.Projects {
-		out.Projects[name] = map[string]any{"raw": subMap(subMap(out.Raw, "projects"), name), "effective": toMap(cfg.Project(name))}
+	out.Groups = map[string]any{}
+	for name := range cfg.Groups {
+		out.Groups[name] = map[string]any{"raw": subMap(groupsRaw(out.Raw), name), "effective": toMap(cfg.Group(name))}
 	}
+	out.LegacyProjects = out.Groups
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -239,4 +240,13 @@ func leaves(m map[string]any) []string {
 	}
 	walk("", m)
 	return out
+}
+
+// groupsRaw is the groups section of a document as written: under groups, or under
+// projects, its old name, in a document not yet saved since the rename.
+func groupsRaw(raw map[string]any) map[string]any {
+	if g := subMap(raw, "groups"); len(g) > 0 {
+		return g
+	}
+	return subMap(raw, "projects")
 }

@@ -172,7 +172,7 @@ locally or over `--host`. The web UI sends none, so it works in a user's only te
 |---|---|
 | viewer | Read: lanes, runs, decisions, the feed, history, spend; sign out their own sessions and devices |
 | member | What a viewer may, and open, close and ship lanes, start and stop runs, answer decisions, add next-up items, topics and questions, approve check files, talk to the front desk |
-| admin | What a member may, and change the tenant's settings, repos and workspaces, and approve project briefs; an admin of `default` also reads the daemon's config and previews a change to it |
+| admin | What a member may, and change the tenant's settings, repos and workspaces, and approve group briefs; an admin of `default` also reads the daemon's config and previews a change to it |
 | owner | What an admin may; an owner of `default` also saves the daemon's config, enrols and removes cluster workers, dismisses and installs updates, runs artifact retention, and adds, renames and removes tenants |
 
 Each route's least role is in one table in the daemon, and a route missing from it is never

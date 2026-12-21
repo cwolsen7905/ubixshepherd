@@ -6,15 +6,15 @@ import { inline } from '../conversation/Markdown'
 import { Work } from '../components/Work'
 import { age as ageOf, duration, runCost, since, usd } from '../format'
 import { useKeys, useNow } from '../hooks'
-import { UNASSIGNED } from '../model/projects'
+import { UNGROUPED } from '../model/repoGroups'
 import { go, href, withOpen } from '../router'
 import { isOpenNow, openHref, useHashOpen } from '../components/BacklogOpen'
-import { useProject } from '../state/projects'
-import type { BriefView, LaneView, ProjectBrief, ProjectWorkerLane, ProjectWorkerRepo } from '../api/types'
+import { useGroup } from '../state/groups'
+import type { BriefView, LaneView, GroupBrief, GroupWorkerLane, GroupWorkerRepo } from '../api/types'
 import { WorkerChip } from '../workers/parts'
-import { WorkerHeld } from './Projects'
+import { WorkerHeld } from './Groups'
 import { Count, EmptyState, ErrorState, GroupHeader, ListRow, LoadingRows } from '../ui'
-import './Projects.css'
+import './Groups.css'
 
 const NS_PER_MS = 1_000_000
 
@@ -22,8 +22,8 @@ function Brief({ view }: { view: BriefView }) {
   const approved = view.approved
   const pending = view.pending
   return (
-    <section aria-labelledby="project-brief">
-      <GroupHeader variant="section" label={<span id="project-brief">Brief</span>} hint="Read-only here. Only the approved text is given to agents; a draft waits until the person approves it through the front desk." />
+    <section aria-labelledby="group-brief">
+      <GroupHeader variant="section" label={<span id="group-brief">Brief</span>} hint="Read-only here. Only the approved text is given to agents; a draft waits until the person approves it through the front desk." />
       {approved ? (
         <BriefText
           brief={approved}
@@ -31,14 +31,14 @@ function Brief({ view }: { view: BriefView }) {
           stale={view.stale ? `Older than ${ageOf(view.max_age / NS_PER_MS)}: the focus may have moved.` : ''}
         />
       ) : (
-        <EmptyState title="No brief has been approved">Agents in this project are given none.</EmptyState>
+        <EmptyState title="No brief has been approved">Agents in this group are given none.</EmptyState>
       )}
       {pending && <BriefText brief={pending} heading={`Draft by ${pending.drafted_by}, not approved`} draft />}
     </section>
   )
 }
 
-function BriefText({ brief, heading, stale, draft }: { brief: ProjectBrief; heading: string; stale?: string; draft?: boolean }) {
+function BriefText({ brief, heading, stale, draft }: { brief: GroupBrief; heading: string; stale?: string; draft?: boolean }) {
   return (
     <div className={`sh-brief${draft ? ' is-draft' : ''}`}>
       <h3>
@@ -104,14 +104,14 @@ function LaneRow({ lane, now }: { lane: LaneView; now: number }) {
   )
 }
 
-/** A controller's workers' share of the project: the repos they hold and their open lanes, each with its worker. */
-function OnWorkers({ repos, lanes, now }: { repos: ProjectWorkerRepo[]; lanes: ProjectWorkerLane[]; now: number }) {
+/** A controller's workers' share of the group: the repos they hold and their open lanes, each with its worker. */
+function OnWorkers({ repos, lanes, now }: { repos: GroupWorkerRepo[]; lanes: GroupWorkerLane[]; now: number }) {
   if (repos.length === 0 && lanes.length === 0) return null
   return (
-    <section aria-labelledby="project-workers" data-component="ProjectOnWorkers">
+    <section aria-labelledby="group-workers" data-component="GroupOnWorkers">
       <GroupHeader
         variant="section"
-        label={<span id="project-workers">On workers</span>}
+        label={<span id="group-workers">On workers</span>}
         hint={<Count count={lanes.length} label="open lanes on workers" />}
       />
       <WorkerHeld repos={repos} />
@@ -137,12 +137,12 @@ function OnWorkers({ repos, lanes, now }: { repos: ProjectWorkerRepo[]; lanes: P
   )
 }
 
-/** One project (or the Unassigned group, name null): brief, budget, repos and lanes. */
-export function ProjectPage({ name }: { name: string | null }) {
-  const { data, error, loading, reload } = useProject(name)
+/** One group (or the Ungrouped group, name null): brief, budget, repos and lanes. */
+export function GroupPage({ name }: { name: string | null }) {
+  const { data, error, loading, reload } = useGroup(name)
   const now = useNow()
   useHashOpen()
-  const title = name ?? UNASSIGNED
+  const title = name ?? UNGROUPED
   useKeys(
     {
       // Each press moves to the next waiting row after the focused one, wrapping round.
@@ -157,12 +157,12 @@ export function ProjectPage({ name }: { name: string | null }) {
   )
   if (!data) {
     return (
-      <div className="page sh-project-page">
+      <div className="page sh-group-page">
         <header className="page-head">
           <h1>{title}</h1>
         </header>
         {error ? (
-          <ErrorState what={name === null ? 'The unassigned repos' : `Project ${name}`} error={error} onRetry={reload} back={{ href: href.projects(), label: 'All projects' }} />
+          <ErrorState what={name === null ? 'The unassigned repos' : `Group ${name}`} error={error} onRetry={reload} back={{ href: href.groups(), label: 'All groups' }} />
         ) : (
           loading && <LoadingRows />
         )}
@@ -171,22 +171,22 @@ export function ProjectPage({ name }: { name: string | null }) {
   }
   const waiting = data.pending_decisions.length + data.pending_requests.length
   return (
-    <div className="page sh-project-page">
+    <div className="page sh-group-page">
       <header className="page-head">
         <h1>{title}</h1>
         <span className="page-head-repos">{data.repos.length === 0 ? 'no repos' : data.repos.join(', ')}</span>
         <div className="page-actions">
-          <span className="project-spend">
+          <span className="group-spend">
             <BudgetMeter budget={data.budget} today={data.spend_today} /> · <a href={href.usage()}>Usage detail</a>
           </span>
-          <a href={href.projects()}>All projects</a>
+          <a href={href.groups()}>All groups</a>
           {name !== null && (
             <a
               className="sh-btn sh-btn--sm ui-btn ui-btn-sm"
-              href={href.settings(`project:${name}`)}
+              href={href.settings(`group:${name}`)}
               onClick={(e) => {
                 e.preventDefault()
-                go(href.settings(`project:${name}`))
+                go(href.settings(`group:${name}`))
               }}
             >
               Edit
@@ -196,11 +196,11 @@ export function ProjectPage({ name }: { name: string | null }) {
       </header>
       {error && <p className="tone-bad">Could not refresh: {error}. Showing what was last loaded.</p>}
 
-      <section aria-labelledby="project-wait" data-waiting={waiting > 0 ? true : undefined}>
+      <section aria-labelledby="group-wait" data-waiting={waiting > 0 ? true : undefined}>
         <GroupHeader
           variant="section"
           warn={waiting > 0}
-          label={<span id="project-wait">Waiting on you</span>}
+          label={<span id="group-wait">Waiting on you</span>}
           hint={<Count count={waiting} tone="attention" label="waiting on you" />}
         />
         {waiting === 0 && <EmptyState title="Nothing waits on you here." />}
@@ -235,10 +235,10 @@ export function ProjectPage({ name }: { name: string | null }) {
         ))}
       </section>
 
-      <section aria-labelledby="project-lanes">
+      <section aria-labelledby="group-lanes">
         <GroupHeader
           variant="section"
-          label={<span id="project-lanes">Open lanes</span>}
+          label={<span id="group-lanes">Open lanes</span>}
           hint={<Count count={data.open_lanes.length} label="open lanes" />}
         />
         {data.open_lanes.length === 0 && <EmptyState title="No lane is open." />}
@@ -249,10 +249,10 @@ export function ProjectPage({ name }: { name: string | null }) {
 
       <OnWorkers repos={data.worker_repos ?? []} lanes={data.worker_lanes ?? []} now={now} />
 
-      <section aria-labelledby="project-runs">
+      <section aria-labelledby="group-runs">
         <GroupHeader
           variant="section"
-          label={<span id="project-runs">Recent runs</span>}
+          label={<span id="group-runs">Recent runs</span>}
           hint={<Count count={data.runs.length} label="recent runs" />}
         />
         {data.runs.length === 0 && <EmptyState title="No run yet." />}

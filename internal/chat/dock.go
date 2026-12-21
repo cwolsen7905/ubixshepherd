@@ -45,15 +45,15 @@ const dockMaxRows = 8
 
 // dockItem is one line of the dock.
 type dockItem struct {
-	group    group
-	glyph    string // overrides the group's, as for a request
-	lane     string // as shown: repo:lane when lane names clash
-	agent    string
-	mr       api.LaneView // for the badge; MR 0 has none
-	detail   string
-	at       time.Time // orders items in a group
-	decision int64     // the decision, for one that needs you
-	project  string    // the repo's project; "" is Unassigned
+	group     group
+	glyph     string // overrides the group's, as for a request
+	lane      string // as shown: repo:lane when lane names clash
+	agent     string
+	mr        api.LaneView // for the badge; MR 0 has none
+	detail    string
+	at        time.Time // orders items in a group
+	decision  int64     // the decision, for one that needs you
+	repoGroup string    // the repo's group; "" is Ungrouped
 }
 
 // dockItems is everything the dock could show, most urgent first.
@@ -69,13 +69,13 @@ func (m *Model) dockItems() []dockItem {
 	var items []dockItem
 	for _, d := range m.decisions {
 		items = append(items, dockItem{
-			group: groupNeedsYou, lane: name(d.Repo, d.Lane), project: m.projectOf(d.Repo), agent: d.Agent, at: d.Created, decision: d.ID,
+			group: groupNeedsYou, lane: name(d.Repo, d.Lane), repoGroup: m.groupOf(d.Repo), agent: d.Agent, at: d.Created, decision: d.ID,
 			detail: fmt.Sprintf("decision %d: %s%s", d.ID, oneLine(d.Question), waited(now, d.Created)),
 		})
 	}
 	for _, q := range m.requests {
 		items = append(items, dockItem{
-			group: groupNeedsYou, glyph: eventMarks[api.EventRequestAttention].glyph, lane: name(q.Repo, q.FromLane), project: m.projectOf(q.Repo), agent: q.FromAgent, at: q.Created,
+			group: groupNeedsYou, glyph: eventMarks[api.EventRequestAttention].glyph, lane: name(q.Repo, q.FromLane), repoGroup: m.groupOf(q.Repo), agent: q.FromAgent, at: q.Created,
 			detail: fmt.Sprintf("request %d needs routing: %s%s", q.ID, oneLine(q.Message), waited(now, q.Created)),
 		})
 	}
@@ -88,7 +88,7 @@ func (m *Model) dockItems() []dockItem {
 		}
 	}
 	for _, l := range m.lanes {
-		it := dockItem{lane: name(l.Repo, l.Name), project: m.projectOf(l.Repo), mr: l}
+		it := dockItem{lane: name(l.Repo, l.Name), repoGroup: m.groupOf(l.Repo), mr: l}
 		run, hasRun := latest[l.ID]
 		if hasRun {
 			it.agent = run.Agent
@@ -270,7 +270,7 @@ func (m *Model) dockRows(items []dockItem) []string {
 	}
 	rows = append(rows, budget...)
 	room -= len(budget)
-	qualify := qualifyProjects(items)
+	qualify := qualifyGroups(items)
 	show := len(items)
 	more := 0
 	if show > room {
@@ -331,8 +331,8 @@ func (m *Model) itemRow(it dockItem, qualify bool) string {
 	var parts []string
 	if it.lane != "" {
 		lane := it.lane
-		if qualify && it.project != "" {
-			lane = it.project + "/" + lane
+		if qualify && it.repoGroup != "" {
+			lane = it.repoGroup + "/" + lane
 		}
 		parts = append(parts, styleLane(lane).Render(lane))
 	}

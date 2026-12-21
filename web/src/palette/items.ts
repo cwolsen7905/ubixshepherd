@@ -33,7 +33,7 @@ const PAGE_WORDS: Partial<Record<NavKey, string>> = {
   artifacts: 'files plans reports',
   runs: 'agents',
   timeline: 'history',
-  projects: 'repos',
+  groups: 'repos',
   usage: 'spend cost',
   settings: 'config',
 }

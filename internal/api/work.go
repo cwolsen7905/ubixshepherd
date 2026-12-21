@@ -1,20 +1,21 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 
 	"github.com/ubixsys/ubixshepherd/internal/work"
 )
 
-// PathUnassignedWork is GET /v1/unassigned/work: the same view as a project's work, for
-// the repos that are in no project.
-const PathUnassignedWork = PathProjectsUnassigned + "/work"
+// PathUnassignedWork is GET /v1/unassigned/work: the same view as a group's work, for
+// the repos that are in no group.
+const PathUnassignedWork = PathUnassigned + "/work"
 
-// PathProjectWork reads a project's work matrices (GET): the rows of each repo's
+// PathGroupWork reads a group's work matrices (GET): the rows of each repo's
 // docs/WORK.md as of its base branch's last fetch, with warnings and drift.
-func PathProjectWork(project string) string {
-	return fmt.Sprintf("%s/%s/work", PathProjects, url.PathEscape(project))
+func PathGroupWork(group string) string {
+	return fmt.Sprintf("%s/%s/work", PathGroups, url.PathEscape(group))
 }
 
 // Drift kinds.
@@ -64,9 +65,19 @@ type WorkDrift struct {
 	Message string `json:"message"`
 }
 
-// ProjectWork is GET /v1/projects/{name}/work. Project is empty for the Unassigned group.
-type ProjectWork struct {
-	Project string      `json:"project"`
-	Repos   []RepoWork  `json:"repos"`
-	Drift   []WorkDrift `json:"drift"`
+// GroupWork is GET /v1/groups/{name}/work. Group is empty for Ungrouped.
+type GroupWork struct {
+	Group string      `json:"group"`
+	Repos []RepoWork  `json:"repos"`
+	Drift []WorkDrift `json:"drift"`
+}
+
+// MarshalJSON adds project, the old name of group, kept for one release. Deprecated:
+// read group.
+func (w GroupWork) MarshalJSON() ([]byte, error) {
+	type plain GroupWork
+	return json.Marshal(struct {
+		plain
+		Project string `json:"project"`
+	}{plain(w), w.Group})
 }

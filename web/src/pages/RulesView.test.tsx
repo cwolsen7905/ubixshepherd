@@ -7,7 +7,7 @@ const profile = (autonomy: Record<string, string>, overridden: string[] = []) =>
 
 const doc = {
   defaults: profile({ push: 'human', merge: 'human', tag: 'human', deploy: 'human' }),
-  projects: { shop: { raw: { autonomy: { merge: 'agent' } }, effective: {} } },
+  groups: { shop: { raw: { autonomy: { merge: 'agent' } }, effective: {} } },
   repos: {
     'acme-api': profile({ push: 'agent', merge: 'agent', tag: 'human', deploy: 'human' }, ['autonomy.push', 'autonomy.merge']),
     web: profile({ push: 'human', merge: 'human', tag: 'agent', deploy: 'human' }, ['autonomy.tag']),
@@ -15,11 +15,11 @@ const doc = {
 } as unknown as ConfigDoc
 
 describe('rulesFrom', () => {
-  it('layers built-in, workspace, project and repo rules with their source', () => {
+  it('layers built-in, workspace, group and repo rules with their source', () => {
     const rules = rulesFrom(doc)
     expect(rules.filter((r) => r.layer === 'built-in')).toHaveLength(5)
     expect(rules.filter((r) => r.layer === 'workspace')).toHaveLength(4)
-    expect(rules.filter((r) => r.layer === 'project').map((r) => r.source)).toEqual(['project shop'])
+    expect(rules.filter((r) => r.layer === 'group').map((r) => r.source)).toEqual(['group shop'])
     const repo = rules.filter((r) => r.layer === 'repo')
     expect(repo.find((r) => r.id === 'repo:acme-api:merge')).toMatchObject({ holder: 'agent', source: 'repo acme-api' })
     // An inherited value is the workspace's, not the repo's own.

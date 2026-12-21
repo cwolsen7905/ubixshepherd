@@ -1,5 +1,5 @@
-// Package project reads a project's approved brief from a file kept in a repo.
-package project
+// Package groupbrief reads a group's approved brief from a file kept in a repo.
+package groupbrief
 
 import (
 	"context"
@@ -156,9 +156,15 @@ func read(ctx context.Context, dir, ref, file string) (Brief, error) {
 	return Brief{Text: text, Approved: time.Unix(sec, 0).UTC(), Commit: sha, Ref: "origin/" + strings.TrimPrefix(ref, remotePrefix)}, nil
 }
 
-// ForProject reads the brief a project's brief_source names, in the repo at dir.
-func (r *Reader) ForProject(ctx context.Context, name string, src config.BriefSource, dir string) (Brief, error) {
-	return r.Read(ctx, dir, src.Ref, src.FilePath(name))
+// ForGroup reads the brief a group's brief_source names, in the repo at dir. With no
+// path of its own, a brief at the old default path (config.LegacyBriefPath) is read when
+// the default path has none, for one release.
+func (r *Reader) ForGroup(ctx context.Context, name string, src config.BriefSource, dir string) (Brief, error) {
+	b, err := r.Read(ctx, dir, src.Ref, src.FilePath(name))
+	if legacy := src.LegacyFilePath(name); errors.Is(err, ErrMissing) && legacy != "" {
+		return r.Read(ctx, dir, src.Ref, legacy)
+	}
+	return b, err
 }
 
 // isRepoRoot reports whether dir is itself a repo (or a bare one), not a plain directory

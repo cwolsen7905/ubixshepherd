@@ -271,7 +271,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
 - Projects: `brief_source` reads the approved brief from a file in a workspace repo
   (default `projects/{name}/brief.md`, at the default branch tip). The project's brief
   view shows it, falling back to the store's brief when the file is missing; agents are
-  still given the stored brief until a follow-up. See [docs/projects.md](docs/projects.md).
+  still given the stored brief until a follow-up. See [docs/groups.md](docs/groups.md)
+  (projects are now groups).
 - OpenCode runs can read pipelines and jobs with `glab ci list`, `view`, `status` and
   `trace`, and with `glab api` GET calls on a project's pipelines and jobs. Retry, cancel,
   run, delete and any `glab api` call with another method, fields or a body stay refused.
@@ -301,6 +302,18 @@ protocol) is listed under **Interface changes** in the release that makes it.
   [docs/hosted.md](docs/hosted.md).
 
 ### Changed
+
+- **Projects are now groups.** A Shepherd project (a named set of repos with a brief, a
+  budget and intake rules) is a **group**: GitLab calls every repo a project, so the old
+  name confused people. A group need not match a group on the forge. Config `groups:`
+  replaces `projects:`, the web UI's Projects page is Groups (`#/groups`), the Board's
+  view is By group, the repos in no group show as Ungrouped, and Crook's layer between
+  workspace and repo is `group`. A brief kept as a file defaults to
+  `groups/{name}/brief.md`. The store's migration renames the brief table and a request's
+  group columns and keeps every row; an older binary refuses the store afterwards. A
+  tenant's settings stored under `projects` are renamed to `groups` when the daemon
+  starts, as a save by `shepherd`. See [docs/groups.md](docs/groups.md) and
+  [docs/web-groups.md](docs/web-groups.md).
 
 - The store can be seen as one tenant (`ForTenant`): every read and write of that view touches
   only the tenant's rows, another tenant's row reads as missing, another tenant's id written
@@ -384,6 +397,19 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Interface changes
 
+- Groups: config `groups:` replaces `projects:`, which is still read for one release with a
+  warning naming `groups:`; setting both is an error. A tenant's settings take `groups`
+  likewise, and an op on `projects.*` writes `groups.*`. `brief_source` with no `path`
+  still reads `projects/{name}/brief.md` while `groups/{name}/brief.md` has no file. HTTP
+  `/v1/groups`, `/v1/groups/{name}`, `/brief`, `/brief/draft`, `/brief/approve` and
+  `/work` replace `/v1/projects...`, which still answer for one release with
+  `Deprecation: true` and a `Link` to the new path; bodies carry `groups` and `group`
+  beside the old `projects` and `project`, and a request's `group` and `from_group`
+  replace `project` and `from_project`. A budget line's kind is `group` and its key
+  `groups.<name>.budget`; a repo named only by a group has state `group only`. The web
+  UI's `#/projects` addresses, History's `project` filter and a Settings scope
+  `project:<name>` redirect. The chat dock's saved `dock.group` value `project` is read as
+  `group`. The old names go in the next release.
 - CLI: `shepherd feed` (new). MCP: the `feed_recent` operator tool (new).
 - Cluster: a worker's `act` capability takes two more actions, `POST /v1/lanes/{id}/close`
   and `POST /v1/lanes/{id}/ship`. An older worker refuses them with 403.

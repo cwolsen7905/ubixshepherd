@@ -567,7 +567,8 @@ tags to GitHub, so GitHub is the public home but not where work lands.
 | [docs/crook-why.md](docs/crook-why.md) | Why Shepherd did, held or refused something: Crook's verdict log and the `shepherd crook why` commands |
 | [docs/review-bots.md](docs/review-bots.md) | The Review bots page: what a review bot did per repo, and the `review_bots:` config that names it |
 | [docs/kubernetes.md](docs/kubernetes.md) | Running a hosted controller and worker pods with the Helm chart, and managing users in the pod |
-| [docs/tenant-settings.md](docs/tenant-settings.md) | A tenant's repo profiles, projects and desk settings in the store, how they combine with `config.yaml`, and importing one |
+| [docs/groups.md](docs/groups.md) | Groups: repos that share a brief, a budget and intake rules (once called projects), and [the web view](docs/web-groups.md) |
+| [docs/tenant-settings.md](docs/tenant-settings.md) | A tenant's repo profiles, groups and desk settings in the store, how they combine with `config.yaml`, and importing one |
 | [docs/agent-signin.md](docs/agent-signin.md) | Signing an agent CLI in from Shepherd, for a daemon nobody can log in to by hand |
 | [docs/repo-files.md](docs/repo-files.md) | Reading a repo's files at a ref or a lane's HEAD, read-only, on a daemon or through a controller to a worker |
 | [docs/update-check.md](docs/update-check.md) | The daily release check: what it asks, the notice, dismissing it, turning it off |

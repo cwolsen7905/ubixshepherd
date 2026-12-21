@@ -1,23 +1,23 @@
-/* Projects: the budget meter, the board groups and the Work matrix. The list and the project page are in pages/project.css. */
+/* Groups: the budget meter, the board groups and the Work matrix. The list and the group page are in pages/group.css. */
 
 .budget { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
 .budget .sh-meter { display: inline-block; width: 6rem; vertical-align: middle; }
 
-/* The board, grouped by project. */
+/* The board, grouped by group. */
 .board-tools { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--pad); font-size: var(--t-sm); color: var(--muted); }
 .board-tools button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
-.project-group-head {
+.repo-group-head {
   display: flex; align-items: baseline; gap: var(--s-2); margin: 0; padding: 0 var(--pad) var(--s-1);
   border-bottom: 1px solid var(--rule); font-size: var(--t-md, 1rem);
 }
-.project-toggle {
+.group-toggle {
   font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer;
 }
-.project-toggle .caret { display: inline-block; width: 1.25rem; font-family: var(--font-mono); color: var(--faint); }
-.project-summary { color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
-.project-group-head a { margin-left: auto; font-size: var(--t-sm); }
-.project-group-body { display: flex; flex-direction: column; gap: var(--s-4); padding-top: var(--s-3); }
-.project-group-empty { margin: 0; padding: 0 var(--pad); }
+.group-toggle .caret { display: inline-block; width: 1.25rem; font-family: var(--font-mono); color: var(--faint); }
+.group-summary { color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
+.repo-group-head a { margin-left: auto; font-size: var(--t-sm); }
+.repo-group-body { display: flex; flex-direction: column; gap: var(--s-4); padding-top: var(--s-3); }
+.repo-group-empty { margin: 0; padding: 0 var(--pad); }
 .row-actions { margin: 0; padding: 0 var(--pad) var(--s-1); font-size: var(--t-sm); }
 
 /* Work: the matrix grouped by status, with drift and unreadable rows beneath. */

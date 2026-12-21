@@ -16,12 +16,12 @@ import (
 const (
 	LayerBuiltin   = "builtin"
 	LayerWorkspace = "workspace"
-	LayerProject   = "project"
+	LayerGroup     = "group"
 	LayerRepo      = "repo"
 )
 
 // LayerOrder is the order layers are applied in.
-var LayerOrder = []string{LayerBuiltin, LayerWorkspace, LayerProject, LayerRepo}
+var LayerOrder = []string{LayerBuiltin, LayerWorkspace, LayerGroup, LayerRepo}
 
 // LayerFiles is the raw rule files of one layer: file name (<id>.md) to its text.
 type LayerFiles struct {

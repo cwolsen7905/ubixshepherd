@@ -62,7 +62,7 @@ func workRepo(t *testing.T, root, name, text string) string {
 	return dir
 }
 
-func TestProjectWork(t *testing.T) {
+func TestGroupWork(t *testing.T) {
 	s, ts := newServer(t)
 	ctx := context.Background()
 	root, _ := paths.Canonical(t.TempDir())
@@ -92,7 +92,7 @@ func TestProjectWork(t *testing.T) {
 	extra := mk("extra", store.LaneOpen)
 	cfg := config.Default()
 	cfg.Repos = map[string]config.Profile{"app": {BaseBranch: "dev"}, "bare": {BaseBranch: "dev"}}
-	cfg.Projects = map[string]config.Project{"shop": {Repos: []string{"app", "bare"}}}
+	cfg.Groups = map[string]config.Group{"shop": {Repos: []string{"app", "bare"}}}
 	s.applyConfig(cfg)
 
 	// Changing the working tree must not change the answer: the base ref is what is read.
@@ -100,13 +100,13 @@ func TestProjectWork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var got api.ProjectWork
-	if code := call(t, ts, s.Token, "GET", api.PathProjectWork("shop"), nil, &got); code != http.StatusOK {
+	var got api.GroupWork
+	if code := call(t, ts, s.Token, "GET", api.PathGroupWork("shop"), nil, &got); code != http.StatusOK {
 		// The route is registered in daemon.go; until it is, ask the handler directly.
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", api.PathProjectWork("shop"), nil)
+		req := httptest.NewRequest("GET", api.PathGroupWork("shop"), nil)
 		req.SetPathValue("name", "shop")
-		s.getProjectWork(rec, req)
+		s.getGroupWork(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code %d: %s", rec.Code, rec.Body)
 		}
@@ -162,12 +162,12 @@ func TestProjectWork(t *testing.T) {
 	}
 }
 
-func TestProjectWorkUnknownProject(t *testing.T) {
+func TestGroupWorkUnknownGroup(t *testing.T) {
 	s, _ := newServer(t)
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", api.PathProjectWork("nope"), nil)
+	req := httptest.NewRequest("GET", api.PathGroupWork("nope"), nil)
 	req.SetPathValue("name", "nope")
-	s.getProjectWork(rec, req)
+	s.getGroupWork(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("code %d", rec.Code)
 	}

@@ -20,12 +20,12 @@ func TestAgeText(t *testing.T) {
 	}
 }
 
-func TestStandingLayersWorkspaceProjectRepo(t *testing.T) {
-	p := &ProjectContext{Name: "shop", Brief: "Ship checkout.", Age: 41 * day, MaxAge: 30 * day,
+func TestStandingLayersWorkspaceGroupRepo(t *testing.T) {
+	p := &GroupContext{Name: "shop", Brief: "Ship checkout.", Age: 41 * day, MaxAge: 30 * day,
 		Caches: []Cache{{Path: "/build/llvm", Repo: "core", Recipe: "tools/build.sh", Note: "Rebuild it."}}}
 	got := Standing("adapter note", "WS rules", p, "REPO rules")
-	order := []string{"adapter note", "The workspace's rules: WS rules", "Project shop's brief (approved 41 days ago",
-		"past the project's 30-day limit", "Ship checkout.", "build caches", "/build/llvm: made by tools/build.sh in repo core. Rebuild it.",
+	order := []string{"adapter note", "The workspace's rules: WS rules", "Group shop's brief (approved 41 days ago",
+		"past the group's 30-day limit", "Ship checkout.", "build caches", "/build/llvm: made by tools/build.sh in repo core. Rebuild it.",
 		"This repo's rules", "REPO rules"}
 	at := -1
 	for _, want := range order {
@@ -42,7 +42,7 @@ func TestStandingLayersWorkspaceProjectRepo(t *testing.T) {
 
 func TestStandingStaleBoundary(t *testing.T) {
 	at := func(age time.Duration) string {
-		return Standing("", "", &ProjectContext{Name: "p", Brief: "b", Age: age, MaxAge: 30 * day}, "")
+		return Standing("", "", &GroupContext{Name: "p", Brief: "b", Age: age, MaxAge: 30 * day}, "")
 	}
 	if got := at(30 * day); strings.Contains(got, "limit") {
 		t.Errorf("a brief exactly at its limit is stale:\n%s", got)
@@ -52,8 +52,8 @@ func TestStandingStaleBoundary(t *testing.T) {
 	}
 }
 
-func TestStandingWithoutProjectIsTheRepoRules(t *testing.T) {
-	for _, p := range []*ProjectContext{nil, {Name: "p"}} {
+func TestStandingWithoutGroupIsTheRepoRules(t *testing.T) {
+	for _, p := range []*GroupContext{nil, {Name: "p"}} {
 		if got := Standing("note", "ignored workspace", p, "be kind"); got != "note\nThis repo's rules: be kind" {
 			t.Errorf("standing = %q", got)
 		}
@@ -64,7 +64,7 @@ func TestStandingWithoutProjectIsTheRepoRules(t *testing.T) {
 }
 
 func TestStandingRedactsTheBrief(t *testing.T) {
-	got := Standing("", "", &ProjectContext{Name: "p", Brief: "use glpat-AbCdEfGhIjKlMnOpQrStUv here"}, "")
+	got := Standing("", "", &GroupContext{Name: "p", Brief: "use glpat-AbCdEfGhIjKlMnOpQrStUv here"}, "")
 	if strings.Contains(got, "glpat-") {
 		t.Errorf("brief not redacted:\n%s", got)
 	}

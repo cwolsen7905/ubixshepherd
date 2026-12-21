@@ -105,7 +105,7 @@ imported by `cli`, `client`, `chat`, `desk`, `waiting`, `watch` and `daemon`.
   so this is the file set that will all change at once.
 - **Exported mutable lists.** `config.Agents`, `PermissionModes`, `WakeModes`,
   `UpdateChannels`, `HyperlinkModes`, `LogLevels` (`config/config.go:198` to `:460`),
-  `Caps`, `Periods` and `Decisions` (`config/project.go:22`, `:45`, `:61`) are plain
+  `Caps`, `Periods` and `Decisions` (`config/group.go:22`, `:45`, `:61`) are plain
   slices any package can append to or reorder.
 
 ### Liskov substitution

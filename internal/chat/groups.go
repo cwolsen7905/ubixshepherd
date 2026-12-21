@@ -11,17 +11,17 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
-// The dock knows projects through GET /v1/projects: which repos a project holds, how many
+// The dock knows groups through GET /v1/groups: which repos a group holds, how many
 // lanes are open and what it has spent. Running and waiting are counted from the dock's
 // own rows, so a summary always agrees with what is listed.
 
 const (
-	// settingDockGroup is "project" when the expanded dock groups by project.
+	// settingDockGroup is "group" when the expanded dock groups by group ("project", its old value, is read the same).
 	settingDockGroup = "dock.group"
-	// settingDockCollapsed is the collapsed projects as a JSON list of names; "" is Unassigned.
+	// settingDockCollapsed is the collapsed groups as a JSON list of names; "" is Ungrouped.
 	settingDockCollapsed = "dock.collapsed"
 
-	// budgetWarnAt is the share of a project's cap at which the dock warns.
+	// budgetWarnAt is the share of a group's cap at which the dock warns.
 	budgetWarnAt = 0.8
 )
 
@@ -43,7 +43,7 @@ func (m *Model) loadDockPrefs() tea.Cmd {
 		if c, err := m.api.Setting(m.ctx, settingDockCollapsed); err == nil && c != "" {
 			json.Unmarshal([]byte(c), &names)
 		}
-		return dockPrefsMsg{group: g == "project", collapsed: names}
+		return dockPrefsMsg{group: g == "group" || g == "project", collapsed: names}
 	}
 }
 
@@ -51,7 +51,7 @@ func (m *Model) loadDockPrefs() tea.Cmd {
 func (m *Model) saveDockPrefs() tea.Cmd {
 	group := ""
 	if m.dockGroup {
-		group = "project"
+		group = "group"
 	}
 	names := []string{}
 	for n, on := range m.collapsed {
@@ -72,9 +72,9 @@ func (m *Model) saveDockPrefs() tea.Cmd {
 	}
 }
 
-// projectOf is the project a repo is in, "" for Unassigned or when projects are unknown.
-func (m *Model) projectOf(repo string) string {
-	for _, p := range m.projects {
+// groupOf is the group a repo is in, "" for Ungrouped or when groups are unknown.
+func (m *Model) groupOf(repo string) string {
+	for _, p := range m.groups {
 		if p.Unassigned {
 			continue
 		}
@@ -87,21 +87,21 @@ func (m *Model) projectOf(repo string) string {
 	return ""
 }
 
-// qualifyProjects says whether item rows carry their project: only when more than one
-// project (Unassigned counts as one) has items.
-func qualifyProjects(items []dockItem) bool {
+// qualifyGroups says whether item rows carry their group: only when more than one
+// group (Ungrouped counts as one) has items.
+func qualifyGroups(items []dockItem) bool {
 	seen := map[string]bool{}
 	for _, it := range items {
-		seen[it.project] = true
+		seen[it.repoGroup] = true
 	}
 	return len(seen) > 1
 }
 
-// budgetRows are the projects near or at their cap, one row each while it lasts: broken
+// budgetRows are the groups near or at their cap, one row each while it lasts: broken
 // for a hard cap that is reached (it holds runs), warn from 80% of any cap.
 func (m *Model) budgetRows() []string {
 	var rows []string
-	for _, p := range m.projects {
+	for _, p := range m.groups {
 		b := p.Budget
 		if p.Unassigned || b == nil || b.Amount <= 0 {
 			continue
@@ -118,8 +118,8 @@ func (m *Model) budgetRows() []string {
 	return rows
 }
 
-// groupSummary is a project's header line: "shop  3 open · 1 running · 1 waiting · $1.20".
-func groupSummary(name string, p api.ProjectSummary, items []dockItem) string {
+// groupSummary is a group's header line: "shop  3 open · 1 running · 1 waiting · $1.20".
+func groupSummary(name string, p api.GroupSummary, items []dockItem) string {
 	running, waiting := 0, 0
 	for _, it := range items {
 		switch it.group {
@@ -133,7 +133,7 @@ func groupSummary(name string, p api.ProjectSummary, items []dockItem) string {
 }
 
 // renderDock is the expanded dock: the counts, budget pressure, then every item, flat
-// by urgency or under a header per project. It also notes the headers' order for the
+// by urgency or under a header per group. It also notes the headers' order for the
 // number keys that collapse them.
 func (m *Model) renderDock() []string {
 	items := m.dockItems()
@@ -143,34 +143,34 @@ func (m *Model) renderDock() []string {
 		rows = []string{styleInfo.Render("Nothing needs you.")}
 	}
 	rows = append(rows, m.budgetRows()...)
-	qualify := qualifyProjects(items)
-	if !m.dockGroup || len(m.projects) == 0 {
+	qualify := qualifyGroups(items)
+	if !m.dockGroup || len(m.groups) == 0 {
 		if m.dockGroup {
-			rows = append(rows, styleInfo.Render("  Projects are not available from this daemon."))
+			rows = append(rows, styleInfo.Render("  Groups are not available from this daemon."))
 		}
 		for _, it := range items {
 			rows = append(rows, m.itemRow(it, qualify))
 		}
 		return rows
 	}
-	for _, p := range m.projectGroups(items) {
+	for _, p := range m.dockGroups(items) {
 		name := p.Name
 		if p.Unassigned {
 			name = ""
 		}
 		var mine []dockItem
 		for _, it := range items {
-			if it.project == name {
+			if it.repoGroup == name {
 				mine = append(mine, it)
 			}
 		}
-		// Unassigned with only idle lanes has nothing to show; neither has an empty project.
+		// Ungrouped with only idle lanes has nothing to show; neither has an empty group.
 		if len(mine) == 0 && (p.Unassigned || p.Lanes == 0) {
 			continue
 		}
 		label := name
 		if p.Unassigned {
-			label = "unassigned"
+			label = "ungrouped"
 		}
 		m.dockHeaders = append(m.dockHeaders, name)
 		mark := "▾"
@@ -192,11 +192,11 @@ func (m *Model) renderDock() []string {
 	return rows
 }
 
-// projectGroups are the daemon's projects, plus an Unassigned group when it did not list
-// one but some item belongs to no listed project (the lanes and projects reads are
+// dockGroups are the daemon's groups, plus an Ungrouped group when it did not list
+// one but some item belongs to no listed group (the lanes and groups reads are
 // separate calls), so the grouped view never shows fewer items than the flat one.
-func (m *Model) projectGroups(items []dockItem) []api.ProjectSummary {
-	groups := m.projects
+func (m *Model) dockGroups(items []dockItem) []api.GroupSummary {
+	groups := m.groups
 	has := false
 	for _, p := range groups {
 		has = has || p.Unassigned
@@ -205,21 +205,21 @@ func (m *Model) projectGroups(items []dockItem) []api.ProjectSummary {
 		return groups
 	}
 	for _, it := range items {
-		if it.project != "" {
+		if it.repoGroup != "" {
 			continue
 		}
 		open := 0
 		for _, l := range m.lanes {
-			if l.State == store.LaneOpen && m.projectOf(l.Repo) == "" {
+			if l.State == store.LaneOpen && m.groupOf(l.Repo) == "" {
 				open++
 			}
 		}
-		return append(append([]api.ProjectSummary(nil), groups...), api.ProjectSummary{Unassigned: true, Lanes: open})
+		return append(append([]api.GroupSummary(nil), groups...), api.GroupSummary{Unassigned: true, Lanes: open})
 	}
 	return groups
 }
 
-const dockHint = "p group by project · 1-9 collapse a project · ↑↓ PgUp/PgDn scroll · q back"
+const dockHint = "p group by group · 1-9 collapse a group · ↑↓ PgUp/PgDn scroll · q back"
 
 // openDock shows the expanded dock in the pager.
 func (m *Model) openDock() tea.Cmd {
@@ -262,7 +262,7 @@ func (m *Model) groupCommand(f []string) tea.Cmd {
 		m.dockGroup = f[1] == "on"
 	case len(f) == 3 && (f[1] == "collapse" || f[1] == "expand"):
 		name := f[2]
-		if name == "unassigned" {
+		if name == "ungrouped" || name == "unassigned" {
 			name = ""
 		}
 		if m.collapsed == nil {
@@ -270,7 +270,7 @@ func (m *Model) groupCommand(f []string) tea.Cmd {
 		}
 		m.collapsed[name] = f[1] == "collapse"
 	default:
-		m.add(Line{Kind: KindError, Text: "usage: /group [on|off | collapse|expand <project>]"})
+		m.add(Line{Kind: KindError, Text: "usage: /group [on|off | collapse|expand <group>]"})
 		return nil
 	}
 	cmds := []tea.Cmd{m.saveDockPrefs()}

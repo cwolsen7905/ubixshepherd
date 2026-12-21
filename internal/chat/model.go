@@ -35,7 +35,7 @@ type API interface {
 	SettingInfo(ctx context.Context, key string) (api.Setting, error)
 	SetSetting(ctx context.Context, key, value string) error
 	SpendToday(ctx context.Context) (api.SpendToday, error)
-	Projects(ctx context.Context) (api.ProjectList, error)
+	Groups(ctx context.Context) (api.GroupList, error)
 	KeepGoing(ctx context.Context, workspaceID int64) (api.KeepGoingStatus, error)
 	SetKeepGoing(ctx context.Context, req api.KeepGoingSet) (api.KeepGoingStatus, error)
 	AddSpend(ctx context.Context, sp store.Spend) error
@@ -152,9 +152,9 @@ type Model struct {
 	spend    api.SpendToday
 	sessions []api.SessionView
 
-	// The expanded dock: projects as the daemon counts them, whether it groups by
-	// project, which projects are folded, and whether the pager is showing it.
-	projects    []api.ProjectSummary
+	// The expanded dock: groups as the daemon counts them, whether it groups by
+	// group, which groups are folded, and whether the pager is showing it.
+	groups      []api.GroupSummary
 	dockGroup   bool
 	collapsed   map[string]bool
 	dockView    bool
@@ -230,8 +230,8 @@ type panelMsg struct {
 	waiting         api.Waiting
 	keepOn          bool
 	spend           api.SpendToday
-	projects        []api.ProjectSummary
-	projectsRead    bool // projects is what the daemon said, even if empty
+	groups          []api.GroupSummary
+	groupsRead      bool // groups is what the daemon said, even if empty
 	sessions        []api.SessionView
 	panelUpdated    bool
 	sessionsUpdated bool
@@ -445,8 +445,8 @@ func (m *Model) pollPanelAt(includeSessions bool, now time.Time) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
-		// A failed read (an older daemon, or a blip) keeps the projects already known.
-		pl, perr := m.api.Projects(m.ctx)
+		// A failed read (an older daemon, or a blip) keeps the groups already known.
+		pl, perr := m.api.Groups(m.ctx)
 		// An older daemon without the endpoint reads as off, the cautious text.
 		kg, _ := m.api.KeepGoing(m.ctx, m.workspace.ID)
 		var ss []api.SessionView
@@ -457,7 +457,7 @@ func (m *Model) pollPanelAt(includeSessions bool, now time.Time) tea.Cmd {
 			}
 		}
 		pm := panelMsg{
-			lanes: lanes, runs: runs, decisions: ds, requests: reqs, approvals: len(api.AwaitingApproval(next.Items)), waiting: wt, spend: sp, projects: pl.Projects, projectsRead: perr == nil, sessions: ss,
+			lanes: lanes, runs: runs, decisions: ds, requests: reqs, approvals: len(api.AwaitingApproval(next.Items)), waiting: wt, spend: sp, groups: pl.Groups, groupsRead: perr == nil, sessions: ss,
 			panelUpdated: true, sessionsUpdated: includeSessions, keepOn: kg.On,
 		}
 		if includeSessions {
@@ -693,8 +693,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 				m.focusInput()
 			}
 			m.spend = msg.spend
-			if msg.projectsRead {
-				m.projects = msg.projects
+			if msg.groupsRead {
+				m.groups = msg.groups
 			}
 			if m.dockView {
 				m.refreshPager()
@@ -866,7 +866,7 @@ func (m *Model) handle(text string) tea.Cmd {
 		m.add(Line{Kind: KindInfo, Text: "/answer <decision> <option number or words>   answer a decision yourself\n" +
 			"Tab / Shift-Tab   move to the decisions in the dock and between them; a number answers with that option (Enter confirms when asked), Enter alone answers in your own words, Esc goes back\n" +
 			"/sessions   your adopted conversations; /attach <id> reopens one here, /ask <id> <question> asks it\n" +
-			"/dock   the whole dock in a full-screen view; /group [on|off] groups it by project, /group collapse|expand <project> folds one (p and 1-9 do the same inside it)\n" +
+			"/dock   the whole dock in a full-screen view; /group [on|off] groups it by group, /group collapse|expand <group> folds one (p and 1-9 do the same inside it)\n" +
 			"/decisions   decisions waiting for you\n/next   Next-up items waiting for your approval\n/log <run>   a run's live output (q to come back)\n" +
 			"/auto on|off   let swarm events reach the desk on their own (on)\n/new   start a new conversation with the desk\n" +
 			"/keep-going on|off   let the desk carry on with what is already approved, within limits (shepherd keep-going status shows them)\n" +

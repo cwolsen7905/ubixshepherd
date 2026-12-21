@@ -34,11 +34,11 @@ models:
 
 ## Narrowing: deny and allow
 
-Projects and repos narrow what the catalogue left. Both take `deny` (the usual tool) and
+Groups and repos narrow what the catalogue left. Both take `deny` (the usual tool) and
 `allow` (for the cases a deny-list handles badly), by agent:
 
 ```yaml
-projects:
+groups:
   shop:
     repos: [api, web]
     models:
@@ -53,17 +53,17 @@ repos:
 `defaults.agent.models` applies to every repo; a repo's own `agent.models` adds to it.
 
 **Why both.** A deny-list is easiest to keep up: a model added to the catalogue later is
-usable everywhere without touching every project, and "not opus here" is one line. But a
+usable everywhere without touching every group, and "not opus here" is one line. But a
 deny-list fails open: a new cloud model appears in every repo you meant to keep local. An
 allow-list fails closed. So the catalogue is the workspace allow-list, `deny` is the
 everyday tool below it, and `allow` is there for the repos where the answer is "only
 these".
 
 **Precedence**, widest first: the workspace catalogue and `models.<agent>.deny`; the
-project's rules; `defaults.agent.models`; the repo's own `agent.models`. At each level
+group's rules; `defaults.agent.models`; the repo's own `agent.models`. At each level
 `allow`, if set, keeps only the models it names, then `deny` removes models; deny wins over
 allow at the same level. A level can only narrow: a repo cannot allow back what its
-project denied.
+group denied.
 
 Names are matched exactly or as globs where `*` stands for any run of characters.
 Shepherd cannot know that the alias `opus` and a full model id are one model, so list both
@@ -78,7 +78,7 @@ else the continued run's model, else the repo's `agent.model` for the agent, els
 
 - A model that was **asked for** and is not permitted is refused, naming the rule:
   `model "opus" is not permitted for claude in repo api: denied by
-  projects.shop.models.deny.claude ("opus*"); permitted: haiku, sonnet`.
+  groups.shop.models.deny.claude ("opus*"); permitted: haiku, sonnet`.
 - A model that was **not asked for** (a continued run's, a repo default, a follow's, a
   fix's) and is no longer permitted falls to the next candidate, and the run's log header
   says so (`# policy: model sonnet used: ...`). If nothing is left the run is refused;

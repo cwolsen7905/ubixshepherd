@@ -430,11 +430,16 @@ func (c *Client) SetSetting(ctx context.Context, key, value string) error {
 	return c.do(ctx, http.MethodPut, api.PathSettings+"/"+key, api.Setting{Value: value}, &out)
 }
 
-// Projects reads the configured projects with their counts and budgets, then Unassigned
-// when some repo is in none.
-func (c *Client) Projects(ctx context.Context) (api.ProjectList, error) {
-	var out api.ProjectList
-	return out, c.do(ctx, http.MethodGet, api.PathProjects, nil, &out)
+// Groups reads the configured groups with their counts and budgets, then Ungrouped
+// when some repo is in none. A daemon one release old, which knows them as projects, is
+// read at the old path.
+func (c *Client) Groups(ctx context.Context) (api.GroupList, error) {
+	var out api.GroupList
+	err := c.do(ctx, http.MethodGet, api.PathGroups, nil, &out)
+	if se, ok := err.(*StatusError); ok && se.Code == http.StatusNotFound {
+		err = c.do(ctx, http.MethodGet, api.PathLegacyProjects, nil, &out)
+	}
+	return out, err
 }
 
 func (c *Client) SpendToday(ctx context.Context) (api.SpendToday, error) {
@@ -760,36 +765,36 @@ func (e *refused) Error() string {
 }
 func (e *refused) Is(target error) bool { return target == ErrNoDaemon }
 
-// ProjectWork reads a project's work matrices (each repo's docs/WORK.md as of its base
-// branch's last fetch) with warnings and drift. An empty project is the Unassigned group.
-func (c *Client) ProjectWork(ctx context.Context, project string) (api.ProjectWork, error) {
+// GroupWork reads a group's work matrices (each repo's docs/WORK.md as of its base
+// branch's last fetch) with warnings and drift. An empty group is Ungrouped.
+func (c *Client) GroupWork(ctx context.Context, group string) (api.GroupWork, error) {
 	path := api.PathUnassignedWork
-	if project != "" {
-		path = api.PathProjectWork(project)
+	if group != "" {
+		path = api.PathGroupWork(group)
 	}
-	var out api.ProjectWork
+	var out api.GroupWork
 	return out, c.do(ctx, http.MethodGet, path, nil, &out)
 }
 
-// ProjectBrief reads a project's approved brief with its age and stale flag, and its
+// GroupBrief reads a group's approved brief with its age and stale flag, and its
 // open draft.
-func (c *Client) ProjectBrief(ctx context.Context, project string) (api.BriefView, error) {
+func (c *Client) GroupBrief(ctx context.Context, group string) (api.BriefView, error) {
 	var out api.BriefView
-	return out, c.do(ctx, http.MethodGet, api.PathProjectBrief(project), nil, &out)
+	return out, c.do(ctx, http.MethodGet, api.PathGroupBrief(group), nil, &out)
 }
 
-// DraftBrief records a draft brief for a project. Only the person's own token or the
+// DraftBrief records a draft brief for a group. Only the person's own token or the
 // front desk may; a draft is never given to an agent until the person approves it.
-func (c *Client) DraftBrief(ctx context.Context, project, text string) (store.ProjectBrief, error) {
-	var out store.ProjectBrief
-	return out, c.do(ctx, http.MethodPost, api.PathProjectBriefDraft(project), api.DraftBrief{Text: text}, &out)
+func (c *Client) DraftBrief(ctx context.Context, group, text string) (store.GroupBrief, error) {
+	var out store.GroupBrief
+	return out, c.do(ctx, http.MethodPost, api.PathGroupBriefDraft(group), api.DraftBrief{Text: text}, &out)
 }
 
-// ApproveBrief approves a project's open draft with the person's words. The daemon
+// ApproveBrief approves a group's open draft with the person's words. The daemon
 // refuses it from an agent's token.
-func (c *Client) ApproveBrief(ctx context.Context, project string, id int64, words string) (store.ProjectBrief, error) {
-	var out store.ProjectBrief
-	return out, c.do(ctx, http.MethodPost, api.PathProjectBriefApprove(project), api.ApproveBrief{ID: id, Words: words}, &out)
+func (c *Client) ApproveBrief(ctx context.Context, group string, id int64, words string) (store.GroupBrief, error) {
+	var out store.GroupBrief
+	return out, c.do(ctx, http.MethodPost, api.PathGroupBriefApprove(group), api.ApproveBrief{ID: id, Words: words}, &out)
 }
 
 // OpenLaneForItem opens a lane and links it to a next-up item (POST /v1/lanes with item).

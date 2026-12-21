@@ -45,25 +45,25 @@ describe("a worker's work", () => {
     expect(document.querySelector('[data-component="WorkerLanes"]')).toBeTruthy()
   })
 
-  it("shows a project's worker lanes under it, and the rest below the groups", async () => {
+  it("shows a group's worker lanes under it, and the rest below the groups", async () => {
     fakeController({ reads: { work: workerReads({ lanes: [workerLane({ id: 1, name: 'in-shop' }), workerLane({ id: 2, name: 'in-none' })] }) } })
     const inShop = new Set(['work#1'])
     render(
       <>
-        <WorkerLanes only={inShop} project="shop" />
+        <WorkerLanes only={inShop} group="shop" />
         <WorkerLanes except={inShop} />
-        <WorkerLanes only={new Set(['work#9'])} project="web" />
+        <WorkerLanes only={new Set(['work#9'])} group="web" />
       </>,
     )
     const shop = (await screen.findByText('in-shop')).closest('[data-component="WorkerLanes"]') as HTMLElement
-    expect(shop).toHaveAttribute('data-project', 'shop')
+    expect(shop).toHaveAttribute('data-group', 'shop')
     expect(within(shop).queryByText('in-none')).toBeNull()
     const rest = screen.getByText('in-none').closest('[data-component="WorkerLanes"]') as HTMLElement
-    expect(rest).not.toHaveAttribute('data-project')
-    expect(within(rest).getByText('On workers, in no project')).toBeInTheDocument()
+    expect(rest).not.toHaveAttribute('data-group')
+    expect(within(rest).getByText('On workers, in no group')).toBeInTheDocument()
     expect(within(rest).queryByText('in-shop')).toBeNull()
-    // A project none of whose lanes is read shows nothing.
-    expect(document.querySelector('[data-project="web"]')).toBeNull()
+    // A group none of whose lanes is read shows nothing.
+    expect(document.querySelector('[data-group="web"]')).toBeNull()
   })
 
   it('says a stale read is offline, with when it was last seen', async () => {
@@ -84,7 +84,7 @@ describe("a worker's work", () => {
       route: { worker: 'home', why: 'your own worker' },
       acts: { home: { lanes: [{ body: { id: 31, name: 'fix-login' } }] } },
     })
-    window.location.hash = '#/projects?open=repo:2@work'
+    window.location.hash = '#/groups?open=repo:2@work'
     render(<WorkerOpenLane worker="work" repoId={2} />)
     const u = userEvent.setup()
     await u.type(await screen.findByLabelText('Lane name'), 'fix-login')

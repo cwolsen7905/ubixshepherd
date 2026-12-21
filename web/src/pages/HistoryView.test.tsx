@@ -2,14 +2,14 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LiveProvider } from '../state/context'
 import { Live, type Api, type Clock } from '../state/live'
-import { feedItem, lane, project, run, status } from '../test/fixtures'
+import { feedItem, lane, group, run, status } from '../test/fixtures'
 import { HistoryPage, mentions } from './History'
 
 const NOW = Date.parse('2026-10-10T15:00:00Z')
 const still: Clock = { now: () => NOW, hidden: () => false, setTimeout: () => 0, clearTimeout: () => {} }
 
 async function show(props: Parameters<typeof HistoryPage>[0] = {}, older: ReturnType<typeof feedItem>[] = []) {
-  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ projects: [project({ name: 'shop', repos: ['acme-api'] }), project({ name: 'blog', repos: ['blog'] })] }), { status: 200 }))
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ groups: [group({ name: 'shop', repos: ['acme-api'] }), group({ name: 'blog', repos: ['blog'] })] }), { status: 200 }))
   const items = [
     feedItem({ id: 1, kind: 'run_passed', text: 'run 10: claude in lane feat/login succeeded', ref: 10, created: '2026-10-10T12:30:00Z' }),
     feedItem({ id: 2, kind: 'decision_answered', text: 'decision 3 answered', ref: 3, created: '2026-10-10T13:00:00Z' }),
@@ -101,14 +101,14 @@ describe('the History page', () => {
     expect(within(rows[2] as HTMLElement).getByRole('link', { name: 'feat/login' })).toHaveAttribute('href', '#/lanes/1')
   })
 
-  it('filters by kind, project and search text', async () => {
+  it('filters by kind, group and search text', async () => {
     await show({ kind: 'answer' })
     expect(await screen.findAllByRole('listitem')).toHaveLength(1)
     expect(screen.getByRole('button', { name: /^Answers/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('narrows to a project through its repos and lanes', async () => {
-    await show({ project: 'shop' })
+  it('narrows to a group through its repos and lanes', async () => {
+    await show({ group: 'shop' })
     const rows = await screen.findAllByRole('listitem')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveTextContent('feat/login')

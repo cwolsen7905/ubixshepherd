@@ -42,7 +42,7 @@ function daemon(body: UsageStats = stats) {
     seen.push(url)
     if (url.pathname === '/v1/usage') return new Response(JSON.stringify(body), { status: 200 })
     if (url.pathname === '/v1/status') return new Response(JSON.stringify(status()), { status: 200 })
-    if (url.pathname === '/v1/projects') return new Response(JSON.stringify({ projects: [] }), { status: 200 })
+    if (url.pathname === '/v1/groups') return new Response(JSON.stringify({ groups: [] }), { status: 200 })
     if (url.pathname === '/v1/history/runs') return new Response(JSON.stringify({ runs: [], count: 0, cost_usd: 0, credits: 0, agents: [], lanes: [] }), { status: 200 })
     return new Response('{}', { status: 404 })
   })

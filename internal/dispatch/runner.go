@@ -191,16 +191,16 @@ type outOfQuota struct {
 	run int64
 }
 
-// projectContext is what the repo's project adds to its agents' standing text: the
+// groupContext is what the repo's group adds to its agents' standing text: the
 // approved brief (never a draft) with its age, and the declared caches. It is nil for a
-// repo in no project, and for a project with neither.
-func (r *Runner) projectContext(ctx context.Context, cfg config.Config, repo string) (*ProjectContext, error) {
-	name, ok := cfg.ProjectOf(repo)
+// repo in no group, and for a group with neither.
+func (r *Runner) groupContext(ctx context.Context, cfg config.Config, repo string) (*GroupContext, error) {
+	name, ok := cfg.GroupOf(repo)
 	if !ok {
 		return nil, nil
 	}
-	p := cfg.Project(name)
-	pc := &ProjectContext{Name: name, MaxAge: p.MaxAge()}
+	p := cfg.Group(name)
+	pc := &GroupContext{Name: name, MaxAge: p.MaxAge()}
 	b, err := r.Store.ApprovedBrief(ctx, name)
 	switch {
 	case err == nil:
@@ -628,12 +628,12 @@ func (r *Runner) start(ctx context.Context, req StartRequest, fromQueue bool) (s
 		worker = r.Exe
 	}
 	if !resume {
-		pc, err := r.projectContext(ctx, cfg, repo.Name)
+		pc, err := r.groupContext(ctx, cfg, repo.Name)
 		if err != nil {
 			logf.Close()
 			return run, r.fail(ctx, run, err)
 		}
-		// In a project the layers are the workspace's, the project's, then the repo's own;
+		// In a group the layers are the workspace's, the group's, then the repo's own;
 		// otherwise the profile's brief is the repo's rules, as before.
 		repoRules, workspace := prof.Brief, ""
 		if pc != nil {

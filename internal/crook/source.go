@@ -15,8 +15,8 @@ const DefaultRepoFolder = ".shepherd"
 // Sources says where each layer's folder is. Folders come from config; nothing here is a
 // hard-coded path except the default for the repo's.
 type Sources struct {
-	// Workspace and Project are directories on this machine; empty means no such layer.
-	Workspace, Project string
+	// Workspace and Group are directories on this machine; empty means no such layer.
+	Workspace, Group string
 	// Repo is the repo layer, read from a branch of a repo.
 	Repo *RepoSource
 }
@@ -65,8 +65,8 @@ func Load(ctx context.Context, src Sources) RuleSet {
 	if src.Workspace != "" {
 		add(ReadLayerDir(LayerWorkspace, src.Workspace))
 	}
-	if src.Project != "" {
-		add(ReadLayerDir(LayerProject, src.Project))
+	if src.Group != "" {
+		add(ReadLayerDir(LayerGroup, src.Group))
 	}
 	if r := src.Repo; r != nil {
 		add(ReadLayerGit(ctx, LayerRepo, r.Dir, r.Ref, r.Folder))

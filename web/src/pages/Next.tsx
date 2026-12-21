@@ -283,7 +283,7 @@ function AddForm({ repos, busy, onAdd }: { repos: string[]; busy: boolean; onAdd
       <div className="next-composer-main">
         <label className="next-composer-title">
           <span className="visually-hidden">Title</span>
-          <input className="sh-input" type="text" value={title} placeholder="Add to next up: describe the work and the project" onChange={(e) => setTitle(e.target.value)} />
+          <input className="sh-input" type="text" value={title} placeholder="Add to next up: describe the work and the repo" onChange={(e) => setTitle(e.target.value)} />
         </label>
         <Button type="submit" variant="primary" disabled={busy || !title.trim()}>
           {busy ? 'Adding…' : 'Add'}
@@ -484,7 +484,7 @@ function NextDetail({
 
         <h3>Would run as</h3>
         <dl className="next-detail-grid">
-          <dt>Project</dt>
+          <dt>Repo</dt>
           <dd>{it.repo || '—'}</dd>
           <dt>Lane</dt>
           <dd>{it.lane_name ?? it.lane ?? '—'}</dd>

@@ -3,7 +3,7 @@ package api
 import "time"
 
 // A tenant's own settings, kept in the store (docs/tenant-settings.md): repo profiles,
-// projects, the model policy, keep-going, the desk and the daily budget, in config.yaml's
+// groups, the model policy, keep-going, the desk and the daily budget, in config.yaml's
 // shape. They lie over the file per key; only the default tenant has the file under it.
 //
 //	GET  /v1/tenant-settings          the tenant's settings, what is in force and where
@@ -54,7 +54,10 @@ type TenantSettingsDoc struct {
 	Origins  map[string]string        `json:"origins"`
 	Defaults ConfigProfile            `json:"defaults"`
 	Repos    map[string]ConfigProfile `json:"repos"`
-	Projects map[string]any           `json:"projects"`
+	Groups   map[string]any           `json:"groups"`
+	// LegacyProjects is Groups under its old name, kept for one release. Deprecated: read
+	// Groups.
+	LegacyProjects map[string]any `json:"projects"`
 	// Sections describe the form, as for the config file: those a tenant may set.
 	Sections []ConfigSection `json:"sections"`
 }
@@ -81,7 +84,7 @@ type SettingsImport struct {
 	Confirm []string `json:"confirm,omitempty"`
 }
 
-// SettingsImported answers an import: the entries it writes (repos.api, projects.core,
+// SettingsImported answers an import: the entries it writes (repos.api, groups.core,
 // desk ...), the file's sections it leaves to the machine, the diff of the tenant's
 // document, what needs confirming, and whether it was written. Changed is false when the
 // settings already hold all of it: a second import writes nothing.

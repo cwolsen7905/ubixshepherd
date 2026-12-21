@@ -153,13 +153,13 @@ func TestBudgetHoldsAutomaticRuns(t *testing.T) {
 	}
 }
 
-// projectFixture is a runner whose repo "app" is in project "web" with the given budget
-// lines (YAML under the project), and a daemon budget high enough not to matter unless
+// groupFixture is a runner whose repo "app" is in group "web" with the given budget
+// lines (YAML under the group), and a daemon budget high enough not to matter unless
 // extra says otherwise.
-func projectFixture(t *testing.T, web, extra string) *fixture {
+func groupFixture(t *testing.T, web, extra string) *fixture {
 	t.Helper()
 	f := newFixture(t, "quick")
-	yml := "daemon:\n  budget: 1000\n" + extra + "repos:\n  app: {}\nprojects:\n  web:\n    repos: [app]\n" + web
+	yml := "daemon:\n  budget: 1000\n" + extra + "repos:\n  app: {}\ngroups:\n  web:\n    repos: [app]\n" + web
 	cfg, err := config.Parse([]byte(yml))
 	if err != nil {
 		t.Fatal(err)
@@ -211,13 +211,13 @@ func (f *fixture) startBoth(t *testing.T) error {
 	return fmt.Errorf("%w: %s", ErrRefused, why)
 }
 
-func TestHardProjectBudgetHoldsAutomaticRunsOnly(t *testing.T) {
+func TestHardGroupBudgetHoldsAutomaticRunsOnly(t *testing.T) {
 	for name, web := range map[string]string{
 		"marked":   "    budget: {amount: 10, cap: hard}\n",
 		"unmarked": "    budget: {amount: 10}\n", // behaves as hard
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := projectFixture(t, web, "")
+			f := groupFixture(t, web, "")
 			ctx := context.Background()
 			f.spendRun(t, 9.99)
 			if why := f.runner.overBudgetIn(ctx, f.runner.Conf(), "app"); why != "" {
@@ -229,20 +229,20 @@ func TestHardProjectBudgetHoldsAutomaticRunsOnly(t *testing.T) {
 				t.Fatalf("hold = %v", err)
 			}
 			// It names the budget, its figures and what lifts it.
-			for _, want := range []string{"project web's", "$10.00", "projects.web.budget", "tomorrow", "cap: soft"} {
+			for _, want := range []string{"group web's", "$10.00", "groups.web.budget", "tomorrow", "cap: soft"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("hold message lacks %q: %v", want, err)
 				}
 			}
-			if !strings.Contains(f.feedText(t), "Project web's daily budget reached") {
+			if !strings.Contains(f.feedText(t), "Group web's daily budget reached") {
 				t.Errorf("no 100%% warning: %s", f.feedText(t))
 			}
 		})
 	}
 }
 
-func TestSoftProjectBudgetWarnsAndHoldsNothing(t *testing.T) {
-	f := projectFixture(t, "    budget: {amount: 10, cap: soft}\n", "")
+func TestSoftGroupBudgetWarnsAndHoldsNothing(t *testing.T) {
+	f := groupFixture(t, "    budget: {amount: 10, cap: soft}\n", "")
 	ctx := context.Background()
 	f.spendRun(t, 8)
 	f.spendRun(t, 3)
@@ -255,7 +255,7 @@ func TestSoftProjectBudgetWarnsAndHoldsNothing(t *testing.T) {
 	}
 	f.wait(t, run.ID)
 	text := f.feedText(t)
-	if !strings.Contains(text, "80% of project web's daily budget") || !strings.Contains(text, "Project web's daily budget reached") || !strings.Contains(text, "soft cap") {
+	if !strings.Contains(text, "80% of group web's daily budget") || !strings.Contains(text, "Group web's daily budget reached") || !strings.Contains(text, "soft cap") {
 		t.Errorf("feed = %s", text)
 	}
 	// Each mark is said once a day.
@@ -267,10 +267,10 @@ func TestSoftProjectBudgetWarnsAndHoldsNothing(t *testing.T) {
 
 func TestBothCapsWarnAtEightyPercent(t *testing.T) {
 	for _, cap := range []string{"soft", "hard"} {
-		f := projectFixture(t, "    budget: {amount: 10, cap: "+cap+"}\n", "")
+		f := groupFixture(t, "    budget: {amount: 10, cap: "+cap+"}\n", "")
 		f.spendRun(t, 8)
 		text := f.feedText(t)
-		if !strings.Contains(text, "80% of project web's daily budget used: $8.00 of $10.00") || strings.Contains(text, "reached") {
+		if !strings.Contains(text, "80% of group web's daily budget used: $8.00 of $10.00") || strings.Contains(text, "reached") {
 			t.Errorf("%s cap at 80%%: %q", cap, text)
 		}
 		if why := f.runner.overBudgetIn(context.Background(), f.runner.Conf(), "app"); why != "" {
@@ -279,8 +279,8 @@ func TestBothCapsWarnAtEightyPercent(t *testing.T) {
 	}
 }
 
-func TestDeskSpendCountsToWorkspaceAndNoProject(t *testing.T) {
-	f := projectFixture(t, "    budget: {amount: 10}\n", "")
+func TestDeskSpendCountsToWorkspaceAndNoGroup(t *testing.T) {
+	f := groupFixture(t, "    budget: {amount: 10}\n", "")
 	ctx := context.Background()
 	f.spendRun(t, 3)
 	f.runner.Spend(ctx, store.Spend{Source: store.OriginDesk, USD: 7})
@@ -292,17 +292,17 @@ func TestDeskSpendCountsToWorkspaceAndNoProject(t *testing.T) {
 	for _, l := range lines {
 		got[l.Kind] = l.Spent
 	}
-	if got[LineWorkspace] != 10 || got[LineDesk] != 7 || got[LineProject] != 3 {
-		t.Errorf("workspace, desk, project = %v, %v, %v; want 10, 7, 3", got[LineWorkspace], got[LineDesk], got[LineProject])
+	if got[LineWorkspace] != 10 || got[LineDesk] != 7 || got[LineGroup] != 3 {
+		t.Errorf("workspace, desk, group = %v, %v, %v; want 10, 7, 3", got[LineWorkspace], got[LineDesk], got[LineGroup])
 	}
-	// Seven desk dollars do not hold the project's runs.
+	// Seven desk dollars do not hold the group's runs.
 	if why := f.runner.overBudgetIn(ctx, f.runner.Conf(), "app"); why != "" {
-		t.Errorf("the desk's spend held a project: %s", why)
+		t.Errorf("the desk's spend held a group: %s", why)
 	}
 }
 
 func TestDeskLineHoldsOnlyTheDesk(t *testing.T) {
-	f := projectFixture(t, "", "desk:\n  budget: 2\n")
+	f := groupFixture(t, "", "desk:\n  budget: 2\n")
 	ctx := context.Background()
 	f.runner.Spend(ctx, store.Spend{Source: store.OriginDesk, USD: 2.5})
 	if why := DeskHeld(ctx, f.st, f.runner.Conf()); !strings.Contains(why, "desk.budget") {
@@ -311,17 +311,17 @@ func TestDeskLineHoldsOnlyTheDesk(t *testing.T) {
 	if why := f.runner.overBudgetIn(ctx, f.runner.Conf(), "app"); why != "" {
 		t.Errorf("the desk's line held a run: %s", why)
 	}
-	soft := projectFixture(t, "", "desk:\n  budget: 2\n  budget_cap: soft\n")
+	soft := groupFixture(t, "", "desk:\n  budget: 2\n  budget_cap: soft\n")
 	soft.runner.Spend(ctx, store.Spend{Source: store.OriginDesk, USD: 2.5})
 	if why := DeskHeld(ctx, soft.st, soft.runner.Conf()); why != "" {
 		t.Errorf("a soft desk line held: %s", why)
 	}
 }
 
-func TestRepoOutsideAnyProjectCountsToWorkspaceOnly(t *testing.T) {
+func TestRepoOutsideAnyGroupCountsToWorkspaceOnly(t *testing.T) {
 	f := newFixture(t, "quick")
 	ctx := context.Background()
-	cfg, err := config.Parse([]byte("daemon:\n  budget: 5\nrepos:\n  app: {}\n  elsewhere: {}\nprojects:\n  other:\n    repos: [elsewhere]\n    budget: {amount: 1000}\n"))
+	cfg, err := config.Parse([]byte("daemon:\n  budget: 5\nrepos:\n  app: {}\n  elsewhere: {}\ngroups:\n  other:\n    repos: [elsewhere]\n    budget: {amount: 1000}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,9 +334,9 @@ func TestRepoOutsideAnyProjectCountsToWorkspaceOnly(t *testing.T) {
 			if l.Spent != 5 {
 				t.Errorf("workspace spent %v", l.Spent)
 			}
-		case LineProject:
+		case LineGroup:
 			if l.Spent != 0 {
-				t.Errorf("project %s was charged %v for a repo outside it", l.Name, l.Spent)
+				t.Errorf("group %s was charged %v for a repo outside it", l.Name, l.Spent)
 			}
 		}
 	}
@@ -344,30 +344,30 @@ func TestRepoOutsideAnyProjectCountsToWorkspaceOnly(t *testing.T) {
 	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "daily budget of $5.00 (daemon.budget)") {
 		t.Errorf("workspace hold = %v", err)
 	}
-	// The no-project entry point is the same ceiling.
+	// The no-group entry point is the same ceiling.
 	if why := f.runner.overBudget(ctx, cfg); why == "" {
 		t.Error("overBudget missed the workspace ceiling")
 	}
 }
 
-func TestWorkspaceCeilingHoldsAProjectUnderItsOwn(t *testing.T) {
-	f := projectFixture(t, "    budget: {amount: 50}\n", "")
-	cfg, _ := config.Parse([]byte("daemon:\n  budget: 5\nrepos:\n  app: {}\nprojects:\n  web:\n    repos: [app]\n    budget: {amount: 50}\n"))
+func TestWorkspaceCeilingHoldsAGroupUnderItsOwn(t *testing.T) {
+	f := groupFixture(t, "    budget: {amount: 50}\n", "")
+	cfg, _ := config.Parse([]byte("daemon:\n  budget: 5\nrepos:\n  app: {}\ngroups:\n  web:\n    repos: [app]\n    budget: {amount: 50}\n"))
 	f.runner.Config = cfg
 	f.spendRun(t, 5)
 	err := f.startBoth(t)
 	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "daemon.budget") {
 		t.Errorf("hold = %v, want the workspace ceiling's", err)
 	}
-	// A soft workspace ceiling holds nothing, whatever the project's cap.
-	soft, _ := config.Parse([]byte("daemon:\n  budget: 5\n  budget_cap: soft\nrepos:\n  app: {}\nprojects:\n  web:\n    repos: [app]\n    budget: {amount: 50}\n"))
+	// A soft workspace ceiling holds nothing, whatever the group's cap.
+	soft, _ := config.Parse([]byte("daemon:\n  budget: 5\n  budget_cap: soft\nrepos:\n  app: {}\ngroups:\n  web:\n    repos: [app]\n    budget: {amount: 50}\n"))
 	if why := f.runner.overBudgetIn(context.Background(), soft, "app"); why != "" {
 		t.Errorf("soft ceiling held: %s", why)
 	}
 }
 
-func TestMonthlyProjectBudgetRollsOver(t *testing.T) {
-	f := projectFixture(t, "    budget: {amount: 10, period: month}\n", "")
+func TestMonthlyGroupBudgetRollsOver(t *testing.T) {
+	f := groupFixture(t, "    budget: {amount: 10, period: month}\n", "")
 	ctx := context.Background()
 	at := func(s string) {
 		tm, _ := time.ParseInLocation("2006-01-02", s, time.Local)
@@ -383,7 +383,7 @@ func TestMonthlyProjectBudgetRollsOver(t *testing.T) {
 	if !strings.Contains(why, "month's spend, $10.00") || !strings.Contains(why, "the first of next month") {
 		t.Errorf("hold = %q", why)
 	}
-	if !strings.Contains(f.feedText(t), "Project web's monthly budget reached") {
+	if !strings.Contains(f.feedText(t), "Group web's monthly budget reached") {
 		t.Errorf("feed = %s", f.feedText(t))
 	}
 
@@ -393,13 +393,13 @@ func TestMonthlyProjectBudgetRollsOver(t *testing.T) {
 	}
 	f.spendRun(t, 8)
 	text := f.feedText(t)
-	if strings.Count(text, "Project web's monthly budget reached") != 1 || !strings.Contains(text, "80% of project web's monthly budget used: $8.00") {
+	if strings.Count(text, "Group web's monthly budget reached") != 1 || !strings.Contains(text, "80% of group web's monthly budget used: $8.00") {
 		t.Errorf("new month's warnings: %s", text)
 	}
 }
 
 func TestDailyBudgetRollsOver(t *testing.T) {
-	f := projectFixture(t, "    budget: {amount: 10}\n", "")
+	f := groupFixture(t, "    budget: {amount: 10}\n", "")
 	ctx := context.Background()
 	defer func() { clock = time.Now }()
 	clock = func() time.Time { return time.Date(2026, 10, 9, 12, 0, 0, 0, time.Local) }

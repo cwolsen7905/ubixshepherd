@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { projects as projectsApi } from '../api/client'
-import type { LaneView, ProjectSummary } from '../api/types'
+import { groups as groupsApi } from '../api/client'
+import type { LaneView, GroupSummary } from '../api/types'
 import { clockTime } from '../format'
 import { useKeys, useNow } from '../hooks'
 import { markFor, type EventKind } from '../model/marks'
@@ -65,20 +65,20 @@ function dayLabel(key: string, now: number): string {
 }
 
 /** A searchable log of what happened, newest first, grouped by day, from the live feed. */
-export function HistoryPage({ kind = '', project = '', q = '' }: { kind?: string; project?: string; q?: string }) {
+export function HistoryPage({ kind = '', group = '', q = '' }: { kind?: string; group?: string; q?: string }) {
   const snap = useSnapshot()
   const now = useNow(60_000)
-  const [list, setList] = useState<ProjectSummary[]>([])
+  const [list, setList] = useState<GroupSummary[]>([])
   const [listed, setListed] = useState(false)
   const [text, setText] = useState(q)
   const [range, setRange] = useState('7d')
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let live = true
-    projectsApi.list().then(
+    groupsApi.list().then(
       (p) => {
         if (!live) return
-        setList(p.projects)
+        setList(p.groups)
         setListed(true)
       },
       () => live && setListed(true),
@@ -88,15 +88,15 @@ export function HistoryPage({ kind = '', project = '', q = '' }: { kind?: string
     }
   }, [])
 
-  const set = (o: { kind?: string; project?: string; q?: string }) => go(href.history({ kind, project, q, ...o }))
+  const set = (o: { kind?: string; group?: string; q?: string }) => go(href.history({ kind, group, q, ...o }))
 
   const names = useMemo(() => {
-    const repos = new Set(list.find((p) => p.name === project)?.repos ?? [])
-    if (!project) return null
+    const repos = new Set(list.find((p) => p.name === group)?.repos ?? [])
+    if (!group) return null
     const out = new Set<string>(repos)
     for (const l of snap.lanes) if (repos.has(l.repo)) out.add(l.name)
     return [...out]
-  }, [list, project, snap.lanes])
+  }, [list, group, snap.lanes])
 
   const span = RANGES.find((r) => r.id === range) ?? RANGES[1] as (typeof RANGES)[number]
   const inRange = useMemo(() => {
@@ -176,8 +176,8 @@ export function HistoryPage({ kind = '', project = '', q = '' }: { kind?: string
           ))}
         </div>
         {list.length > 1 && (
-          <select className="sh-input history-select" aria-label="Project" value={project} onChange={(e) => set({ project: e.target.value })}>
-            <option value="">All projects</option>
+          <select className="sh-input history-select" aria-label="Group" value={group} onChange={(e) => set({ group: e.target.value })}>
+            <option value="">All groups</option>
             {list.map((p) => (
               <option key={p.name} value={p.name}>{p.name}</option>
             ))}
@@ -190,8 +190,8 @@ export function HistoryPage({ kind = '', project = '', q = '' }: { kind?: string
         </select>
       </form>
       {days.length === 0 ? (
-        <EmptyState title={snap.ready && (listed || !project) ? 'Nothing matches.' : 'Loading…'}>
-          {snap.ready && (listed || !project) && (snap.feed.length === 0 ? 'Nothing has happened in the feed yet.' : inRange.length === 0 ? 'Nothing in this range: choose a longer one.' : 'Clear a filter to see more.')}
+        <EmptyState title={snap.ready && (listed || !group) ? 'Nothing matches.' : 'Loading…'}>
+          {snap.ready && (listed || !group) && (snap.feed.length === 0 ? 'Nothing has happened in the feed yet.' : inRange.length === 0 ? 'Nothing in this range: choose a longer one.' : 'Clear a filter to see more.')}
         </EmptyState>
       ) : (
         days.map((d) => (

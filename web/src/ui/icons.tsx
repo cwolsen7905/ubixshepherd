@@ -53,7 +53,7 @@ const PATHS = {
       <path d="M2.5 2.5v3.25h3.25M8 5v3l2 1.5" />
     </>
   ),
-  projects: (
+  groups: (
     <>
       <path d="M8 2 13.5 5 8 8 2.5 5z" />
       <path d="M2.5 8 8 11l5.5-3M2.5 11 8 14l5.5-3" />

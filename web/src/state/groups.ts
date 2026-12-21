@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react'
-import { projects } from '../api/client'
-import type { ProjectDetail, ProjectList, ProjectWork } from '../api/types'
+import { groups } from '../api/client'
+import type { GroupDetail, GroupList, GroupWork } from '../api/types'
 import { useSnapshot } from './context'
 import type { Loaded } from './history'
 
-/** How often a project view reloads when the feed is quiet: spend moves without an event. */
+/** How often a group view reloads when the feed is quiet: spend moves without an event. */
 const REFRESH_MS = 30_000
 
 /**
- * Loads a project view, again whenever the feed moves (a lane, run or decision changed)
+ * Loads a group view, again whenever the feed moves (a lane, run or decision changed)
  * and every half minute. The last answer stays on show while the next loads, and after a
  * failure.
  */
-function useProjectLoad<T>(key: string, load: () => Promise<T>): Loaded<T> {
+function useGroupLoad<T>(key: string, load: () => Promise<T>): Loaded<T> {
   const snap = useSnapshot()
   const feedLast = snap.feed.at(-1)?.id ?? 0
   const [tick, setTick] = useState(0)
@@ -41,12 +41,12 @@ function useProjectLoad<T>(key: string, load: () => Promise<T>): Loaded<T> {
   return { ...state, reload }
 }
 
-export const useProjectList = (): Loaded<ProjectList> => useProjectLoad('list', projects.list)
+export const useGroupList = (): Loaded<GroupList> => useGroupLoad('list', groups.list)
 
-/** One project's detail; name null is the Unassigned group. */
-export const useProject = (name: string | null): Loaded<ProjectDetail> =>
-  useProjectLoad(name === null ? 'unassigned' : `project:${name}`, () => (name === null ? projects.unassigned() : projects.one(name)))
+/** One group's detail; name null is the Ungrouped group. */
+export const useGroup = (name: string | null): Loaded<GroupDetail> =>
+  useGroupLoad(name === null ? 'unassigned' : `group:${name}`, () => (name === null ? groups.unassigned() : groups.one(name)))
 
-/** One project's work matrices and drift; name null is the Unassigned group. */
-export const useProjectWork = (name: string | null): Loaded<ProjectWork> =>
-  useProjectLoad(name === null ? 'work:unassigned' : `work:${name}`, () => projects.work(name))
+/** One group's work matrices and drift; name null is the Ungrouped group. */
+export const useGroupWork = (name: string | null): Loaded<GroupWork> =>
+  useGroupLoad(name === null ? 'work:unassigned' : `work:${name}`, () => groups.work(name))

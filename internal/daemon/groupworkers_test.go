@@ -33,21 +33,21 @@ func TestLooksLikeOrigin(t *testing.T) {
 }
 
 // A member matches by the controller's own repo's remote, by being written as a remote in
-// any form, or by the name a worker gives its repo; an origin is in one project only.
-func TestProjectOrigins(t *testing.T) {
-	held := []api.ProjectWorkerRepo{
+// any form, or by the name a worker gives its repo; an origin is in one group only.
+func TestGroupOrigins(t *testing.T) {
+	held := []api.GroupWorkerRepo{
 		{Worker: "home", Name: "lib", Origin: "github.com/example/lib"},
 		{Worker: "work", Name: "app", Origin: "gitlab.example.com/group/app"},
 		{Worker: "work", Name: "site", Origin: "gitlab.example.com/group/site"},
 		{Worker: "work", Name: "other", Origin: "gitlab.example.com/group/other"},
 	}
 	local := map[string]string{"docs": "gitlab.example.com/group/docs", "bare": ""}
-	cfg := config.Config{Projects: map[string]config.Project{
+	cfg := config.Config{Groups: map[string]config.Group{
 		"shop":  {Repos: []string{"https://GitLab.Example.com/group/app.git", "git@github.com:Example/lib.git", "docs"}},
 		"web":   {Repos: []string{"site", "bare"}},
 		"zlast": {Repos: []string{"gitlab.example.com/group/site"}},
 	}}
-	got := projectOrigins(cfg, local, held)
+	got := groupOrigins(cfg, local, held)
 	want := map[string]string{
 		"gitlab.example.com/group/app":  "shop",
 		"github.com/example/lib":        "shop",
@@ -55,19 +55,19 @@ func TestProjectOrigins(t *testing.T) {
 		"gitlab.example.com/group/site": "web",
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("projectOrigins = %v, want %v", got, want)
+		t.Errorf("groupOrigins = %v, want %v", got, want)
 	}
 }
 
-// controllerWorld is projectWorld on a controller whose worker "work" is online with app
+// controllerWorld is groupWorld on a controller whose worker "work" is online with app
 // and site, and has lanes stored on app and site, and one with no origin yet, all in the
 // tenant the store gives the worker.
 func controllerWorld(t *testing.T, s *Server) {
 	t.Helper()
-	projectWorld(t, s)
+	groupWorld(t, s)
 	cfg := s.LiveConfig()
 	cfg.Cluster.Role = config.ClusterRoleController
-	cfg.Projects = map[string]config.Project{"shop": {Repos: []string{"app", "git@gitlab.example.com:Group/Site.git"}}}
+	cfg.Groups = map[string]config.Group{"shop": {Repos: []string{"app", "git@gitlab.example.com:Group/Site.git"}}}
 	s.applyConfig(cfg)
 	ctx := context.Background()
 	s.cluster.mu.Lock()
@@ -94,20 +94,20 @@ func controllerWorld(t *testing.T, s *Server) {
 	}
 }
 
-func TestProjectsIncludeWorkerRepos(t *testing.T) {
+func TestGroupsIncludeWorkerRepos(t *testing.T) {
 	s, ts := newServer(t)
 	controllerWorld(t, s)
 
-	var list api.ProjectList
-	if code := call(t, ts, s.Token, "GET", api.PathProjects, nil, &list); code != http.StatusOK || len(list.Projects) != 2 {
+	var list api.GroupList
+	if code := call(t, ts, s.Token, "GET", api.PathGroups, nil, &list); code != http.StatusOK || len(list.Groups) != 2 {
 		t.Fatalf("list: %d %+v", code, list)
 	}
-	shop, un := list.Projects[0], list.Projects[1]
-	wantRepos := []api.ProjectWorkerRepo{{Worker: "work", Name: "site", Origin: "gitlab.example.com/group/site"}}
+	shop, un := list.Groups[0], list.Groups[1]
+	wantRepos := []api.GroupWorkerRepo{{Worker: "work", Name: "site", Origin: "gitlab.example.com/group/site"}}
 	if !reflect.DeepEqual(shop.WorkerRepos, wantRepos) {
 		t.Errorf("shop's worker repos: %+v", shop.WorkerRepos)
 	}
-	wantLanes := []api.ProjectWorkerLane{
+	wantLanes := []api.GroupWorkerLane{
 		{Worker: "home", ID: 3, Name: "fix-site", Origin: "gitlab.example.com/group/site"},
 		{Worker: "work", ID: 7, Name: "feat-site", Origin: "gitlab.example.com/group/site", Repo: "site", Online: true},
 	}
@@ -121,8 +121,8 @@ func TestProjectsIncludeWorkerRepos(t *testing.T) {
 		t.Errorf("unassigned: %+v", un)
 	}
 
-	var d api.ProjectDetail
-	call(t, ts, s.Token, "GET", api.PathProject("shop"), nil, &d)
+	var d api.GroupDetail
+	call(t, ts, s.Token, "GET", api.PathGroup("shop"), nil, &d)
 	if !reflect.DeepEqual(d.WorkerRepos, wantRepos) || !reflect.DeepEqual(d.WorkerLanes, wantLanes) {
 		t.Errorf("shop's detail: %+v %+v", d.WorkerRepos, d.WorkerLanes)
 	}
@@ -131,15 +131,15 @@ func TestProjectsIncludeWorkerRepos(t *testing.T) {
 	cfg := s.LiveConfig()
 	cfg.Cluster.Role = ""
 	s.applyConfig(cfg)
-	list = api.ProjectList{}
-	call(t, ts, s.Token, "GET", api.PathProjects, nil, &list)
-	if len(list.Projects) == 0 || list.Projects[0].WorkerRepos != nil || list.Projects[0].WorkerLanes != nil {
-		t.Errorf("alone: %+v", list.Projects)
+	list = api.GroupList{}
+	call(t, ts, s.Token, "GET", api.PathGroups, nil, &list)
+	if len(list.Groups) == 0 || list.Groups[0].WorkerRepos != nil || list.Groups[0].WorkerLanes != nil {
+		t.Errorf("alone: %+v", list.Groups)
 	}
 }
 
-// A worker in another tenant adds nothing to the caller's projects.
-func TestProjectsWorkerReposStayInTheirTenant(t *testing.T) {
+// A worker in another tenant adds nothing to the caller's groups.
+func TestGroupsWorkerReposStayInTheirTenant(t *testing.T) {
 	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "s.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -157,9 +157,9 @@ func TestProjectsWorkerReposStayInTheirTenant(t *testing.T) {
 	t.Cleanup(s.Close)
 	controllerWorld(t, s)
 
-	var list api.ProjectList
-	call(t, ts, s.Token, "GET", api.PathProjects, nil, &list)
-	for _, p := range list.Projects {
+	var list api.GroupList
+	call(t, ts, s.Token, "GET", api.PathGroups, nil, &list)
+	for _, p := range list.Groups {
 		if len(p.WorkerRepos) != 0 || len(p.WorkerLanes) != 0 {
 			t.Errorf("the default tenant sees another tenant's worker: %+v", p)
 		}

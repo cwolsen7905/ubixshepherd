@@ -12,7 +12,7 @@ import type {
   RunState,
   DecisionState,
   DeskEvent,
-  ProjectSummary,
+  GroupSummary,
   NextItem,
 } from '../api/types';
 
@@ -193,8 +193,8 @@ export function fakeDeskApi(over: Partial<DeskApi> = {}): DeskApi {
 }
 
 
-export function project(o?: Partial<ProjectSummary>): ProjectSummary {
-  const base: ProjectSummary = {
+export function group(o?: Partial<GroupSummary>): GroupSummary {
+  const base: GroupSummary = {
     name: 'shop',
     repos: ['acme-api'],
     lanes: 1,
@@ -208,8 +208,8 @@ export function project(o?: Partial<ProjectSummary>): ProjectSummary {
   return { ...base, ...o };
 }
 
-export function unassigned(o?: Partial<ProjectSummary>): ProjectSummary {
-  return project({ name: '', unassigned: true, repos: ['docs'], lanes: 1, spend_today: 0, budget: undefined, ...o });
+export function unassigned(o?: Partial<GroupSummary>): GroupSummary {
+  return group({ name: '', unassigned: true, repos: ['docs'], lanes: 1, spend_today: 0, budget: undefined, ...o });
 }
 
 export function nextItem(o?: Partial<NextItem>): NextItem {

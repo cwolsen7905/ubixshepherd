@@ -733,7 +733,7 @@ var migrations = []string{
 		PRIMARY KEY (worker, lane)
 	);
 	CREATE INDEX worker_lanes_tenant ON worker_lanes (tenant_id);`,
-	// Each tenant's own settings (repo profiles, projects, models, keep-going and desk), a
+	// Each tenant's own settings (repo profiles, groups, models, keep-going and desk), a
 	// YAML document over config.yaml's (store.SettingsStore). One row per tenant; version
 	// counts its saves, so a save over another is refused.
 	`CREATE TABLE tenant_settings (
@@ -743,6 +743,22 @@ var migrations = []string{
 		updated    TEXT NOT NULL,
 		updated_by TEXT NOT NULL DEFAULT ''
 	);`,
+	// Projects are renamed groups: a group's briefs, and a request's receiving and asking
+	// group. The index names follow; the rows are unchanged.
+	`ALTER TABLE project_briefs RENAME TO group_briefs;
+	ALTER TABLE group_briefs RENAME COLUMN project TO group_name;
+	DROP INDEX project_briefs_project;
+	DROP INDEX project_briefs_one_approved;
+	DROP INDEX project_briefs_one_draft;
+	DROP INDEX project_briefs_tenant;
+	CREATE INDEX group_briefs_group ON group_briefs (group_name, id);
+	CREATE UNIQUE INDEX group_briefs_one_approved ON group_briefs (group_name) WHERE state = 'approved';
+	CREATE UNIQUE INDEX group_briefs_one_draft ON group_briefs (group_name) WHERE state = 'draft';
+	CREATE INDEX group_briefs_tenant ON group_briefs (tenant_id);
+	DROP INDEX requests_project;
+	ALTER TABLE requests RENAME COLUMN project TO to_group;
+	ALTER TABLE requests RENAME COLUMN from_project TO from_group;
+	CREATE INDEX requests_group ON requests (to_group) WHERE to_group IS NOT NULL;`,
 }
 
 // DB is a SQLite-backed store.Store.
@@ -1349,7 +1365,7 @@ func (s *DB) SetDecisionRun(ctx context.Context, id, runID int64) error {
 }
 
 const requestCols = `id, from_run, kind, lane, message, state, agent, target_run, reply, reply_run, depth, note, created, updated,
-	COALESCE(project, ''), COALESCE(from_project, ''), COALESCE(evidence, ''), COALESCE(touches, ''), COALESCE(version, '')`
+	COALESCE(to_group, ''), COALESCE(from_group, ''), COALESCE(evidence, ''), COALESCE(touches, ''), COALESCE(version, '')`
 
 // nullList stores a list as JSON, or NULL when it is empty.
 func nullList(l []string) any {
@@ -1360,7 +1376,7 @@ func nullList(l []string) any {
 	return string(b)
 }
 
-// nullText stores "" as NULL, so a request not addressed to a project has no project.
+// nullText stores "" as NULL, so a request not addressed to a group has no group.
 func nullText(s string) any {
 	if s == "" {
 		return nil
@@ -1381,7 +1397,7 @@ func scanRequest(sc interface{ Scan(...any) error }) (store.Request, error) {
 	var created, updated, evidence, touches string
 	err := sc.Scan(&q.ID, &q.FromRun, &q.Kind, &q.Lane, &q.Message, &q.State, &q.Agent, &q.TargetRun,
 		&q.Reply, &q.ReplyRun, &q.Depth, &q.Note, &created, &updated,
-		&q.Project, &q.FromProject, &evidence, &touches, &q.Version)
+		&q.Group, &q.FromGroup, &evidence, &touches, &q.Version)
 	q.Created, q.Updated = parseTime(created), parseTime(updated)
 	q.Evidence, q.Touches = listOf(evidence), listOf(touches)
 	return q, err
@@ -1394,10 +1410,10 @@ func (s *DB) CreateRequest(ctx context.Context, q store.Request) (store.Request,
 	t := now()
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO requests (from_run, kind, lane, message, state, agent, depth, note, created, updated,
-			project, from_project, evidence, touches, version)
+			to_group, from_group, evidence, touches, version)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		q.FromRun, q.Kind, q.Lane, q.Message, q.State, q.Agent, q.Depth, q.Note, t, t,
-		nullText(q.Project), nullText(q.FromProject), nullList(q.Evidence), nullList(q.Touches), nullText(q.Version))
+		nullText(q.Group), nullText(q.FromGroup), nullList(q.Evidence), nullList(q.Touches), nullText(q.Version))
 	if err != nil {
 		return q, err
 	}

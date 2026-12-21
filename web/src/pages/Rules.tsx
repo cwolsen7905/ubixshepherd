@@ -6,12 +6,12 @@ import './Rules.css'
 
 export type Verdict = 'refuse' | 'hold' | 'proceed'
 
-export type RuleLayer = 'built-in' | 'workspace' | 'project' | 'repo'
+export type RuleLayer = 'built-in' | 'workspace' | 'group' | 'repo'
 
 export interface Rule {
   id: string
   layer: RuleLayer
-  /** Where the rule comes from: "Shepherd", "config defaults", "project shop", "repo acme-api". */
+  /** Where the rule comes from: "Shepherd", "config defaults", "group shop", "repo acme-api". */
   source: string
   /** What the rule is about: "Merge", "Push". */
   name: string
@@ -26,7 +26,7 @@ export interface Rule {
 export const LAYERS: { id: RuleLayer; label: string; hint: string }[] = [
   { id: 'built-in', label: 'Built in', hint: 'What Shepherd does without any config' },
   { id: 'workspace', label: 'Workspace', hint: 'The defaults section of the config' },
-  { id: 'project', label: 'Project', hint: 'A project section that sets autonomy' },
+  { id: 'group', label: 'Group', hint: 'A group section that sets autonomy' },
   { id: 'repo', label: 'Repo', hint: 'Each repo, with what it sets itself' },
 ]
 
@@ -73,12 +73,12 @@ export function rulesFrom(doc: ConfigDoc): Rule[] {
     const a = allows(v, base[v] ?? '')
     out.push({ id: `workspace:${v}`, layer: 'workspace', source: 'config defaults', name: NAMES[v], holder: a.holder, allows: a.text, verdict: a.verdict })
   }
-  for (const name of Object.keys(doc.projects ?? {}).sort()) {
-    const set = autonomyOf(doc.projects[name]?.raw)
+  for (const name of Object.keys(doc.groups ?? {}).sort()) {
+    const set = autonomyOf(doc.groups[name]?.raw)
     for (const v of AUTONOMY) {
       if (set[v] === undefined) continue
       const a = allows(v, set[v])
-      out.push({ id: `project:${name}:${v}`, layer: 'project', source: `project ${name}`, name: NAMES[v], holder: a.holder, allows: a.text, verdict: a.verdict })
+      out.push({ id: `group:${name}:${v}`, layer: 'group', source: `group ${name}`, name: NAMES[v], holder: a.holder, allows: a.text, verdict: a.verdict })
     }
   }
   for (const name of Object.keys(doc.repos ?? {}).sort()) {
@@ -93,7 +93,7 @@ export function rulesFrom(doc: ConfigDoc): Rule[] {
   return out
 }
 
-/** The layers that decide what an agent may do unasked: the built-in rules, then the config's workspace, project and repo sections. */
+/** The layers that decide what an agent may do unasked: the built-in rules, then the config's workspace, group and repo sections. */
 export function RulesPage() {
   const [state, setState] = useState<{ doc?: ConfigDoc; error?: string } | null>(null)
   useEffect(() => {
@@ -135,7 +135,7 @@ export function RulesPage() {
         </section>
       ) : (
         <>
-        <p className="rules-order">Later layers win: a repo rule overrides its project, which overrides the workspace, which overrides built-in.</p>
+        <p className="rules-order">Later layers win: a repo rule overrides its group, which overrides the workspace, which overrides built-in.</p>
         {state?.error && <ErrorState what="The rules" error={state.error} />}
         {!state && <LoadingRows />}
         <section aria-label="Proposed by Shepherd">

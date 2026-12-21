@@ -1,10 +1,10 @@
 import { usd } from '../format'
-import { budgetUse, periodPhrase } from '../model/projects'
-import type { ProjectBudget } from '../api/types'
+import { budgetUse, periodPhrase } from '../model/repoGroups'
+import type { GroupBudget } from '../api/types'
 import { Meter } from '../ui'
 
-/** A project's spend against its budget: a bar and the words, never the colour alone. */
-export function BudgetMeter({ budget, today }: { budget?: ProjectBudget; today: number }) {
+/** A group's spend against its budget: a bar and the words, never the colour alone. */
+export function BudgetMeter({ budget, today }: { budget?: GroupBudget; today: number }) {
   const use = budgetUse(budget)
   if (!budget) {
     return <span className="budget-none faint">{usd(today) || '$0.00'} today</span>

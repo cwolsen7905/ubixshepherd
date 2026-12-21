@@ -11,14 +11,14 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
 
-// A controller holds no checkouts, so its projects' repos are on its workers. They are
-// matched to a project by normalised origin (workspace.NormalizeRemote): the SSH and
+// A controller holds no checkouts, so its groups' repos are on its workers. They are
+// matched to a group by normalised origin (workspace.NormalizeRemote): the SSH and
 // HTTPS forms of one remote, with or without .git, in any case of host, are one repo.
 
 // heldRepos are the repos the tenant's online workers hold, from their last repos frame,
 // by worker and then name, and which of the tenant's workers are online. Nil on a daemon
 // that is not a controller.
-func (s *Server) heldRepos(ctx context.Context, tenant int64) ([]api.ProjectWorkerRepo, map[string]bool) {
+func (s *Server) heldRepos(ctx context.Context, tenant int64) ([]api.GroupWorkerRepo, map[string]bool) {
 	if !s.LiveConfig().Cluster.IsController() {
 		return nil, nil
 	}
@@ -33,7 +33,7 @@ func (s *Server) heldRepos(ctx context.Context, tenant int64) ([]api.ProjectWork
 	}
 	s.cluster.mu.Unlock()
 	online := map[string]bool{}
-	var out []api.ProjectWorkerRepo
+	var out []api.GroupWorkerRepo
 	for _, l := range links {
 		// The same scoping as the workers' waiting items: only the caller's tenant's.
 		if s.workerTenant(ctx, l.name) != tenantOrDefault(tenant) {
@@ -42,7 +42,7 @@ func (s *Server) heldRepos(ctx context.Context, tenant int64) ([]api.ProjectWork
 		online[l.name] = true
 		for _, r := range l.repos {
 			if o := workspace.NormalizeRemote(r.Origin); o != "" {
-				out = append(out, api.ProjectWorkerRepo{Worker: l.name, Name: r.Name, Origin: o})
+				out = append(out, api.GroupWorkerRepo{Worker: l.name, Name: r.Name, Origin: o})
 			}
 		}
 	}
@@ -55,7 +55,7 @@ func (s *Server) heldRepos(ctx context.Context, tenant int64) ([]api.ProjectWork
 	return out, online
 }
 
-// looksLikeOrigin says a project member is written as a remote rather than a repo name:
+// looksLikeOrigin says a group member is written as a remote rather than a repo name:
 // a URL, an scp-like user@host:path, or host/path whose host has a dot.
 func looksLikeOrigin(m string) bool {
 	if strings.Contains(m, "://") {
@@ -68,11 +68,11 @@ func looksLikeOrigin(m string) bool {
 	return ok && rest != "" && strings.Contains(host, ".")
 }
 
-// memberOrigins are the normalised origins a project member names. A repo of the
+// memberOrigins are the normalised origins a group member names. A repo of the
 // controller's own by that name with a remote is that remote alone. Otherwise the member
 // may be written as a remote (gitlab.example.com/group/app, or its SSH or HTTPS URL), and
 // it matches every worker repo the worker calls by that name.
-func memberOrigins(member string, local map[string]string, held []api.ProjectWorkerRepo) []string {
+func memberOrigins(member string, local map[string]string, held []api.GroupWorkerRepo) []string {
 	if o := local[member]; o != "" {
 		return []string{o}
 	}
@@ -90,18 +90,18 @@ func memberOrigins(member string, local map[string]string, held []api.ProjectWor
 	return out
 }
 
-// projectOrigins maps each normalised origin a project names to that project. Projects
+// groupOrigins maps each normalised origin a group names to that group. Groups
 // are taken by name, and an origin two of them name stays with the first, as a repo is in
-// at most one project. local is the controller's own repos' origins by name.
-func projectOrigins(cfg config.Config, local map[string]string, held []api.ProjectWorkerRepo) map[string]string {
-	names := make([]string, 0, len(cfg.Projects))
-	for n := range cfg.Projects {
+// at most one group. local is the controller's own repos' origins by name.
+func groupOrigins(cfg config.Config, local map[string]string, held []api.GroupWorkerRepo) map[string]string {
+	names := make([]string, 0, len(cfg.Groups))
+	for n := range cfg.Groups {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	out := map[string]string{}
 	for _, n := range names {
-		for _, m := range cfg.Projects[n].Repos {
+		for _, m := range cfg.Groups[n].Repos {
 			for _, o := range memberOrigins(m, local, held) {
 				if _, taken := out[o]; !taken {
 					out[o] = n
@@ -112,19 +112,19 @@ func projectOrigins(cfg config.Config, local map[string]string, held []api.Proje
 	return out
 }
 
-// workerMembers are the worker repos and lanes in a project, by origin; name "" is
-// Unassigned: those whose origin no project names. A lane with no origin yet (opened
+// workerMembers are the worker repos and lanes in a group, by origin; name "" is
+// Unassigned: those whose origin no group names. A lane with no origin yet (opened
 // through the controller, before its worker's next waiting frame) is in none.
-func (d *projectData) workerMembers(name string) ([]api.ProjectWorkerRepo, []api.ProjectWorkerLane) {
-	var repos []api.ProjectWorkerRepo
+func (d *groupData) workerMembers(name string) ([]api.GroupWorkerRepo, []api.GroupWorkerLane) {
+	var repos []api.GroupWorkerRepo
 	for _, r := range d.workerRepos {
-		if d.originProject[r.Origin] == name {
+		if d.originGroup[r.Origin] == name {
 			repos = append(repos, r)
 		}
 	}
-	var lanes []api.ProjectWorkerLane
+	var lanes []api.GroupWorkerLane
 	for _, l := range d.workerLanes {
-		if l.Origin != "" && d.originProject[l.Origin] == name {
+		if l.Origin != "" && d.originGroup[l.Origin] == name {
 			lanes = append(lanes, l)
 		}
 	}

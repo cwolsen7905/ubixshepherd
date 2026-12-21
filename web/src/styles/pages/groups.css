@@ -1,0 +1,23 @@
+/* Groups and a group's page against the shared page rules (web-ui-fidelity.md, gap 9):
+   a one-row 45px head with h1 16/700, rows of 35px with 7/10 padding and the radius, group
+   labels 13/600 muted, lantern for what waits on the person. Loaded after group.css. */
+.groups-page .page-head, .group-page .page-head {
+  display: flex; align-items: center; gap: var(--s-3); height: 3.2143rem; margin: 0;
+}
+.groups-page .page-head h1, .group-page .page-head h1 { font-size: var(--t-xl); font-weight: 600; letter-spacing: 0; }
+.page-head-repos { color: var(--muted); font-size: var(--t-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groups-page .page-head > .page-actions, .group-page .page-head > .page-actions {
+  margin: 0 0 0 auto; flex-wrap: nowrap; white-space: nowrap; font-size: var(--t-sm);
+}
+.groups-page .page-head > .page-actions .group-spend, .group-page .page-head > .page-actions .group-spend { margin: 0; }
+
+
+/* Group labels. */
+.group-section { margin: 0 0 var(--s-4); }
+.group-section h2 { margin: 0 0 var(--s-1); font-size: var(--t-sm); font-weight: 600; color: var(--muted); }
+.group-section h2.is-waiting { color: var(--lantern-ink); }
+
+/* Rows. */
+.group-section .rows .group-row { min-height: 2.5rem; padding: 0.5rem 0.7143rem; border-radius: var(--radius); }
+.group-section .rows li:last-child .group-row { border-bottom: 0; }
+.group-section .rows .group-row { border-top: 0; }

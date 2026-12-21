@@ -25,7 +25,7 @@ repos:
         copilot: gpt
   web:
     tags: reserved
-projects:
+groups:
   core:
     repos: [api]
 `
@@ -63,8 +63,8 @@ daemon:
 	if *cfg.Daemon.Budget != 7 || cfg.Daemon.Listen != "127.0.0.1:0" {
 		t.Errorf("daemon = %+v", cfg.Daemon)
 	}
-	if got := cfg.Projects["core"].Repos; len(got) != 1 || got[0] != "api" {
-		t.Errorf("projects = %+v", cfg.Projects)
+	if got := cfg.Groups["core"].Repos; len(got) != 1 || got[0] != "api" {
+		t.Errorf("groups = %+v", cfg.Groups)
 	}
 	o, err := Origins([]byte(file), []byte(over))
 	if err != nil {
@@ -78,7 +78,7 @@ daemon:
 		"defaults.autonomy.push":        FromFile,
 		"defaults.autonomy.merge":       FromTenant,
 		"daemon.budget":                 FromTenant,
-		"projects.core.repos":           FromFile,
+		"groups.core.repos":             FromFile,
 	} {
 		if o[path] != want {
 			t.Errorf("origin of %s = %q, want %q", path, o[path], want)
@@ -129,7 +129,7 @@ func TestImportIsIdempotent(t *testing.T) {
 	for _, o := range ops {
 		paths = append(paths, strings.Join(o.Path, "."))
 	}
-	if got := strings.Join(paths, " "); got != "daemon.budget defaults projects.core repos.api repos.web" {
+	if got := strings.Join(paths, " "); got != "daemon.budget defaults groups.core repos.api repos.web" {
 		t.Errorf("ops = %s", got)
 	}
 	existing := []byte("repos:\n  keep:\n    gate: x\n  api:\n    gate: old\n")
@@ -168,5 +168,67 @@ func TestEditValidatesTheComposedConfig(t *testing.T) {
 	}
 	if got := Entries([]byte("repos:\n  b: {}\n  a: {}\ndesk:\n  model: m\ndaemon:\n  budget: 1\n")); strings.Join(got, " ") != "daemon.budget desk repos.a repos.b" {
 		t.Errorf("Entries = %v", got)
+	}
+}
+
+// Settings stored before groups were named groups still say projects: they compose,
+// edit and import as groups, a document with both is refused, and Migrate renames the
+// key keeping its entries and comments.
+func TestLegacyProjectsKey(t *testing.T) {
+	legacyFile := strings.Replace(file, "groups:", "projects:", 1)
+	stored := "# kept\nprojects:\n  ops:\n    repos: [web] # the site\n"
+	for _, base := range []string{file, legacyFile} {
+		cfg, err := Compose([]byte(base), []byte(stored))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cfg.Groups["core"].Repos) != 1 || len(cfg.Groups["ops"].Repos) != 1 {
+			t.Errorf("groups = %+v", cfg.Groups)
+		}
+		origins, err := Origins([]byte(base), []byte(stored))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if origins["groups.ops.repos"] != FromTenant || origins["groups.core.repos"] != FromFile {
+			t.Errorf("origins = %v", origins)
+		}
+	}
+	if err := Check([]byte("groups: {a: {}}\nprojects: {b: {}}\n")); err == nil || !strings.Contains(err.Error(), "both set") {
+		t.Errorf("both keys: %v", err)
+	}
+	out, _, err := Edit([]byte(file), []byte(stored), []configedit.Op{{Path: []string{"groups", "ops", "brief_max_age"}, Value: "10d"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(out); strings.Contains(s, "projects") || !strings.Contains(s, "groups:") || !strings.Contains(s, "# the site") {
+		t.Errorf("edited:\n%s", s)
+	}
+	out, _, err = Edit([]byte(file), []byte(""), []configedit.Op{{Path: []string{"projects", "ops"}, Value: map[string]any{"repos": []any{"web"}}}})
+	if err != nil || !strings.Contains(string(out), "groups:") || strings.Contains(string(out), "projects") {
+		t.Errorf("an op on projects: %v\n%s", err, out)
+	}
+	ops, _, err := Import([]byte(legacyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, op := range ops {
+		paths = append(paths, strings.Join(op.Path, "."))
+	}
+	if !strings.Contains(strings.Join(paths, " "), "groups.core") {
+		t.Errorf("import of a legacy file = %v", paths)
+	}
+	m, changed, err := Migrate([]byte(stored))
+	if err != nil || !changed {
+		t.Fatalf("migrate: %v %v", changed, err)
+	}
+	if s := string(m); s != "# kept\ngroups:\n  ops:\n    repos: [web] # the site\n" {
+		t.Errorf("migrated:\n%s", s)
+	}
+	if _, changed, _ := Migrate(m); changed {
+		t.Error("a migrated document migrated again")
+	}
+	if got := Entries([]byte(stored)); strings.Join(got, " ") != "groups.ops" {
+		t.Errorf("entries = %v", got)
 	}
 }

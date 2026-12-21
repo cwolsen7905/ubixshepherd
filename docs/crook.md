@@ -13,7 +13,7 @@ one, and a file that says `disabled: true` switches that rule off.
 |---|---|---|
 | builtin | Compiled into Shepherd | Not a file; it cannot be edited |
 | workspace | A folder on this machine, shared by every repo | The folder's working files |
-| project | A folder on this machine, shared by one project's repos | The folder's working files |
+| group | A folder on this machine, shared by one group's repos | The folder's working files |
 | repo | A folder inside the repo | The repo's base branch |
 
 Each layer folder holds its rules in `rules/`. Only plain `.md` files count: a symlinked
@@ -48,7 +48,7 @@ rules folder at the base branch simply has no repo rules.
 ## Where the folders are
 
 The repo layer's folder is `.shepherd` in each repo, read from its base branch. Config
-keys for the workspace and project folders and for a different repo folder come in a
+keys for the workspace and group folders and for a different repo folder come in a
 follow-up; until then `shepherd crook layers` shows the repo layer only.
 
 ## Seeing the effective rules

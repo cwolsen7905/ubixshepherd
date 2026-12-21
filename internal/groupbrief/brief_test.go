@@ -1,4 +1,4 @@
-package project
+package groupbrief
 
 import (
 	"context"
@@ -44,7 +44,7 @@ func docsRepo(t *testing.T) (clone string) {
 
 func commitBrief(t *testing.T, clone, text string) {
 	t.Helper()
-	f := filepath.Join(clone, "projects", "p", "brief.md")
+	f := filepath.Join(clone, "groups", "p", "brief.md")
 	os.MkdirAll(filepath.Dir(f), 0o755)
 	os.WriteFile(f, []byte(text), 0o644)
 	sh(t, clone, "add", ".")
@@ -58,7 +58,7 @@ func TestReadApprovedTip(t *testing.T) {
 	clone := docsRepo(t)
 	commitBrief(t, clone, "Ship the thing.\n")
 	r := &Reader{}
-	b, err := r.ForProject(context.Background(), "p", src, clone)
+	b, err := r.ForGroup(context.Background(), "p", src, clone)
 	if err != nil || b.Text != "Ship the thing." || b.Commit == "" || time.Since(b.Approved) > time.Minute {
 		t.Fatalf("got %+v, %v", b, err)
 	}
@@ -69,17 +69,17 @@ func TestMissing(t *testing.T) {
 	clone := docsRepo(t)
 	r := &Reader{}
 	// No commits at all, then a repo without the file, then no repo.
-	if _, err := r.ForProject(ctx, "p", src, clone); !errors.Is(err, ErrMissing) {
+	if _, err := r.ForGroup(ctx, "p", src, clone); !errors.Is(err, ErrMissing) {
 		t.Errorf("empty repo: %v", err)
 	}
 	commitBrief(t, clone, "x")
-	if _, err := r.ForProject(ctx, "other", src, clone); !errors.Is(err, ErrMissing) {
+	if _, err := r.ForGroup(ctx, "other", src, clone); !errors.Is(err, ErrMissing) {
 		t.Errorf("no file: %v", err)
 	}
-	if _, err := r.ForProject(ctx, "p", src, filepath.Join(t.TempDir(), "none")); !errors.Is(err, ErrMissing) {
+	if _, err := r.ForGroup(ctx, "p", src, filepath.Join(t.TempDir(), "none")); !errors.Is(err, ErrMissing) {
 		t.Errorf("no repo: %v", err)
 	}
-	if _, err := r.Read(ctx, clone, "nope", "projects/p/brief.md"); !errors.Is(err, ErrMissing) {
+	if _, err := r.Read(ctx, clone, "nope", "groups/p/brief.md"); !errors.Is(err, ErrMissing) {
 		t.Errorf("no ref: %v", err)
 	}
 }
@@ -92,8 +92,8 @@ func TestUnmergedEditIsNotApproved(t *testing.T) {
 	sh(t, clone, "checkout", "-b", "edit")
 	commitBrief(t, clone, "proposed")
 	sh(t, clone, "checkout", "main")
-	os.WriteFile(filepath.Join(clone, "projects", "p", "brief.md"), []byte("scribble"), 0o644)
-	b, err := (&Reader{}).ForProject(ctx, "p", src, clone)
+	os.WriteFile(filepath.Join(clone, "groups", "p", "brief.md"), []byte("scribble"), 0o644)
+	b, err := (&Reader{}).ForGroup(ctx, "p", src, clone)
 	if err != nil || b.Text != "approved" {
 		t.Fatalf("got %+v, %v", b, err)
 	}
@@ -106,7 +106,7 @@ func TestCacheRefresh(t *testing.T) {
 	now := time.Now()
 	r := &Reader{TTL: time.Minute, Now: func() time.Time { return now }}
 	get := func() string {
-		b, err := r.ForProject(ctx, "p", src, clone)
+		b, err := r.ForGroup(ctx, "p", src, clone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,14 +134,14 @@ func TestUnpushedLocalBranchIsNotApproved(t *testing.T) {
 	}
 	sh(t, local, "checkout", "-b", "main")
 	commitBriefLocal(t, local, "never pushed")
-	if _, err := (&Reader{}).ForProject(ctx, "p", src, local); !errors.Is(err, ErrMissing) {
+	if _, err := (&Reader{}).ForGroup(ctx, "p", src, local); !errors.Is(err, ErrMissing) {
 		t.Fatalf("a repo with no remote branch read its local main: %v", err)
 	}
 }
 
 func commitBriefLocal(t *testing.T, dir, text string) {
 	t.Helper()
-	f := filepath.Join(dir, "projects", "p", "brief.md")
+	f := filepath.Join(dir, "groups", "p", "brief.md")
 	os.MkdirAll(filepath.Dir(f), 0o755)
 	os.WriteFile(f, []byte(text), 0o644)
 	sh(t, dir, "add", ".")
@@ -152,7 +152,7 @@ func TestUnpushedCommitOnMainIsNotApproved(t *testing.T) {
 	clone := docsRepo(t)
 	commitBrief(t, clone, "approved")
 	commitBriefLocal(t, clone, "unpushed")
-	b, err := (&Reader{}).ForProject(context.Background(), "p", src, clone)
+	b, err := (&Reader{}).ForGroup(context.Background(), "p", src, clone)
 	if err != nil || b.Text != "approved" {
 		t.Fatalf("got %+v, %v", b, err)
 	}
@@ -168,12 +168,12 @@ func TestExplicitRefIsTheRemoteBranch(t *testing.T) {
 	commitBriefLocal(t, clone, "draft only")
 	sh(t, clone, "checkout", "main")
 	for _, ref := range []string{"main", "origin/main", "refs/remotes/origin/main"} {
-		b, err := (&Reader{}).Read(ctx, clone, ref, "projects/p/brief.md")
+		b, err := (&Reader{}).Read(ctx, clone, ref, "groups/p/brief.md")
 		if err != nil || b.Text != "approved" || b.Ref != "origin/main" {
 			t.Errorf("ref %q: %+v, %v", ref, b, err)
 		}
 	}
-	if _, err := (&Reader{}).Read(ctx, clone, "draft", "projects/p/brief.md"); !errors.Is(err, ErrMissing) {
+	if _, err := (&Reader{}).Read(ctx, clone, "draft", "groups/p/brief.md"); !errors.Is(err, ErrMissing) {
 		t.Errorf("an unpushed local branch was read: %v", err)
 	}
 }
@@ -183,7 +183,33 @@ func TestPlainDirectoryInsideARepoIsNotTheRepo(t *testing.T) {
 	commitBrief(t, clone, "outer")
 	inner := filepath.Join(clone, "not-a-repo")
 	os.MkdirAll(inner, 0o755)
-	if _, err := (&Reader{}).ForProject(context.Background(), "p", src, inner); !errors.Is(err, ErrMissing) {
+	if _, err := (&Reader{}).ForGroup(context.Background(), "p", src, inner); !errors.Is(err, ErrMissing) {
 		t.Fatalf("read the enclosing repo's brief: %v", err)
+	}
+}
+
+// A brief at the old default path, projects/{name}/brief.md, is read while the new one
+// has none and the source sets no path; the new path wins once it has a file.
+func TestLegacyDefaultPath(t *testing.T) {
+	ctx := context.Background()
+	clone := docsRepo(t)
+	put := func(dir, text string) {
+		f := filepath.Join(clone, dir, "p", "brief.md")
+		os.MkdirAll(filepath.Dir(f), 0o755)
+		os.WriteFile(f, []byte(text), 0o644)
+		sh(t, clone, "add", ".")
+		sh(t, clone, "commit", "-m", "brief")
+		sh(t, clone, "push", "-u", "origin", "main")
+	}
+	put("projects", "Old place.\n")
+	if b, err := (&Reader{}).ForGroup(ctx, "p", src, clone); err != nil || b.Text != "Old place." {
+		t.Fatalf("legacy path: %+v, %v", b, err)
+	}
+	if _, err := (&Reader{}).ForGroup(ctx, "p", config.BriefSource{Repo: "docs", Path: "groups/{name}/brief.md"}, clone); !errors.Is(err, ErrMissing) {
+		t.Errorf("an explicit path fell back: %v", err)
+	}
+	put("groups", "New place.\n")
+	if b, err := (&Reader{}).ForGroup(ctx, "p", src, clone); err != nil || b.Text != "New place." {
+		t.Fatalf("new path: %+v, %v", b, err)
 	}
 }
