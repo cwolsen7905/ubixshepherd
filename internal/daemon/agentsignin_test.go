@@ -16,6 +16,7 @@ import (
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/auth"
+	"github.com/ubixsys/ubixshepherd/internal/desk"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
@@ -103,6 +104,33 @@ func TestAgentSignInScopes(t *testing.T) {
 	if a := list("alice"); a.User == nil || a.Tenant != nil {
 		t.Errorf("alice sees %+v", a)
 	}
+	// The desk, in a turn alice started in her tenant's workspace, sees her own sign-in
+	// as well as the tenant's, so it never says there is none while her turns use hers.
+	ws, err := rig.s.Store.ForTenant(store.DefaultTenantID).SaveWorkspace(ctx, store.Workspace{Name: "d", Path: "/d"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, turn := range []struct {
+		name string
+		user int64
+	}{{"desk-alice", alice}, {"desk-shepherd", 0}} {
+		tok, err := rig.s.MintDeskTurn(desk.TokenFor{Human: turn.user != 0, Session: "s", User: turn.user, Workspace: ws.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rig.tokens == nil {
+			rig.tokens = map[string]string{}
+		}
+		rig.tokens[turn.name] = tok
+	}
+	if d := list("desk-alice"); d.User == nil || d.User.Kind != "oauth_token" || !d.ForUser || d.CanTenant {
+		t.Errorf("the desk in alice's turn sees %+v", d)
+	}
+	if d := list("desk-shepherd"); d.User != nil || d.ForUser {
+		t.Errorf("the desk in a turn Shepherd started sees %+v", d)
+	}
+	// Keeping one stays the browser's.
+	view("desk-alice", http.MethodPost, api.PathAgentSignIn("claude"), api.SetAgentSignIn{Value: testOAuth}, http.StatusForbidden)
 	if b := list("bob"); b.User != nil || b.Tenant == nil || b.Tenant.Kind != "api_key" {
 		t.Errorf("bob sees %+v", b)
 	}
@@ -133,7 +161,7 @@ func TestAgentSignInScopes(t *testing.T) {
 		t.Errorf("a tenant with none got %v", got)
 	}
 	// A desk turn reads the tenant of its workspace.
-	ws, err := rig.s.Store.ForTenant(otherTenant).SaveWorkspace(ctx, store.Workspace{Name: "o", Path: "/o"}, nil)
+	ws, err = rig.s.Store.ForTenant(otherTenant).SaveWorkspace(ctx, store.Workspace{Name: "o", Path: "/o"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

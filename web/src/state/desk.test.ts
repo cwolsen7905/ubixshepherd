@@ -228,7 +228,7 @@ describe('DeskThread', () => {
     expect(status.mock.calls.length).toBe(n + 1)
   })
 
-  it('says signed out, and stops retrying, when a restart ended the session', async () => {
+  it('says signed out, and stops retrying, when the session ended', async () => {
     let signedOut = false
     const history = vi.fn(async () => {
       if (signedOut) throw new ApiError(401, 'missing, wrong or revoked token')
@@ -244,7 +244,8 @@ describe('DeskThread', () => {
     const s = thread.getSnapshot()
     expect(s.connection).toBe('signed-out')
     expect(s.problem?.message).toContain('shepherd web')
-    expect(s.problem?.message).toContain('restart')
+    expect(s.problem?.message).toContain('session ended or expired')
+    expect(s.problem?.message).not.toContain('restart')
     expect(t.waits()).toHaveLength(0)
   })
 

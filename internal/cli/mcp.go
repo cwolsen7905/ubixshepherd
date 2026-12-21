@@ -118,7 +118,7 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name:        "agent_signins",
-			Description: "Whether the agent CLIs on the daemon's machine have a sign-in Shepherd keeps (for the person, or for the tenant): its kind and when it was set, never the value. Signing in or out is the person's, in Settings or with shepherd agents login.",
+			Description: "The sign-ins Shepherd keeps for the agent CLIs on the daemon's machine, both labelled: \"you\" (the person whose turn this is; their desk turns and runs use it first) and \"this tenant\" (everyone's, and what Shepherd starts on its own): each one's kind and when it was set, never the value. Say there is no sign-in only when both say none. Signing in or out is the person's, in Settings or with shepherd agents login.",
 			InputSchema: obj(map[string]any{}),
 			args: func(map[string]any) ([]string, error) {
 				return []string{"agents", "list"}, nil

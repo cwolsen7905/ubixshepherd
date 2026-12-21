@@ -21,7 +21,7 @@ export class ApiError extends Error {
 
 export const CSRF_HEADER = 'X-Shepherd-CSRF'
 
-/** What to do about a signed-out session; a daemon restart ends every browser session. */
+/** What to do about a signed-out session. Sessions are kept in the store, so a daemon restart ends none. */
 export const SIGN_IN_HINT = 'Run `shepherd web` in a terminal to open a new sign-in link.'
 
 /** How long a request may take before it counts as lost: a hung daemon is an offline one. */

@@ -341,8 +341,10 @@ func (a *webAuth) push(ws *webSession, now time.Time) (bool, error) {
 		// Bounded: the lock is held, and a stalled store must not stall every request.
 		ctx, cancel := context.WithTimeout(context.Background(), webStoreTimeout)
 		defer cancel()
+		// The whole row is written again: it keeps whose session it is, or a restart would
+		// read it back as the owner's.
 		err := a.st.SaveWebSession(ctx, store.WebSession{
-			Hash: ws.key(), CSRF: ws.csrf, Port: ws.port, Created: ws.created, LastSeen: now, Expires: next})
+			Hash: ws.key(), CSRF: ws.csrf, Port: ws.port, Created: ws.created, LastSeen: now, Expires: next, UserID: ws.user})
 		if err != nil {
 			a.warnf("web session's expiry not saved", err)
 			return false, err

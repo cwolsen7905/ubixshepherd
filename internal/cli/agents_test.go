@@ -18,7 +18,7 @@ func TestAgentsLoginLogout(t *testing.T) {
 	const tok = "sk-ant-oat01-fromstdinfromstdinfromstdin-1"
 	h := newHarness(t, tok+"\n", false)
 	h.srv.Home = h.env.Layout.Home
-	if code := h.run("agents"); code != 0 || !strings.Contains(h.out.String(), "no sign-in kept by Shepherd") {
+	if code := h.run("agents"); code != 0 || !strings.Contains(h.out.String(), "this tenant: none (none kept by Shepherd") {
 		t.Fatalf("agents: %d %q %q", code, h.out, h.err)
 	}
 	if code := h.run("agents", "login", "claude", tok); code == 0 || !strings.Contains(h.err.String(), "never the command line") {
@@ -27,7 +27,7 @@ func TestAgentsLoginLogout(t *testing.T) {
 	if code := h.run("agents", "login", "claude"); code != 0 {
 		t.Fatalf("login: %d %q", code, h.err)
 	}
-	if out := h.out.String(); !strings.Contains(out, "signed in for the tenant (token from claude setup-token, set ") || strings.Contains(out, tok) {
+	if out := h.out.String(); !strings.Contains(out, "this tenant: token from claude setup-token, set ") || strings.Contains(out, tok) {
 		t.Errorf("login said %q", out)
 	}
 	set, _, err := h.srv.AgentEnv(context.Background(), "claude", store.DefaultTenantID, 0)
@@ -44,7 +44,7 @@ func TestAgentsLoginLogout(t *testing.T) {
 	if code := h.run("agents", "login", "claude", "--scope", "user"); code == 0 {
 		t.Error("the operator token kept a user's sign-in")
 	}
-	if code := h.run("agents", "logout", "claude"); code != 0 || !strings.Contains(h.out.String(), "no sign-in kept") {
+	if code := h.run("agents", "logout", "claude"); code != 0 || !strings.Contains(h.out.String(), "none kept by Shepherd") {
 		t.Errorf("logout: %d %q %q", code, h.out, h.err)
 	}
 	if set, _, _ := h.srv.AgentEnv(context.Background(), "claude", store.DefaultTenantID, 0); set != nil {
@@ -66,7 +66,7 @@ func TestMCPAgentSignIns(t *testing.T) {
 	}
 	resps := mcpExchange(t, h.env, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"agent_signins","arguments":{}}}`)
 	text, isErr := toolText(t, resps[0])
-	if isErr || !strings.Contains(text, "signed in for the tenant (API key, set ") || strings.Contains(text, tok) {
+	if isErr || !strings.Contains(text, "this tenant: API key, set ") || strings.Contains(text, tok) {
 		t.Errorf("agent_signins: %v %s", isErr, text)
 	}
 	for _, tl := range append(mcpTools(), workerTools()...) {
