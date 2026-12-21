@@ -116,7 +116,8 @@ export const NAV: NavGroup[] = [
         to: () => href.groups(),
         current: (r) => r.page === 'groups' || r.page === 'group' || r.page === 'unassigned',
       },
-      { key: 'files', label: 'Files', icon: 'files', to: () => href.files(), current: (r) => r.page === 'files' },
+      // A repo's files on this daemon are under Files; on a worker, under Workers.
+      { key: 'files', label: 'Files', icon: 'files', to: () => href.files(), current: (r) => r.page === 'files' || (r.page === 'repo-files' && !r.worker) },
       { key: 'runs', label: 'Runs', icon: 'runs', to: () => href.runs(), current: (r) => r.page === 'runs' || r.page === 'log' || r.page === 'worker-log' },
       { key: 'artifacts', label: 'Artifacts', icon: 'artifacts', to: () => href.artifacts(), current: (r) => r.page === 'artifacts' },
     ],

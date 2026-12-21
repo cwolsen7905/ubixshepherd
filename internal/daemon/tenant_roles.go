@@ -57,9 +57,12 @@ var routeRules = map[string]routeRule{
 	"GET " + api.PathClusterRoute: viewer,
 
 	// A repo's files, read-only (repofiles.go).
-	"GET " + api.PathRepos + "/{id}" + api.RepoFilesSuffix:  viewer,
-	"GET " + api.PathRepos + "/{id}" + api.RepoFileSuffix:   viewer,
-	"GET " + api.PathRepos + "/{id}" + api.RepoSearchSuffix: viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoFilesSuffix:       viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoFileSuffix:        viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoSearchSuffix:      viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoCommitsSuffix:     viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoLastCommitsSuffix: viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoRefsSuffix:        viewer,
 
 	// The binary and the daemon itself.
 	"GET " + api.PathUpdate:         deployViewer,
@@ -83,6 +86,7 @@ var routeRules = map[string]routeRule{
 	"GET " + pathLaneApproval:                          viewer,
 	"POST " + pathLaneApprove:                          member,
 	"POST " + api.PathLanes + "/{id}/widen":            member,
+	"POST " + api.PathLanes + "/{id}/narrow":           member,
 	"GET " + api.PathChecks:                            viewer,
 	"POST " + api.PathChecksApprove:                    member,
 	"POST " + api.PathChecksRelease:                    member,

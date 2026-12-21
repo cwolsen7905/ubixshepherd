@@ -515,20 +515,139 @@ a.sh-ws { color: var(--sh-ink); text-decoration: none; min-width: 0; }
 @container (max-width: 40rem) { .sh-file-browser--viewer { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 40rem) { .sh-file-browser--viewer { grid-template-columns: minmax(0, 1fr); } }
 
-/* RepoFilesPage: a repo's files, read-only. Crumbs in the title, a picker for what is read, a
-   directory's entries over its rendered readme, a file rendered or numbered. */
-.sh-repo-crumbs { font-family: var(--sh-mono); overflow-wrap: anywhere; }
+/* RepoFilesPage and RepoIndex: a repo's files, read-only, laid out as a forge shows a repo. The
+   header says where and at what it is read; under it the path bar (crumbs, copy, search), the
+   commit that last changed the path joined to the listing or file below it, then the readme. */
+.sh-repo-title a { color: inherit; text-decoration: none; }
+.sh-repo-title a:hover { color: var(--sh-lichen); text-decoration: underline; text-underline-offset: 3px; }
+.sh-repo-body { display: flex; flex-direction: column; gap: var(--sh-s6); margin-top: var(--sh-s8); padding-bottom: var(--sh-s9); }
+.sh-repo-pathbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sh-s4) var(--sh-s6); min-height: 32px; }
+.sh-repo-pathbar-end { margin-left: auto; }
+.sh-repo-crumbs { min-width: 0; font-family: var(--sh-mono); font-size: var(--sh-t-body); overflow-wrap: anywhere; }
 .sh-repo-crumbs a { color: var(--sh-lichen); text-decoration: none; }
-.sh-repo-crumbs a:hover { text-decoration: underline; }
+.sh-repo-crumbs a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sh-repo-crumbs [aria-current="page"] { font-weight: 600; }
 .sh-repo-crumbs-sep { color: var(--sh-faint); margin: 0 var(--sh-s2); }
-.sh-repo-pick { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sh-s5); }
-.sh-repo-pick label { display: flex; flex-direction: column; gap: var(--sh-s1); font-size: var(--sh-t-meta); }
-.sh-repo-files > .sh-page-head + * { margin-top: var(--sh-s8); }
-.sh-repo-dir-list { list-style: none; margin: 0 0 var(--sh-s8); padding: 0; }
-.sh-repo-index { margin-top: var(--sh-s8); }
-.sh-repo-readme, .sh-repo-file { margin-bottom: var(--sh-s8); }
-.sh-repo-file .sh-tabs { padding: 0 var(--sh-s5); }
-.sh-repo-note { padding: var(--sh-s5); margin: 0; color: var(--sh-muted); }
+.sh-repo-search .sh-input, .sh-repo-index-bar .sh-input { width: min(22rem, 100%); padding: var(--sh-s3) var(--sh-s5); font-size: var(--sh-t-small); }
+.sh-repo-ref { display: inline-flex; gap: var(--sh-s3); align-items: baseline; max-width: 24rem; font-weight: 400; }
+.sh-repo-ref-name { overflow: hidden; text-overflow: ellipsis; font-family: var(--sh-mono); font-size: var(--sh-t-meta); font-weight: 600; }
+.sh-repo-worker { display: inline-flex; gap: var(--sh-s3); align-items: baseline; font-size: var(--sh-t-small); }
+.sh-repo-worker select { padding: var(--sh-s2) var(--sh-s4); border: 1px solid var(--sh-control); border-radius: var(--sh-r); background: var(--sh-raised); }
+.sh-repo-refs { width: min(26rem, 90vw); padding: var(--sh-s4); }
+.sh-repo-refs .sh-input { padding: var(--sh-s3) var(--sh-s5); font-size: var(--sh-t-small); }
+.sh-repo-refs-list { list-style: none; margin: var(--sh-s4) 0 0; padding: 0; max-height: 22rem; overflow: auto; }
+.sh-repo-refs-group { padding: var(--sh-s4) var(--sh-s4) var(--sh-s2); font-size: var(--sh-t-meta); font-weight: 600; color: var(--sh-muted); }
+.sh-repo-refs-item { display: flex; gap: var(--sh-s6); align-items: baseline; justify-content: space-between; width: 100%; padding: var(--sh-s2) var(--sh-s4); border: 0; border-radius: var(--sh-r); background: none; text-align: left; cursor: pointer; }
+.sh-repo-refs-item.is-selected { background: var(--sh-lichen-wash); }
+.sh-repo-refs-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sh-mono); font-size: var(--sh-t-meta); }
+.sh-repo-refs-hint { flex: none; font-size: var(--sh-t-meta); color: var(--sh-faint); }
+.sh-repo-refs-note { margin: var(--sh-s4) var(--sh-s2) 0; font-size: var(--sh-t-meta); color: var(--sh-faint); }
+
+/* The commit line: the last commit of the path, as a bar on top of what it lists. */
+.sh-repo-commit { display: flex; gap: var(--sh-s6); align-items: baseline; min-width: 0; padding: var(--sh-s4) var(--sh-s6); border: 1px solid var(--sh-rule); border-radius: var(--sh-r); background: var(--sh-surface); font-size: var(--sh-t-small); }
+.sh-repo-commit:has(+ .sh-repo-table, + .sh-repo-file, + .sh-repo-history) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.sh-repo-commit + .sh-repo-table, .sh-repo-commit + .sh-repo-file { margin-top: calc(-1 * var(--sh-s6)); border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.sh-repo-sha { flex: none; font-family: var(--sh-mono); font-size: var(--sh-t-meta); color: var(--sh-lichen); text-decoration: none; }
+a.sh-repo-sha:hover { text-decoration: underline; }
+.sh-repo-commit-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sh-ink); }
+.sh-repo-commit-by { flex: none; color: var(--sh-faint); white-space: nowrap; }
+.sh-repo-commit-history { flex: none; margin-left: auto; color: var(--sh-lichen); }
+
+/* The listing tables: a directory's entries, and the repos on Files. One line a row, the name
+   first, quiet hairlines between rows, the selected row lichen-washed. */
+.sh-repo-table { min-width: 0; border: 1px solid var(--sh-rule); border-radius: var(--sh-r); background: var(--sh-raised); overflow: hidden; }
+.sh-repo-table table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--sh-t-small); }
+.sh-repo-table th { padding: var(--sh-s3) var(--sh-s6); border-bottom: 1px solid var(--sh-rule); background: var(--sh-surface); text-align: left; font-weight: 600; color: var(--sh-muted); white-space: nowrap; }
+.sh-repo-table td { padding: var(--sh-s3) var(--sh-s6); border-top: 1px solid var(--sh-rule); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: baseline; }
+.sh-repo-table tbody tr:first-child td { border-top: 0; }
+.sh-repo-table .num { width: 7rem; text-align: right; font-variant-numeric: tabular-nums; }
+.sh-repo-table-row:hover { background: var(--sh-surface); }
+.sh-repo-table-row.is-selected { background: var(--sh-lichen-wash); box-shadow: inset 2px 0 0 var(--sh-lichen); }
+.sh-repo-table-note { margin: 0; padding: var(--sh-s4) var(--sh-s6); border-top: 1px solid var(--sh-rule); font-size: var(--sh-t-meta); color: var(--sh-faint); }
+.sh-repo-cell-name { width: 32%; }
+.sh-repo-cell-name a { color: var(--sh-ink); text-decoration: none; }
+.sh-repo-cell-name a:hover .sh-repo-name { color: var(--sh-lichen); text-decoration: underline; text-underline-offset: 3px; }
+.sh-repo-glyph { display: inline-block; width: 1.4em; color: var(--sh-faint); }
+.sh-repo-name { font-family: var(--sh-mono); font-size: var(--sh-t-meta); }
+.sh-repo-slash { color: var(--sh-faint); font-family: var(--sh-mono); font-size: var(--sh-t-meta); }
+.sh-repo-cell-name .sh-tag, .sh-repo-kind { margin-left: var(--sh-s4); }
+.sh-repo-kind { font-size: var(--sh-t-meta); color: var(--sh-faint); }
+.sh-repo-cell-commit a { color: var(--sh-muted); text-decoration: none; }
+.sh-repo-cell-commit a:hover { color: var(--sh-ink); text-decoration: underline; text-underline-offset: 3px; }
+.sh-repo-cell-age { width: 9rem; text-align: right; color: var(--sh-faint); font-variant-numeric: tabular-nums; }
+.sh-repo-cell-size { width: 6.5rem; text-align: right; color: var(--sh-faint); font-family: var(--sh-mono); font-size: var(--sh-t-meta); }
+
+/* RepoIndex: the Files page's table of repos, with a filter over it. */
+.sh-repo-index { display: flex; flex-direction: column; gap: var(--sh-s6); margin-top: var(--sh-s8); }
+.sh-repo-index-bar { display: flex; flex-wrap: wrap; gap: var(--sh-s6); align-items: center; font-size: var(--sh-t-small); }
+.sh-repo-index .sh-repo-table td { white-space: normal; vertical-align: top; padding-block: var(--sh-s4); }
+.sh-repo-index .sh-repo-cell-name { width: 26%; }
+.sh-repo-index-sub { display: block; padding-left: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sh-t-meta); color: var(--sh-faint); }
+.sh-repo-index th:nth-child(2) { width: 12%; }
+.sh-repo-index th:nth-child(3) { width: 16%; }
+.sh-repo-index td a:not(.sh-repo-cell-name a) { color: var(--sh-lichen); }
+.sh-repo-where { display: inline-flex; gap: var(--sh-s2); align-items: baseline; margin-right: var(--sh-s5); white-space: nowrap; }
+.sh-repo-cell-last { line-height: 1.35; }
+.sh-repo-index-branch { display: inline-block; margin-right: var(--sh-s4); padding: 0 var(--sh-s3); border: 1px solid var(--sh-rule); border-radius: var(--sh-r); font-family: var(--sh-mono); font-size: var(--sh-t-tag); color: var(--sh-muted); }
+.sh-repo-index-subject { color: var(--sh-ink); }
+.sh-repo-index-by { display: block; font-size: var(--sh-t-meta); color: var(--sh-faint); }
+
+/* The history: commits by day, each its subject over its author and age, the short id at the right. */
+.sh-repo-history { display: flex; flex-direction: column; gap: var(--sh-s4); }
+.sh-repo-history-list { list-style: none; margin: 0 0 var(--sh-s4); padding: 0; }
+.sh-repo-history-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sh-s6); align-items: baseline; padding: var(--sh-s4) var(--sh-s6); border-top: 1px solid var(--sh-rule); }
+.sh-repo-history-list > li:first-child { border-top: 0; }
+.sh-repo-history-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sh-ink); text-decoration: none; font-weight: 600; font-size: var(--sh-t-small); }
+.sh-repo-history-subject:hover { color: var(--sh-lichen); text-decoration: underline; }
+.sh-repo-history-by { grid-column: 1; font-size: var(--sh-t-meta); color: var(--sh-faint); }
+.sh-repo-history-list .sh-repo-sha { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--sh-muted); }
+
+/* The search's hits: a card a file, each hit its line number (a link) and the line, the match marked. */
+.sh-repo-results { display: flex; flex-direction: column; gap: var(--sh-s6); }
+.sh-repo-results-sum { margin: 0; font-size: var(--sh-t-small); color: var(--sh-muted); }
+.sh-repo-results-path { font-family: var(--sh-mono); font-size: var(--sh-t-meta); color: var(--sh-lichen); font-weight: 600; text-decoration: none; }
+.sh-repo-results-path:hover { text-decoration: underline; }
+.sh-repo-results-lines { list-style: none; margin: 0; padding: var(--sh-s3) 0; }
+.sh-repo-results-lines > li { display: grid; grid-template-columns: 7ch minmax(0, 1fr); gap: var(--sh-s6); padding: 0 var(--sh-s6) 0 0; font-family: var(--sh-mono); font-size: var(--sh-t-meta); line-height: var(--sh-lh); }
+.sh-repo-results-n { text-align: right; color: var(--sh-faint); text-decoration: none; }
+.sh-repo-results-n:hover { color: var(--sh-lichen); text-decoration: underline; }
+.sh-repo-results-text { overflow: hidden; text-overflow: ellipsis; white-space: pre; font: inherit; }
+.sh-repo-hit { background: var(--sh-lichen-wash); color: var(--sh-ink); border-radius: 2px; font-weight: 600; box-shadow: inset 0 -1px 0 var(--sh-lichen); }
+
+/* A file: its bar (name, facts, tools), then the file. */
+.sh-repo-file-bar { display: flex; flex-wrap: wrap; gap: var(--sh-s4) var(--sh-s6); align-items: center; padding: var(--sh-s3) var(--sh-s3) var(--sh-s3) var(--sh-s6); border-bottom: 1px solid var(--sh-rule); background: var(--sh-surface); border-radius: var(--sh-r) var(--sh-r) 0 0; font-size: var(--sh-t-small); }
+.sh-repo-commit + .sh-repo-file > .sh-repo-file-bar { border-radius: 0; }
+.sh-repo-file-id { display: inline-flex; flex-wrap: wrap; gap: var(--sh-s2) var(--sh-s5); align-items: baseline; min-width: 0; }
+a.sh-repo-file-id { color: var(--sh-ink); font-weight: 600; text-decoration: none; }
+a.sh-repo-file-id:hover { color: var(--sh-lichen); text-decoration: underline; }
+.sh-repo-file-id b { font-family: var(--sh-mono); font-size: var(--sh-t-meta); }
+.sh-repo-file-facts { color: var(--sh-faint); font-size: var(--sh-t-meta); }
+.sh-repo-file-tools { display: inline-flex; flex-wrap: wrap; gap: var(--sh-s1); align-items: center; margin-left: auto; }
+.sh-repo-seg { display: inline-flex; margin-right: var(--sh-s4); padding: 1px; border: 1px solid var(--sh-rule); border-radius: var(--sh-r); }
+.sh-repo-seg .sh-btn { border-color: transparent; }
+.sh-repo-readme > .sh-repo-file-bar { padding-block: var(--sh-s4); }
+.sh-repo-note { padding: var(--sh-s5) var(--sh-s6); margin: 0; color: var(--sh-muted); }
+
+/* A long document with its outline beside it; under 70rem the outline is left out. */
+.sh-repo-doc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); gap: var(--sh-s8); align-items: start; }
+.sh-repo-outline { position: sticky; top: calc(var(--sh-page-head-h, 0px) + var(--sh-s6)); max-height: calc(100vh - var(--sh-page-head-h, 0px) - var(--sh-s9)); overflow: auto; padding: var(--sh-s6) var(--sh-s6) var(--sh-s6) 0; font-size: var(--sh-t-small); }
+.sh-repo-outline-h { margin: 0 0 var(--sh-s3); font-weight: 600; color: var(--sh-muted); }
+.sh-repo-outline ul { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--sh-rule); }
+.sh-repo-outline li[data-level="1"] { padding-left: var(--sh-s6); }
+.sh-repo-outline li[data-level="2"] { padding-left: var(--sh-s9); }
+.sh-repo-outline button { display: block; width: 100%; padding: var(--sh-s1) var(--sh-s5); border: 0; background: none; text-align: left; color: var(--sh-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sh-repo-outline button:hover { color: var(--sh-lichen); }
+@media (max-width: 70rem) { .sh-repo-doc { display: block; } .sh-repo-outline { display: none; } }
+@media (max-width: 40rem) {
+  .sh-repo-cell-commit, .sh-repo-cell-age, .sh-repo-index th:nth-child(2), .sh-repo-index td:nth-child(2), .sh-repo-index th:nth-child(4), .sh-repo-index td:nth-child(4) { display: none; }
+  .sh-repo-cell-name, .sh-repo-index .sh-repo-cell-name { width: auto; }
+  .sh-repo-index th:nth-child(3) { width: 34%; }
+  .sh-repo-table .num { width: 4.5rem; }
+  .sh-repo-pathbar-end { margin-left: 0; width: 100%; }
+  .sh-repo-search .sh-input { width: 100%; }
+  .sh-repo-commit { flex-wrap: wrap; }
+  .sh-repo-commit-subject { flex-basis: 100%; order: 3; white-space: normal; }
+}
 
 /* MarkdownView: a repo's markdown, sanitized. The elements come from the file, so they are styled
    by tag under the view's class; only the classes the page itself gives are named. */
@@ -565,8 +684,14 @@ a.sh-ws { color: var(--sh-ink); text-decoration: none; min-width: 0; }
 
 /* CodeView: numbered lines, highlighted in the ink scale only (no colour means anything here). */
 .sh-code { margin: 0; padding: var(--sh-s5) 0; overflow: auto; font-family: var(--sh-mono); font-size: var(--sh-t-meta); line-height: var(--sh-lh); white-space: pre; tab-size: 4; counter-reset: sh-line; color: var(--sh-ink); background: var(--sh-raised); }
-.sh-hl-line { counter-increment: sh-line; padding-right: var(--sh-s8); }
-.sh-hl-line::before { content: counter(sh-line); display: inline-block; width: 5ch; margin-right: var(--sh-s6); padding-right: var(--sh-s4); text-align: right; color: var(--sh-faint); border-right: 1px solid var(--sh-rule); user-select: none; }
+.sh-hl-line { display: grid; grid-template-columns: 7ch minmax(0, 1fr); }
+.sh-hl-n { padding-right: var(--sh-s5); margin-right: var(--sh-s6); text-align: right; color: var(--sh-faint); border-right: 1px solid var(--sh-rule); text-decoration: none; user-select: none; }
+a.sh-hl-n:hover { color: var(--sh-lichen); text-decoration: underline; }
+.sh-hl-text { padding-right: var(--sh-s8); }
+.sh-code.is-wrap .sh-hl-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sh-hl-line.is-marked { background: var(--sh-lichen-wash); }
+.sh-hl-line.is-marked .sh-hl-n { color: var(--sh-lichen); border-right-color: var(--sh-lichen); font-weight: 600; }
+.sh-hl-line { scroll-margin-top: calc(var(--sh-page-head-h, 0px) + var(--sh-s9)); }
 .sh-hl-comment, .sh-hl-quote { color: var(--sh-faint); font-style: italic; }
 .sh-hl-keyword, .sh-hl-selector-tag, .sh-hl-built_in, .sh-hl-type, .sh-hl-section, .sh-hl-doctag { font-weight: 600; }
 .sh-hl-string, .sh-hl-regexp, .sh-hl-number, .sh-hl-literal, .sh-hl-symbol, .sh-hl-attr, .sh-hl-attribute, .sh-hl-meta, .sh-hl-addition, .sh-hl-deletion { color: var(--sh-muted); }

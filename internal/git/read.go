@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -65,4 +66,56 @@ func exitCode(err error) int {
 		return ee.ExitCode()
 	}
 	return -1
+}
+
+// Lines runs git in dir and calls fn with each line of its stdout, without the newline,
+// until fn returns false or the output ends. stopped says fn stopped it: git is then
+// killed, and that is no failure. Lines of over 1 MiB end the read with an error. A
+// failure's error carries git's stderr, redacted, like Run's.
+func Lines(ctx context.Context, dir string, fn func(line string) bool, args ...string) (stopped bool, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if os.Getenv("GIT_SSH_COMMAND") == "" {
+		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+	}
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return false, err
+	}
+	if err := cmd.Start(); err != nil {
+		return false, err
+	}
+	sc := bufio.NewScanner(pipe)
+	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+	for sc.Scan() {
+		if !fn(sc.Text()) {
+			stopped = true
+			break
+		}
+	}
+	serr := sc.Err()
+	if stopped {
+		cancel()
+	}
+	_, _ = io.Copy(io.Discard, pipe)
+	werr := cmd.Wait()
+	switch {
+	case stopped:
+		return true, nil
+	case ctx.Err() != nil:
+		return false, ctx.Err()
+	case serr != nil:
+		return false, serr
+	case werr != nil:
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = werr.Error()
+		}
+		return false, fmt.Errorf("git %s: %s", strings.Join(args, " "), redact.String(msg))
+	}
+	return false, nil
 }

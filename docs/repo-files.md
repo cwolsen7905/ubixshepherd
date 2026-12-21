@@ -10,20 +10,54 @@ worktree) and lands by merge request like any other work, so the repo's rules ap
 
 ## Web UI
 
+**Files** is a table of every repo to read, this daemon's own and those on its workers, one
+row per name: the repo with its workspace and remote (`git.example/acme/app`), its group, where
+it is read from (this daemon, and each worker that holds it, `●` online or `○` offline), the
+last commit on its default branch (the branch, subject, author and age) and its open lanes.
+The box over it filters by name, group, remote or worker; `j`, `k` and Enter move and open.
+A worker's version that does not report commits says so in the row. A lane's worktree,
+with what is not yet committed, is still read at `#/files?lane=<id>`, from a lane's **Files**
+tab.
+
 The web UI reads a repo's files on their own page, at `#/repos/<repo>/files/<path>`, and a
 worker's repo at `#/workers/<name>/repos/<repo>/files/<path>`, through the controller. The
 repo is its name; when two workspaces have a repo by that name, the page asks which and adds
 `?workspace=`. A path ending in `/` is a directory. `?ref=` reads a branch, tag or commit
-and `?lane=` an open lane's `HEAD`, as the API does; **Read at** picks the base branch or
-one of the repo's open lanes, and **Ref** takes a ref typed in. Each choice is an address,
-so Back undoes it.
+and `?lane=` an open lane's `HEAD`, as the API does. Each choice is an address, so Back
+undoes it.
+
+The page is laid out as a forge shows a repo. Its header names the repo, its workspace, where
+the content came from and at which ref and commit, and the repo's open lanes, with:
+
+- **At** (the ref picker): the default branch, the repo's open lanes, its branches on
+  origin, local branches and tags (from `refs`, the newest first), found by typing; Enter on
+  text that names none reads that ref or commit.
+- **Worker**, when more than one online worker holds the repo (below).
+- **Files**, **History** and **Search**, each a view of the same address (`?view=history`,
+  `?view=search&q=`).
+
+Under it, the path bar: the path as links, **Copy path**, and a search box for the directory
+shown. On Files, the commit that last changed the path sits over what it lists: its short id
+(which reads the path at that commit), subject, author, age and **History**.
 
 | You open | The page shows |
 |---|---|
-| A directory | Its entries, directories first, each with its size or kind (`j`, `k` and Enter move and open), and its readme rendered under them as forges show it: `README.md` first, then another readme |
-| A markdown file | The file rendered, with **View source** for its text as numbered lines |
+| A directory | Its entries in a table, directories first: each with the subject and age of the last commit that changed it (a link that reads it at that commit) and a file's size (`j`, `k` and Enter move and open), then its readme rendered as forges show it: `README.md` first, then another readme |
+| A markdown file | The file rendered, with **Rendered** and **Source**, and beside a document with three headings or more, on a wide window, an outline that scrolls to each |
 | Another text file | Its lines numbered and lightly highlighted by its name (Go, TypeScript, JavaScript, JSON, YAML, shell, Python, CSS, HTML and XML, markdown, diff, SQL, INI and TOML, Dockerfile, Makefile); a file over 64 KiB is shown plain |
 | A binary file, or one over 160 KiB | That it is not shown, why, and its size |
+| History | The commits that changed the path (at most 50), by day: each its subject, author, age and short id, opening the path at that commit |
+| Search | The lines of the text files under the directory that hold the words, in any case (at most 200), by file, each line a link to it with the match marked |
+
+A file's bar gives its line count, size and language, and **Wrap** (long lines wrap instead
+of scrolling), **Raw** (the text alone in a new tab), **Copy path** and **Copy permalink**
+(the page's address read at the commit, so it shows the same text later). Each line number
+is a link: `?L=12` marks line 12 and scrolls to it, and a shift-click on another number marks
+the range (`?L=12-20`). An address with `L` opens a markdown file at its source.
+
+A worker of an older version does not serve `commits`, `last-commits` or `refs`: the page
+reads the files as before and says, where each would be, that the worker's version does not
+report it; the ref picker then offers the lanes and a typed ref.
 
 Markdown is rendered as GitHub-flavoured markdown: tables, task lists (ticked boxes nobody
 can change), fenced code highlighted by its language, strikethrough and bare URLs as links.
@@ -146,10 +180,21 @@ enough), and refused to an agent's worker token: an agent reads its own tree its
 | `GET /v1/repos/{id}/file?path=&ref=&lane=` | The file: `ref`, `commit`, `lane`, `path`, `size`, `executable`, and `text`, or `binary` or `too_large` |
 | `GET /v1/repos/{id}/file?path=&offset=&limit=&max=` | A part of the file, as above, with `from`, `to`, `lines` (the file's), `more` when lines follow, and `cut` when its one line was cut |
 | `GET /v1/repos/{id}/search?q=&path=&regex=1&icase=1&max=&ref=&lane=` | The matching lines: `ref`, `commit`, `pattern`, `path`, `hits` (`path`, `line`, `text`, `cut`), and `more` |
+| `GET /v1/repos/{id}/commits?path=&max=&ref=&lane=` | The commits that touched the path (the whole repo when none), newest first: `commits` (`commit`, `author`, `date`, `subject`), at most `max` (20 by default, at most 100), and `more` |
+| `GET /v1/repos/{id}/last-commits?path=&ref=&lane=` | The last commit that touched each entry of the directory: `entries`, by the entry's name, each a commit as above, and `partial` when the walk stopped first |
+| `GET /v1/repos/{id}/refs?ref=&lane=` | The branches and tags a read can name: `remote` (branches on origin, as `origin/<name>`), `branches` (local ones, a lane's among them) and `tags`, each with `name`, `kind`, `commit` and `date`, the newest first and at most 200 of each (`more` names a kind with more), and the `ref` and `commit` the read names |
 
 `lane_id=` names the lane by id instead of `lane=`; passing both is refused. A path, ref
 or lane that is not there is 404, and a read to change (a bad path or ref, a directory
 read as a file, a closed lane) is 400.
+
+The history reads walk git's history from the read's commit and follow no rename: a path's
+commits are those that changed what is at that path now. `last-commits` walks the history
+once for the whole directory and stops when every entry is found, or after 5000 commits or
+10 seconds, when it answers `partial` with the entries it found. At most two walks run at
+once on a daemon, and reads of one directory at one commit share a walk. A whole answer is
+kept in memory by commit and path, since a commit's history never changes; a partial one is
+kept for a minute.
 
 A repo or lane of another tenant answers as one that does not exist. Through a
 controller, `GET /v1/cluster/workers/{name}/read/repos/{id}/files?...` is the worker's own

@@ -41,7 +41,7 @@ const RoleLinkCall = "link-call"
 // whatever the controller sends. Reads include resolving a path, a lane's diff, a run's
 // log, events and diagnoses, and a repo's files (repofiles.go), so the CLI's own commands
 // (and the front desk's tools, which run them) work through a worker (--worker);
-// actions are the eight a person takes on a lane and its work (clusteract.go).
+// actions are the ten a person takes on a lane and its work (clusteract.go).
 var linkCallPaths = map[string][]string{
 	api.CapRead: {
 		"GET " + api.PathWorkspaces,
@@ -49,6 +49,9 @@ var linkCallPaths = map[string][]string{
 		"GET " + api.PathRepos + "/{id}" + api.RepoFilesSuffix,
 		"GET " + api.PathRepos + "/{id}" + api.RepoFileSuffix,
 		"GET " + api.PathRepos + "/{id}" + api.RepoSearchSuffix,
+		"GET " + api.PathRepos + "/{id}" + api.RepoCommitsSuffix,
+		"GET " + api.PathRepos + "/{id}" + api.RepoLastCommitsSuffix,
+		"GET " + api.PathRepos + "/{id}" + api.RepoRefsSuffix,
 		"GET " + api.PathResolve,
 		"GET " + api.PathLanes,
 		"GET " + api.PathLanes + "/{id}/diff",
@@ -66,6 +69,10 @@ var linkCallPaths = map[string][]string{
 		"POST " + api.PathLanes,
 		"POST " + api.PathLanes + "/{id}/close",
 		"POST " + api.PathLanes + "/{id}/ship",
+		// A lane's scope: widening on the person's answered decision, as lane_widen does,
+		// and narrowing its own. Never the operator's free rescope (/scope).
+		"POST " + api.PathLanes + "/{id}/widen",
+		"POST " + api.PathLanes + "/{id}/narrow",
 		"POST " + api.PathRuns,
 		"POST " + api.PathRuns + "/{id}/stop",
 		"POST " + api.PathDecisions + "/{id}/answer",

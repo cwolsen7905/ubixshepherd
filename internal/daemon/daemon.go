@@ -251,6 +251,9 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+api.PathRepos+"/{id}"+api.RepoFilesSuffix, desk|web, s.repoFiles)
 	handle("GET "+api.PathRepos+"/{id}"+api.RepoFileSuffix, desk|web, s.repoFile)
 	handle("GET "+api.PathRepos+"/{id}"+api.RepoSearchSuffix, desk|web, s.repoSearch)
+	handle("GET "+api.PathRepos+"/{id}"+api.RepoCommitsSuffix, desk|web, s.repoCommits)
+	handle("GET "+api.PathRepos+"/{id}"+api.RepoLastCommitsSuffix, desk|web, s.repoLastCommits)
+	handle("GET "+api.PathRepos+"/{id}"+api.RepoRefsSuffix, desk|web, s.repoRefs)
 	handle("GET "+api.PathResolve, desk|worker, s.resolve)
 	handle("POST "+api.PathShutdown, operatorOnly, s.shutdown)
 	handle("POST "+api.PathDrain, operatorOnly, s.drain)
@@ -263,6 +266,7 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+pathLaneApproval, web, s.laneApproval)
 	handle("POST "+pathLaneApprove, web, s.acted(s.describeApproveLane, s.approveLane))
 	handle("POST "+api.PathLanes+"/{id}/widen", desk, s.widenLane)
+	handle("POST "+api.PathLanes+"/{id}/narrow", desk, s.narrowLane)
 	// Approved check files: any client may read them (an agent should know what it may
 	// not touch); approving and releasing are the person's, and the desk's only in a
 	// turn they started, citing the decision in which they said so (checks.go).

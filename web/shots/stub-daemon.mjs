@@ -633,6 +633,15 @@ const FILES = {
   'docs/plans/export-csv.md': PLAN_MD,
   'docs/install.md': '# Install\n\nDownload the archive for your system and put the binary on your path.\n',
 }
+// The made-up history of the repo's files, newest first, each with the paths it touched.
+const REPO_COMMITS = [
+  { commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b', author: 'Dana Reyes', date: ago(25), subject: 'Expire sessions server side after 30 days', paths: ['internal/auth/session.go', 'internal/auth/session_test.go'] },
+  { commit: '2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c', author: 'Sam Okafor', date: ago(140), subject: 'Plan the CSV export of the orders table', paths: ['docs/plans/export-csv.md'] },
+  { commit: '3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d', author: 'Sam Okafor', date: ago(60 * 26), subject: 'Stream the orders export instead of buffering it', paths: ['web/orders/export.ts', 'web/orders/table.tsx'] },
+  { commit: '4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e', author: 'Dana Reyes', date: ago(60 * 50), subject: 'Log out drops the session row and the cookie', paths: ['internal/auth/logout.go'] },
+  { commit: '5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f', author: 'Lee Park', date: ago(60 * 24 * 6), subject: 'Describe the layout and the owners in the readme', paths: ['README.md', 'docs/install.md'] },
+  { commit: '6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a', author: 'Lee Park', date: ago(60 * 24 * 12), subject: 'Run gofmt, vet and the tests from make check', paths: ['Makefile'] },
+]
 function fileNode(p) {
   p = p.replace(/\/$/, '')
   const name = (x) => x.split('/').pop()
@@ -940,7 +949,44 @@ http.createServer((req, res) => {
     return res.end(a ? (ARTIFACT_TEXT[a.id] ?? '') : '')
   }
   // The repo file reads (docs/repo-files.md), from the same files at a made-up commit.
-  if (p === '/v1/repos') return json(res, { repos: [{ id: 1, name: 'acme-api', workspace: 'acme', state: 'managed', open_lanes: 3 }, { id: 2, name: 'acme-web', workspace: 'acme', state: 'managed', open_lanes: 2 }, { id: 3, name: 'acme-docs', workspace: 'acme', state: 'managed', open_lanes: 0 }] })
+  if (p === '/v1/repos') return json(res, { repos: [{ id: 1, name: 'acme-api', workspace: 'acme', state: 'managed', open_lanes: 3, remote: 'git@git.example:acme/acme-api.git' }, { id: 2, name: 'acme-web', workspace: 'acme', state: 'managed', open_lanes: 2, remote: 'git@git.example:acme/acme-web.git' }, { id: 3, name: 'acme-docs', workspace: 'acme', state: 'managed', open_lanes: 0, remote: 'https://git.example/acme/acme-docs.git' }] })
+  // A repo's history, refs and search (docs/repo-files.md#api), made up from the same files.
+  if ((m = p.match(/^\/v1\/repos\/(\d+)\/(commits|last-commits|refs|search)$/))) {
+    const path = (u.searchParams.get('path') ?? '').replace(/\/$/, '')
+    const lane = u.searchParams.get('lane')
+    const src = { ref: u.searchParams.get('ref') || (lane ? 'HEAD' : 'origin/main'), commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b', ...(lane ? { lane } : {}) }
+    const touching = (q) => REPO_COMMITS.filter((c) => q === '' || c.paths.some((x) => x === q || x.startsWith(q + '/')))
+    const plain = ({ paths, ...c }) => c
+    if (m[2] === 'commits') {
+      const max = Number(u.searchParams.get('max') || 20)
+      const cs = touching(path)
+      return json(res, { ...src, path, commits: cs.slice(0, max).map(plain), ...(cs.length > max ? { more: true } : {}) })
+    }
+    if (m[2] === 'last-commits') {
+      const node = fileNode(path)
+      if (!node || node.kind !== 'dir') return json(res, { error: `${path} is not a directory` }, 400)
+      const entries = {}
+      for (const c of node.children) {
+        const last = touching(c.path)[0]
+        if (last) entries[c.name] = plain(last)
+      }
+      return json(res, { ...src, path, entries })
+    }
+    if (m[2] === 'refs') {
+      return json(res, { ...src,
+        remote: [{ name: 'origin/main', kind: 'remote', commit: src.commit, date: ago(25) }, { name: 'origin/dev', kind: 'remote', commit: src.commit, date: ago(70) }, { name: 'origin/release/1.4', kind: 'remote', commit: src.commit, date: ago(60 * 24 * 9) }],
+        branches: [{ name: 'feat/export-csv', kind: 'branch', commit: src.commit, date: ago(9) }, { name: 'main', kind: 'branch', commit: src.commit, date: ago(25) }],
+        tags: [{ name: 'v1.4.0', kind: 'tag', commit: src.commit, date: ago(60 * 24 * 9) }, { name: 'v1.3.2', kind: 'tag', commit: src.commit, date: ago(60 * 24 * 30) }],
+      })
+    }
+    const q = (u.searchParams.get('q') ?? '').toLowerCase()
+    const hits = []
+    for (const [f, text] of Object.entries(FILES)) {
+      if (path && !(f === path || f.startsWith(path + '/'))) continue
+      text.split('\n').forEach((line, i) => { if (q && line.toLowerCase().includes(q)) hits.push({ path: f, line: i + 1, text: line }) })
+    }
+    return json(res, { ...src, pattern: u.searchParams.get('q'), path, hits })
+  }
   if ((m = p.match(/^\/v1\/repos\/(\d+)\/(files|file)$/))) {
     const path = (u.searchParams.get('path') ?? '').replace(/\/$/, '')
     const lane = u.searchParams.get('lane')

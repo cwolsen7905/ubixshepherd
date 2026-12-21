@@ -82,6 +82,7 @@ func TestRoleEndpointMatrix(t *testing.T) {
 		{"POST", api.PathLanes, map[string]any{}, opDesk},
 		{"POST", api.PathLanes + "/1/close", map[string]any{}, opDesk},
 		{"POST", api.PathLanes + "/1/scope", map[string]any{}, op},
+		{"POST", api.PathLanes + "/1/narrow", map[string]any{}, opDesk},
 		{"GET", api.PathLanes + "/1/approval", nil, op},
 		{"GET", api.PathLaneFiles(1, "path=docs"), nil, opDesk},
 		{"POST", api.PathLanes + "/1/ship", nil, opDesk},

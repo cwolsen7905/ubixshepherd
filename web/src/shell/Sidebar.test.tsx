@@ -35,6 +35,13 @@ describe('Sidebar settings pages', () => {
     expect(screen.queryByRole('link', { name: 'Rules' })).toBeNull()
   })
 
+  it('marks Work, Files on a repo’s file pages here, and Workers on a worker’s', () => {
+    side('#/repos/api/files/docs/a.md?view=history')
+    expect(screen.getByRole('link', { name: 'Files' })).toHaveAttribute('aria-current', 'page')
+    side('#/workers/laptop/repos/api/files/')
+    expect(screen.getAllByRole('link', { name: 'Workers' }).at(-1)).toHaveAttribute('aria-current', 'page')
+  })
+
   it('keeps them folded away on another page, and in the icon rail', () => {
     side('#/board')
     expect(screen.queryByRole('list', { name: 'Settings pages' })).toBeNull()

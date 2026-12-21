@@ -39,6 +39,8 @@ export interface RepoRef {
   name: string
   workspace?: string
   state: string
+  remote?: string
+  open_lanes?: number
 }
 
 /** Where to read: the repo by name, on this daemon or a worker. */
@@ -98,6 +100,85 @@ export const listDir = (worker: string | undefined, repoId: number, path: string
 
 export const readFile = (worker: string | undefined, repoId: number, path: string, at: At) =>
   read<FileRead>(worker, `repos/${repoId}/file?${query(path, at)}`)
+
+/** A commit as the history reads give it. */
+export interface CommitInfo {
+  commit: string
+  author: string
+  date: string
+  subject: string
+}
+
+export interface FileHistory extends Source {
+  path: string
+  commits: CommitInfo[]
+  more?: boolean
+}
+
+export interface DirCommits extends Source {
+  path: string
+  entries: Record<string, CommitInfo>
+  partial?: boolean
+}
+
+export interface RefInfo {
+  name: string
+  kind: 'remote' | 'branch' | 'tag'
+  commit: string
+  date?: string
+}
+
+export interface RefList extends Source {
+  remote: RefInfo[]
+  branches: RefInfo[]
+  tags: RefInfo[]
+  more?: string[]
+}
+
+export interface SearchHit {
+  path: string
+  line: number
+  text: string
+  cut?: boolean
+}
+
+export interface FileSearch extends Source {
+  pattern: string
+  path?: string
+  hits: SearchHit[]
+  more?: boolean
+}
+
+/** The commits that touched `path` ("" the whole repo), newest first. */
+export const listCommits = (worker: string | undefined, repoId: number, path: string, at: At, max = 0) =>
+  read<FileHistory>(worker, `repos/${repoId}/commits?${query(path, at)}${max ? `&max=${max}` : ''}`).then((h) => ({ ...h, commits: Array.isArray(h.commits) ? h.commits : [] }))
+
+/** The last commit of each entry of the directory `path`. */
+export const lastCommits = (worker: string | undefined, repoId: number, path: string, at: At) =>
+  read<DirCommits>(worker, `repos/${repoId}/last-commits?${query(path, at)}`).then((d) => ({ ...d, entries: d.entries && typeof d.entries === 'object' ? d.entries : {} }))
+
+/** The repo's branches on origin, local branches and tags. */
+export const listRefs = (worker: string | undefined, repoId: number, at: At) =>
+  read<RefList>(worker, `repos/${repoId}/refs?${query('', at)}`).then((r) => ({
+    ...r,
+    remote: Array.isArray(r.remote) ? r.remote : [],
+    branches: Array.isArray(r.branches) ? r.branches : [],
+    tags: Array.isArray(r.tags) ? r.tags : [],
+  }))
+
+/** The lines of the repo's text files under `path` that hold `pattern`, a fixed string, in any case. */
+export const searchRepo = (worker: string | undefined, repoId: number, path: string, at: At, pattern: string) =>
+  read<FileSearch>(worker, `repos/${repoId}/search?${query(path, at)}&${qs({ q: pattern, icase: '1' })}`).then((s) => ({ ...s, hits: Array.isArray(s.hits) ? s.hits : [] }))
+
+/**
+ * A read the daemon or worker does not serve, because its version is older than the read:
+ * a worker refuses a path it does not know over its link (403), and a daemon's router
+ * answers one it has no route for with 404 or 405.
+ */
+export function isUnsupported(e: unknown): boolean {
+  if (!(e instanceof FilesError)) return false
+  return e.status === 501 || (e.status === 403 && /does not serve/.test(e.message)) || ((e.status === 404 || e.status === 405) && /page not found|method not allowed/i.test(e.message))
+}
 
 /** A file read refused because the path is a directory: the page lists it instead. */
 export const isDirectoryRefusal = (e: unknown) => e instanceof FilesError && e.status === 400 && /is a directory/.test(e.message)
