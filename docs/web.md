@@ -2,7 +2,8 @@
 
 Status: **implemented** for approving a lane's merge request and for attaching files to a chat message; the rest of the web UI is
 described in [web-chat.md](web-chat.md), [web-groups.md](web-groups.md),
-[web-settings.md](web-settings.md) and [web-daemon-status.md](web-daemon-status.md).
+[web-settings.md](web-settings.md) and [web-daemon-status.md](web-daemon-status.md). Reading
+a repo's files, with markdown rendered, is in [repo-files.md](repo-files.md#web-ui).
 
 ## Settings
 

@@ -174,7 +174,16 @@ export function GroupPage({ name }: { name: string | null }) {
     <div className="page sh-group-page">
       <header className="page-head">
         <h1>{title}</h1>
-        <span className="page-head-repos">{data.repos.length === 0 ? 'no repos' : data.repos.join(', ')}</span>
+        <span className="page-head-repos">
+          {data.repos.length === 0
+            ? 'no repos'
+            : data.repos.map((r, i) => (
+                <span key={r}>
+                  {i > 0 && ', '}
+                  <a href={href.repoFiles({ repo: r })} title={`Read ${r}’s files`}>{r}</a>
+                </span>
+              ))}
+        </span>
         <div className="page-actions">
           <span className="group-spend">
             <BudgetMeter budget={data.budget} today={data.spend_today} /> · <a href={href.usage()}>Usage detail</a>

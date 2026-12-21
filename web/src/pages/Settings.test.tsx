@@ -440,6 +440,20 @@ describe('SettingsPage workers', () => {
     expect(seen.some((s) => s.path === '/v1/cluster')).toBe(false)
   })
 
+  it('stages a primary worker for reading repos, shows it was none, and previews the change', async () => {
+    const seen = daemon(doc({ effective: effective('controller') }), (m, p, body) =>
+      p === '/v1/config/preview' ? diffOf(`+  primary_worker: ${String(body?.ops[0]?.value)}\n`) : list(m, p),
+    )
+    const user = userEvent.setup()
+    render(<SettingsPage section="workers" />)
+    const field = await screen.findByRole('textbox', { name: 'Primary worker' })
+    await user.type(field, 'work')
+    expect(screen.getByText('Not saved · was none')).toBeInTheDocument()
+    expect(await previewed(seen)).toEqual([{ path: ['cluster', 'primary_worker'], value: 'work' }])
+    await user.clear(field)
+    expect(screen.queryByText('Not saved · was none')).toBeNull()
+  })
+
   it('still lists workers when the role is the old name, hub', async () => {
     daemon(doc({ effective: effective('hub') }), list)
     render(<SettingsPage section="workers" />)

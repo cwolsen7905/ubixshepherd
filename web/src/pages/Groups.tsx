@@ -39,7 +39,7 @@ export function WorkerHeld({ repos }: { repos: GroupWorkerRepo[] }) {
     <ul className="sh-group-repos" aria-label="Repos on workers" data-component="WorkerHeld">
       {repos.map((r) => (
         <li key={`${r.worker}#${r.origin}#${r.name}`} title={r.origin}>
-          <code>{r.name}</code> <WorkerChip worker={r.worker} now={0} />
+          <a href={href.repoFiles({ repo: r.name, worker: r.worker })} title={`Read ${r.name}’s files on ${r.worker}`}><code>{r.name}</code></a> <WorkerChip worker={r.worker} now={0} />
         </li>
       ))}
     </ul>
@@ -135,7 +135,7 @@ export function GroupsPage() {
                     <ul className="sh-group-repos" aria-label="Repos">
                       {p.repos.map((r) => (
                         <li key={r}>
-                          <code>{r}</code> <span className="sh-group-rule">{mergeRule(doc, r)}</span>
+                          <a href={href.repoFiles({ repo: r })} title={`Read ${r}’s files`}><code>{r}</code></a> <span className="sh-group-rule">{mergeRule(doc, r)}</span>
                         </li>
                       ))}
                     </ul>
