@@ -515,7 +515,7 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name: "repo_cat",
-			Description: "One file of a managed repo, read-only, as committed: its text, up to 512 KiB. A binary or larger file is named with its size, not shown. " +
+			Description: "One file of a managed repo, read-only, as committed: its text, up to 160 KiB. A binary or larger file is named with its size, not shown. " +
 				"Default: the repo's base branch as of its last fetch. lane=<name> reads that open lane's HEAD; ref=<branch|tag|commit> reads that instead. A symlink is not followed.",
 			InputSchema: obj(map[string]any{
 				"repo": propRepo,

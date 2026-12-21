@@ -14,7 +14,7 @@ protocol) is listed under **Interface changes** in the release that makes it.
 - **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
   `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
   repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,
-  or `--lane` for an open lane's HEAD. Text is shown up to 512 KiB; a binary or larger file
+  or `--lane` for an open lane's HEAD. Text is shown up to 160 KiB; a binary or larger file
   is named with its size. Paths are repo-relative with no `..`, refs are plain names,
   and a symlink is listed but never followed. Both work with `--worker`: a controller reads
   a worker's repos through its link, only in the caller's tenant. Interface changes:

@@ -60,8 +60,8 @@ compared.
   listed as one and never read through, whether it points inside the repo or out of it,
   and nothing below one is found. A submodule is listed, not entered.
 - Text is returned for a file of at most 160 KiB that is valid UTF-8 with no NUL byte.
-  The cap leaves room under what one answer through a worker's link may carry even with
-  worst-case Go JSON escaping and response metadata.
+  The cap keeps a file's text within one answer through a worker's link (1 MiB) even
+  when every byte is escaped as JSON, which can make it six times longer.
 - File contents are never written to the daemon's log.
 
 ## API

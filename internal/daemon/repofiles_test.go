@@ -197,3 +197,12 @@ func TestRepoFilesThroughTheLink(t *testing.T) {
 		t.Fatalf("the stale read in its own tenant: %d %+v", code, got)
 	}
 }
+
+// A file's text read through a worker always fits one link reply, however much JSON
+// escaping grows it: a byte is at most six once escaped (\u00XX), with room left for the
+// rest of the answer.
+func TestRepoFileTextFitsALinkReply(t *testing.T) {
+	if worst := 6*fold.MaxFileText + 16<<10; worst > api.MaxReplyBody {
+		t.Fatalf("a %d-byte file escapes to up to %d bytes, over the link's %d", fold.MaxFileText, worst, api.MaxReplyBody)
+	}
+}
