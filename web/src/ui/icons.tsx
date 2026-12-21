@@ -88,6 +88,13 @@ const PATHS = {
     </>
   ),
   status: <path d="M1.5 8.5h3l1.75-4.5 3.5 8 1.75-3.5h3" />,
+  workers: (
+    <>
+      <rect x="2.5" y="2.5" width="11" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="11" height="4.5" rx="1" />
+      <path d="M5 4.75h.01M5 11.25h.01" />
+    </>
+  ),
   search: (
     <>
       <circle cx="7" cy="7" r="4.5" />

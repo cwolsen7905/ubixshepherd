@@ -20,7 +20,7 @@ export type TimelineRange = 'today' | '24h' | 'week'
 export type Open = { kind: string; id: number; tab?: string; full?: boolean; worker?: string }
 
 /** The kinds the inspector can hold. A bare unknown kind is ignored rather than shown. */
-export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo', 'signin'] as const
+export const OPEN_KINDS = ['decision', 'question', 'request', 'next', 'lane', 'run', 'topic', 'artifact', 'mr', 'repo', 'signin', 'worker'] as const
 
 /**
  * The Sign in panel for an agent CLI: `open=signin:1/claude`. The id is always 1 (an agent has
@@ -70,6 +70,9 @@ type Page =
   | { page: 'settings'; section: SettingsSection; scope?: string }
   | { page: 'lane'; id: number }
   | { page: 'log'; run: number }
+  /** The controller's workers, and one worker's page. */
+  | { page: 'workers' }
+  | { page: 'worker'; name: string }
   /** A worker's lane and a worker's run, by the worker's own ids. */
   | { page: 'worker-lane'; worker: string; id: number }
   | { page: 'worker-log'; worker: string; run: number }
@@ -85,8 +88,8 @@ export function parseOpen(v: string | null | undefined): Open | undefined {
   if (!m || !(OPEN_KINDS as readonly string[]).includes(m[1] as string)) return undefined
   const id = Number(m[2])
   if (!Number.isSafeInteger(id) || id <= 0) return undefined
-  // A repo is opened only on a worker, to open a lane there.
-  if (m[1] === 'repo' && !m[3]) return undefined
+  // A repo is opened only on a worker, to open a lane there; a worker is named by its own name.
+  if ((m[1] === 'repo' || m[1] === 'worker') && !m[3]) return undefined
   return { kind: m[1] as string, id, ...(m[3] ? { worker: m[3] } : {}), ...(m[4] ? { tab: m[4] } : {}), ...(m[5] ? { full: true } : {}) }
 }
 
@@ -251,6 +254,9 @@ function parsePage(hash: string): Page {
   if (m) return { page: 'lane', id: Number(m[1]) }
   m = /^\/runs\/(\d+)\/log$/.exec(path)
   if (m) return { page: 'log', run: Number(m[1]) }
+  if (path === '/workers') return { page: 'workers' }
+  m = /^\/workers\/([^/]+)$/.exec(path)
+  if (m && WORKER_NAME.test(m[1] as string)) return { page: 'worker', name: m[1] as string }
   m = /^\/workers\/([^/]+)\/(lanes|runs)\/(\d+)(\/log)?$/.exec(path)
   if (m && WORKER_NAME.test(m[1] as string) && Number(m[3]) > 0 && (m[2] === 'lanes') === !m[4]) {
     return m[2] === 'lanes' ? { page: 'worker-lane', worker: m[1] as string, id: Number(m[3]) } : { page: 'worker-log', worker: m[1] as string, run: Number(m[3]) }
@@ -320,6 +326,8 @@ export const href = {
   settingsPage: (section: SettingsSection, scope?: string) => (scope ? `#/settings/${section}?scope=${encodeURIComponent(scope)}` : `#/settings/${section}`),
   lane: (id: number) => `#/lanes/${id}`,
   log: (run: number) => `#/runs/${run}/log`,
+  workers: () => '#/workers',
+  worker: (name: string) => `#/workers/${name}`,
   /** A worker's lane and run pages: the id is the worker's own. */
   workerLane: (worker: string, id: number) => `#/workers/${worker}/lanes/${id}`,
   workerLog: (worker: string, run: number) => `#/workers/${worker}/runs/${run}/log`,

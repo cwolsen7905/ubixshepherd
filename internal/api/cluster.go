@@ -151,7 +151,30 @@ type ClusterWorker struct {
 	// with: the link is refused until the person confirms it.
 	PendingID   string    `json:"pending_id,omitempty"`
 	CodeExpires time.Time `json:"code_expires,omitempty"`
+	// History is the worker's recent links and drops, newest first, as the controller saw
+	// them since it started: at most MaxLinkHistory, kept in memory only.
+	History []LinkEvent `json:"history,omitempty"`
 }
+
+// MaxLinkHistory is how many link events the controller keeps per worker.
+const MaxLinkHistory = 20
+
+// LinkEvent is a worker's link coming up or going down, at the controller.
+type LinkEvent struct {
+	At time.Time `json:"at"`
+	// Kind is LinkUp or LinkDown.
+	Kind string `json:"kind"`
+	// Version is the worker's version, on a link coming up.
+	Version string `json:"version,omitempty"`
+	// Why is why a link went down, in the controller's words.
+	Why string `json:"why,omitempty"`
+}
+
+// The kinds of a LinkEvent.
+const (
+	LinkUp   = "linked"
+	LinkDown = "dropped"
+)
 
 // ClusterLink is a worker's link to its controller.
 type ClusterLink struct {

@@ -57,7 +57,7 @@
 .inspector-scrim { position: fixed; inset: 0; z-index: 39; background: rgb(0 0 0 / 0.35); }
 
 .inspector-head { display: flex; align-items: center; gap: var(--s-2); padding: 10px var(--s-4); border-bottom: 1px solid var(--rule); font-size: var(--t-xs); color: var(--faint); }
-.inspector-head h2 { margin: 0; font-size: inherit; font-weight: 600; color: var(--ink); text-transform: capitalize; }
+.inspector-head h2 { margin: 0; font-size: inherit; font-weight: 600; color: var(--ink); }
 /* The title chip. Focus lands on it on open so keyboards know where they are, but it is not a
    control: no ring is drawn around it, in any browser or mode. */
 .inspector-chip { padding: 1px var(--s-2); border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--sheet); white-space: nowrap; }

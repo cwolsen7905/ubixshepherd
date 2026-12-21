@@ -23,6 +23,8 @@ export function routeName(r: Route): string {
     case 'status': return 'Status'
     case 'lane': return `Lane ${r.id}`
     case 'log': return `Run ${r.run}`
+    case 'workers': return 'Workers'
+    case 'worker': return r.name
     case 'worker-lane': return `Lane ${r.id} on ${r.worker}`
     case 'worker-log': return `Run ${r.run} on ${r.worker}`
     case 'missing': return 'Board'

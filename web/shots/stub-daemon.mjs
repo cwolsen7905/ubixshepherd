@@ -769,17 +769,20 @@ function workerData(name) {
   const run = (id, lane, state, mins, prompt, agent = 'claude') => ({
     id, lane_id: lane.id, agent, model: agent === 'claude' ? 'anthropic/claude-sonnet-5-5' : '', prompt, state, log: '', start_sha: 'a1b2c3d', commits: state === 'running' ? 1 : 2,
     started: ago(mins), ...(state === 'running' ? {} : { ended: ago(Math.max(1, mins - 12)) }), lane: lane.name, repo: 'acme-api', worktree: lane.worktree,
+    cost_usd: Math.round(mins * 4) / 100,
   })
   const runs = off
     ? [run(7, lanes[0], 'succeeded', 200, 'Write the Linux install steps')]
-    : [run(201, lanes[0], 'running', 6, 'Fix the flaky login test: it races the session store'), run(199, lanes[1], 'succeeded', 55, 'Export the orders table as CSV', 'copilot')]
+    : [run(201, lanes[0], 'running', 6, 'Fix the flaky login test: it races the session store'), run(199, lanes[1], 'succeeded', 55, 'Export the orders table as CSV', 'copilot'), run(196, lanes[0], 'failed', 95, 'Reproduce the flaky login test'), run(190, lanes[1], 'succeeded', 260, 'Plan the orders export')]
   const decisions = off ? [] : [{ id: 5, run_id: 199, question: 'Should the CSV export include cancelled orders?', options: ['Leave them out', 'Include them, marked cancelled'], recommendation: 'Leave them out', why: 'The finance report counts only fulfilled orders.', state: 'open', created: ago(20), agent: 'copilot', lane: lanes[1].name, repo: 'acme-api' }]
   const workspaces = [{ id: 1, name: 'work', path: '/Users/me/work', created: ago(30 * 24 * 60), repos: [{ id: 1, workspace_id: 1, name: 'acme-api', path: '/Users/me/work/acme-api', remote: W_REMOTE, created: ago(30 * 24 * 60) }] }]
   return { lanes, runs, decisions, workspaces }
 }
 const workersList = () => [
-  { name: 'laptop', daemon_id: '3a9d0c2e-laptop', enrolled: true, online: true, since: ago(120), version: '0.9.0', api_level: 1, capabilities: ['status', 'repos', 'read', 'act'], runs_going: 1, waiting: 1, tenant: 'default', owner: 'alice', agents: ['claude', 'copilot'], repos: [{ origin: 'git.example/acme/acme-api', name: 'acme-api' }] },
-  { name: 'home', daemon_id: '71be44aa-home', enrolled: true, online: false, since: ago(120), runs_going: 0, waiting: 0, tenant: 'default', owner: 'alice' },
+  { name: 'laptop', daemon_id: '3a9d0c2e-laptop', enrolled: true, online: true, since: ago(120), version: '0.9.0', api_level: 1, capabilities: ['status', 'repos', 'read', 'act'], runs_going: 1, waiting: 1, tenant: 'default', owner: 'alice', agents: ['claude', 'copilot'], repos: [{ origin: 'git.example/acme/acme-api', name: 'acme-api' }],
+    history: [{ at: ago(120), kind: 'linked', version: '0.9.0' }, { at: ago(124), kind: 'dropped', why: 'the worker stopped answering pings' }, { at: ago(26 * 60), kind: 'linked', version: '0.9.0' }] },
+  { name: 'home', daemon_id: '71be44aa-home', enrolled: true, online: false, since: ago(120), version: '0.8.2', runs_going: 0, waiting: 0, tenant: 'default', owner: 'alice',
+    history: [{ at: ago(120), kind: 'dropped', why: "the worker's connection ended: dropped" }, { at: ago(9 * 60), kind: 'linked', version: '0.8.2' }] },
 ]
 function clusterRoute(req, res, u, p) {
   if (p === '/v1/cluster') return json(res, WORKERS ? { role: 'controller', daemon_id: '6f1c2e0a-ctl', workers: workersList() } : { role: 'alone', daemon_id: '6f1c2e0a-ctl' }), true
@@ -809,6 +812,11 @@ function clusterRoute(req, res, u, p) {
   if ((r = /^runs\/(\d+)$/.exec(rest))) return wrap(d.runs.find((x) => x.id === +r[1]) ?? d.runs[0]), true
   if (rest === 'decisions') return wrap(d.decisions), true
   if (rest === 'requests') return wrap([]), true
+  if (rest === 'agents/signin') {
+    return wrap({ agents: [
+      { agent: 'claude', label: 'Claude Code', machine: name, kinds: { api_key: 'API key', oauth_token: 'token from claude setup-token' }, tenant: { kind: 'oauth_token', set: ago(3 * 24 * 60) } },
+    ] }), true
+  }
   return json(res, { error: `no stub for ${rest}` }, 403), true
 }
 
