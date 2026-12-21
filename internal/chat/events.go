@@ -42,6 +42,8 @@ var eventMarks = map[string]eventMark{
 	api.EventReport:           {"»", toneMuted},
 	api.EventDecisionAsked:    {"?", toneWarn},
 	api.EventDecisionAnswer:   {"↳", toneMuted},
+	api.EventQuestionAsked:    {"¿", toneWarn},
+	api.EventQuestionAnswer:   {"↲", toneMuted},
 	api.EventRequest:          {"⇄", toneMuted},
 	api.EventRequestAttention: {"!", toneWarn},
 	api.EventMR:               {"◆", toneAccent},

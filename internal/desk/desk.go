@@ -683,6 +683,8 @@ func (d *Desk) run(t turn) {
 	defer o.Tokens.RevokeToken(tok)
 
 	var partial strings.Builder
+	// replies are the desk's messages in this turn, for the question its last one asks.
+	var replies []string
 	produced, signedOut := false, false
 	tokens, total := 0, 0.0
 	var stats *store.Usage
@@ -712,6 +714,9 @@ func (d *Desk) run(t turn) {
 		}
 		partial.Reset()
 		produced = true
+		if l.Kind == store.DeskAssistant {
+			replies = append(replies, l.Text)
+		}
 		add(l.Kind, redact.String(l.Text))
 	}
 	model := o.Model(bg)
@@ -731,6 +736,7 @@ func (d *Desk) run(t turn) {
 	if rest := strings.TrimSpace(partial.String()); rest != "" && !signedOut {
 		// The stream ended without the whole reply: keep what came.
 		add(store.DeskAssistant, redact.String(rest))
+		replies = append(replies, rest)
 		produced = true
 	}
 	if stats != nil {
@@ -758,6 +764,10 @@ func (d *Desk) run(t turn) {
 		add(store.DeskError, "the desk: "+redact.String(err.Error()))
 		end("failed")
 	default:
+		// A reply that asks the person something is a question in Waiting on you, even
+		// when the desk forgot question_open: recorded before the turn is seen to end, so
+		// a client reading the questions at the end finds it.
+		d.recordAsked(bg, t, replies)
 		// The agent has exited: rotate before the turn is seen to end, so the next turn
 		// finds the session already ended.
 		if why := rotateWhy(o.Config().Desk, tokens, total); why != "" {

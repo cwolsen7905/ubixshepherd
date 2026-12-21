@@ -34,7 +34,7 @@ func TestPipelineStatus(t *testing.T) {
 func TestEventKindIsClosed(t *testing.T) {
 	valid := map[string]bool{}
 	for _, e := range []string{EventLaneOpened, EventLaneClosed, EventRunStarted, EventRunEnded, EventReport,
-		EventDecisionAsked, EventDecisionAnswer, EventRequest, EventRequestAttention, EventMR,
+		EventDecisionAsked, EventDecisionAnswer, EventQuestionAsked, EventQuestionAnswer, EventRequest, EventRequestAttention, EventMR,
 		EventRunPassed, EventRunFailed, EventRunInterrupted, EventRunQuota, EventCommit, EventGate,
 		EventPipeline, EventBudget, EventTag, EventRelease, EventPlan, EventMRApprove, EventArtifact, EventChecksApproved, EventChecksReleased, EventConfig, EventDeskRotated, EventKeepGoing, EventCrook, EventInfo} {
 		valid[e] = true

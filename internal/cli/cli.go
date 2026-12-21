@@ -108,7 +108,7 @@ func commands() []command {
 		{"topic", "The matters the front desk's thread is about: name them, tie work to them, clear what is settled",
 			"shepherd topic [list] [--all] [--json] | show <id|title> | new \"title\" [--summary S] [--lane L|--item N|...] | set <id|title> --turn T|--feed F|--item N|--lane L|--run R|--decision D|--request Q [--summary S] | rename <id> \"title\" | merge <id> <into> | move <id> --lane L|... | clear <id|title> | reopen <id|title>", runTopic},
 		{"question", "What the front desk asked you, tracked until answered or skipped",
-			"shepherd question [list] [--all] [--json] | open \"text\" [--turn T] [--topic N] | answer <id> | skip <id>", runQuestion},
+			"shepherd question [list] [--all] [--json] | open \"text\" [--option O]... [--recommendation R] [--turn T] [--topic N] | answer <id> | skip <id>", runQuestion},
 		{"links", "Clickable forge URLs for merge requests, review threads, pipelines and jobs",
 			"shepherd links thread <mr_iid> <discussion_id> | mr <iid> | pipeline <id> | job <id> [--repo R]", runLinks},
 		{"desk", "The front desk's conversation log: one line per turn, to study what was signal and what was noise",

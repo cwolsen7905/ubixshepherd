@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -146,12 +147,21 @@ func (s *Server) openQuestion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if len(req.Options) > store.MaxQuestionOptions {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("a question takes at most %d options, not %d", store.MaxQuestionOptions, len(req.Options)))
+		return
+	}
+	opts := make([]string, len(req.Options))
+	for i, o := range req.Options {
+		opts[i] = redact.String(o)
+	}
 	q, err := s.db(ctx).AddQuestion(ctx, store.Question{WorkspaceID: d.Workspace().ID, Turn: turn, TopicID: topic, Text: req.Text,
-		Repo: repo, LaneID: req.LaneID, NextID: req.NextID})
+		Repo: repo, LaneID: req.LaneID, NextID: req.NextID, Options: opts, Recommendation: redact.String(req.Recommendation)})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	s.feedQuestion(ctx, store.FeedQuestion, api.QuestionAskedLine(q), q.ID)
 	writeJSON(w, http.StatusCreated, q)
 }
 
@@ -200,7 +210,7 @@ func (s *Server) answerQuestion(w http.ResponseWriter, r *http.Request) {
 		// The turn in progress is the person's reply: the desk cannot name another.
 		req.AnsweredTurn = p.Turn
 	}
-	c, err := s.db(ctx).CloseQuestion(ctx, q.ID, store.QuestionAnswered, req.AnsweredTurn)
+	c, err := s.db(ctx).CloseQuestion(ctx, q.ID, store.QuestionAnswered, req.AnsweredTurn, s.personsWords(ctx, q.WorkspaceID, req.AnsweredTurn))
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, http.StatusConflict, err)
 		return
@@ -209,6 +219,7 @@ func (s *Server) answerQuestion(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.feedQuestion(ctx, store.FeedQuestionClosed, api.QuestionClosedLine(c), c.ID)
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -224,7 +235,7 @@ func (s *Server) skipQuestion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, errQuestionNotPersons)
 		return
 	}
-	c, err := s.db(ctx).CloseQuestion(ctx, q.ID, store.QuestionSkipped, 0)
+	c, err := s.db(ctx).CloseQuestion(ctx, q.ID, store.QuestionSkipped, 0, "")
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, http.StatusConflict, err)
 		return
@@ -233,6 +244,7 @@ func (s *Server) skipQuestion(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.feedQuestion(ctx, store.FeedQuestionClosed, api.QuestionClosedLine(c), c.ID)
 	// The skip is recorded in the thread and told to the desk at its next turn.
 	if wss, err := s.db(ctx).Workspaces(ctx); err == nil {
 		for _, ws := range wss {
@@ -249,6 +261,27 @@ func (s *Server) skipQuestion(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+// feedQuestion records a question asked or closed in the feed, for History. A failure is
+// logged: the question itself is already stored.
+func (s *Server) feedQuestion(ctx context.Context, kind, text string, id int64) {
+	if err := s.db(ctx).AddFeed(context.WithoutCancel(ctx), kind, redact.String(text), id); err != nil {
+		s.Log.Warn("record a desk question in the feed", "question", id, "err", err)
+	}
+}
+
+// personsWords is the message the person sent to start a desk turn, for the answer a
+// question marked answered by that turn records; "" when it cannot be read.
+func (s *Server) personsWords(ctx context.Context, workspace, turn int64) string {
+	if turn <= 0 {
+		return ""
+	}
+	evs, err := s.db(ctx).DeskEvents(ctx, workspace, turn-1, 1)
+	if err != nil || len(evs) == 0 || evs[0].Seq != turn || evs[0].Kind != store.DeskUser {
+		return ""
+	}
+	return redact.String(evs[0].Text)
 }
 
 // keyedMutex is a mutex per key, held only while a key is in use.

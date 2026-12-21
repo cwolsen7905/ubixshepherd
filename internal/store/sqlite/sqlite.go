@@ -759,6 +759,14 @@ var migrations = []string{
 	ALTER TABLE requests RENAME COLUMN project TO to_group;
 	ALTER TABLE requests RENAME COLUMN from_project TO from_group;
 	CREATE INDEX requests_group ON requests (to_group) WHERE to_group IS NOT NULL;`,
+	// A desk question shaped like a decision: the options the person can pick (a JSON
+	// array) and the desk's recommendation; the person's answer in their words; and
+	// whether Shepherd recorded it from the reply's "Needs you" section because the desk
+	// did not (docs/desk-questions.md).
+	`ALTER TABLE desk_questions ADD COLUMN options        TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE desk_questions ADD COLUMN recommendation TEXT NOT NULL DEFAULT '';
+	ALTER TABLE desk_questions ADD COLUMN answer         TEXT NOT NULL DEFAULT '';
+	ALTER TABLE desk_questions ADD COLUMN auto           INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // DB is a SQLite-backed store.Store.

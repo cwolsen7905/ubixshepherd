@@ -671,7 +671,7 @@ var leakProbes = map[string]func(*testing.T, context.Context, store.Store, leakW
 		refused(t, "AddQuestion", err, store.ErrNotFound)
 	},
 	"CloseQuestion": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
-		_, err := a.CloseQuestion(c, b.question, store.QuestionAnswered, 1)
+		_, err := a.CloseQuestion(c, b.question, store.QuestionAnswered, 1, "")
 		refused(t, "CloseQuestion", err, store.ErrNotFound)
 	},
 	"SetQuestionState": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {

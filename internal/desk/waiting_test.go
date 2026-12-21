@@ -21,7 +21,7 @@ func TestDigestEndsWithTheWaitingLineAsContext(t *testing.T) {
 }
 
 func TestBriefTracksQuestions(t *testing.T) {
-	for _, want := range []string{"question_open", "question_answer", "plainly covers it", "never mark one answered on a guess"} {
+	for _, want := range []string{"question_open", "question_answer", "plainly covers it", "never mark one answered on a guess", "options", "your recommendation", "Shepherd records one"} {
 		if !strings.Contains(Brief, want) {
 			t.Errorf("Brief lacks %q", want)
 		}

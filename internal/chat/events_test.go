@@ -12,7 +12,7 @@ import (
 
 var allEvents = []string{
 	api.EventLaneOpened, api.EventLaneClosed, api.EventRunStarted, api.EventRunEnded, api.EventReport,
-	api.EventDecisionAsked, api.EventDecisionAnswer, api.EventRequest, api.EventRequestAttention,
+	api.EventDecisionAsked, api.EventDecisionAnswer, api.EventQuestionAsked, api.EventQuestionAnswer, api.EventRequest, api.EventRequestAttention,
 	api.EventMR, api.EventPipeline, api.EventBudget, api.EventTag, api.EventRelease, api.EventPlan, api.EventMRApprove, api.EventConfig, api.EventKeepGoing, api.EventCrook, api.EventInfo,
 	kindRunPassed, kindRunFailed, kindRunInterrupted, kindRunQuota, kindCommit, kindGate, kindDeskRotated,
 }

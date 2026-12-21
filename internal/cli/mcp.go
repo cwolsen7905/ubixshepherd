@@ -849,12 +849,15 @@ func mcpTools() []mcpTool {
 		{
 			Name: "question_open",
 			Description: "Mark a question you are asking the person in this reply, so it waits in their \"Waiting on you\" list until they answer it. Call it whenever your reply asks them something that needs their answer, with the question in one or two sentences as you asked it. " +
+				"When there is a real choice, give the options and your recommendation, as for a decision: the person sees numbered options with yours marked, and can still write their own answer. " +
 				"Do not call it for rhetorical questions or for an agent's decision (decision_list already holds those). One call per question.",
 			InputSchema: obj(map[string]any{
-				"text":  map[string]any{"type": "string", "description": "The question, as you asked it."},
-				"topic": map[string]any{"type": "integer", "description": "The topic it belongs to; the turn's topic by default."},
-				"lane":  map[string]any{"type": "integer", "description": "Optional: the id of the lane the question is about."},
-				"item":  map[string]any{"type": "integer", "description": "Optional: the id of the next-up item the question is about."},
+				"text":           map[string]any{"type": "string", "description": "The question, as you asked it."},
+				"options":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional: short phrases the person can pick, one line each."},
+				"recommendation": map[string]any{"type": "string", "description": "Optional: the option you recommend, word for word, so it is marked; say why in the reply."},
+				"topic":          map[string]any{"type": "integer", "description": "The topic it belongs to; the turn's topic by default."},
+				"lane":           map[string]any{"type": "integer", "description": "Optional: the id of the lane the question is about."},
+				"item":           map[string]any{"type": "integer", "description": "Optional: the id of the next-up item the question is about."},
 			}, "text"),
 			args: func(a map[string]any) ([]string, error) {
 				t := str(a, "text")
@@ -862,6 +865,18 @@ func mcpTools() []mcpTool {
 					return nil, fmt.Errorf("text is required")
 				}
 				out := []string{"question", "open", t}
+				if raw, ok := a["options"]; ok && raw != nil {
+					opts, err := strs(a, "options")
+					if err != nil {
+						return nil, err
+					}
+					for _, o := range opts {
+						out = append(out, "--option", o)
+					}
+				}
+				if r := str(a, "recommendation"); r != "" {
+					out = append(out, "--recommendation", r)
+				}
 				if v, ok := a["topic"].(float64); ok && v > 0 {
 					out = append(out, "--topic", fmt.Sprint(int64(v)))
 				}

@@ -562,12 +562,14 @@ const (
 	FeedSession        = "session"
 	FeedPipeline       = "pipeline" // the forge's pipeline only
 	FeedRelease        = "release"
-	FeedMRApprove      = "mr_approve"      // the person approved a merge request from the web
-	FeedPlan           = "plan"            // a next-up item added, approved, deferred, dropped or done
-	FeedArtifact       = "artifact"        // a run produced a file to read, or a new version of one
-	FeedMuster         = "muster"          // the upkeep pass tidied something, or raised it to tidy
-	FeedChecksApproved = "checks_approved" // the person approved check files
-	FeedChecksReleased = "checks_released" // the person released approved check files
+	FeedMRApprove      = "mr_approve"        // the person approved a merge request from the web
+	FeedPlan           = "plan"              // a next-up item added, approved, deferred, dropped or done
+	FeedArtifact       = "artifact"          // a run produced a file to read, or a new version of one
+	FeedMuster         = "muster"            // the upkeep pass tidied something, or raised it to tidy
+	FeedChecksApproved = "checks_approved"   // the person approved check files
+	FeedChecksReleased = "checks_released"   // the person released approved check files
+	FeedQuestion       = "question_asked"    // the front desk asked the person a question (Ref is the question)
+	FeedQuestionClosed = "question_answered" // the person answered or skipped a desk question
 )
 
 // FeedItem is one thing that happened across the swarm, as a line for the person's
@@ -1064,8 +1066,9 @@ type Store interface {
 	// first; workspaceID 0 is every workspace.
 	Questions(ctx context.Context, workspaceID int64, state string) ([]Question, error)
 	// CloseQuestion moves an open question to answered or skipped. answeredTurn is the
-	// person's turn that answered it (0 for a skip). ErrConflict when it is not open.
-	CloseQuestion(ctx context.Context, id int64, state string, answeredTurn int64) (Question, error)
+	// person's turn that answered it (0 for a skip), answer their words ("" when not
+	// known). ErrConflict when it is not open.
+	CloseQuestion(ctx context.Context, id int64, state string, answeredTurn int64, answer string) (Question, error)
 
 	// SpendRollup splits the spend of the days from to to inclusive ("2006-01-02") by repo,
 	// the desk and the rest.

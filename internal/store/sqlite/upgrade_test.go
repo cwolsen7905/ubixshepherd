@@ -95,6 +95,9 @@ var upgradeSeeds = []upgradeSeed{
 		`INSERT INTO topics (title, source, created, updated) VALUES ('t', 'person', '2026-03-02T00:00:00Z', '2026-03-02T00:00:00Z')`,
 		`INSERT INTO topic_links (topic_id, kind, ref, by, created) VALUES (1, 'lane', 'live', 'person', '2026-03-02T00:00:00Z')`,
 	}},
+	{29, []string{
+		`INSERT INTO desk_questions (workspace_id, turn, text, state, created) VALUES (1, 4, 'ship it?', 'open', '2026-03-01T00:00:00Z')`,
+	}},
 	{37, []string{
 		`INSERT INTO check_files (repo_id, path, blob, base_commit, approved, approved_by) VALUES (1, 't/a_test.go', 'b1', 'c1', '2026-03-03T00:00:00Z', 'person (cli)')`,
 	}},
@@ -144,6 +147,9 @@ var upgradeChecks = []upgradeCheck{
 	{25, `SELECT on_ || '|' || by || '|' || since || '|' || cap_usd || '|' || max_runs FROM keep_going WHERE workspace_id = 1`, `1|me||0.0|0`},
 	{26, `SELECT t.title || '|' || t.status || '|' || t.summary || '|' || t.cleared_at || '|' || t.merged_into || '|' || l.kind || '|' || l.ref FROM topics t JOIN topic_links l ON l.topic_id = t.id`,
 		`t|open|||0|lane|live`},
+	// a desk question gains what is about, then a decision's shape
+	{29, `SELECT text || '|' || state || '|' || repo || '|' || lane_id || '|' || next_id || '|' || options || '|' || recommendation || '|' || answer || '|' || auto FROM desk_questions WHERE id = 1`,
+		`ship it?|open||0|0|[]|||0`},
 	{37, `SELECT path || '|' || blob || '|' || base_commit || '|' || item_id || '|' || set_name || '|' || approved_by || '|' || released || '|' || release_why FROM check_files WHERE id = 1`,
 		`t/a_test.go|b1|c1|0||person (cli)||`},
 }
@@ -295,11 +301,11 @@ func TestUpgradeFromOlderSchemas(t *testing.T) {
 				t.Errorf("Lanes after upgrade: %v", err)
 			}
 			// The desk_questions table (the newest migration) takes and closes a row.
-			q, err := again.AddQuestion(ctx, store.Question{WorkspaceID: 1, Turn: 7, Text: "which way?"})
+			q, err := again.AddQuestion(ctx, store.Question{WorkspaceID: 1, Turn: 7, Text: "which way?", Options: []string{"left", "right"}, Recommendation: "left"})
 			if err != nil {
 				t.Fatalf("AddQuestion after upgrade: %v", err)
 			}
-			if _, err := again.CloseQuestion(ctx, q.ID, store.QuestionSkipped, 0); err != nil {
+			if _, err := again.CloseQuestion(ctx, q.ID, store.QuestionSkipped, 0, ""); err != nil {
 				t.Errorf("CloseQuestion after upgrade: %v", err)
 			}
 		})

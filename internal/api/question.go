@@ -39,6 +39,10 @@ type QuestionOpen struct {
 	LaneID int64  `json:"lane_id,omitempty"`
 	NextID int64  `json:"next_id,omitempty"`
 	Repo   string `json:"repo,omitempty"`
+	// Options are short phrases the person can pick, as a decision's; Recommendation is
+	// the desk's pick and why. Both optional.
+	Options        []string `json:"options,omitempty"`
+	Recommendation string   `json:"recommendation,omitempty"`
 }
 
 // QuestionAnswer is the body of POST /v1/questions/{id}/answer. AnsweredTurn is the
@@ -72,4 +76,41 @@ func (w *Waiting) AddQuestions(qs []store.Question) {
 	}
 	sort.SliceStable(w.Items, func(i, j int) bool { return w.Items[i].Since.Before(w.Items[j].Since) })
 	w.Seal()
+}
+
+// QuestionAskedLine is the feed's line for a question opened: its id (Q12), then the
+// question, then the options and recommendation when it has them.
+func QuestionAskedLine(q store.Question) string {
+	by := "the front desk asked"
+	if q.Auto {
+		by = "the front desk asked (recorded by Shepherd)"
+	}
+	line := fmt.Sprintf("Q%d %s: %s", q.ID, by, oneLine(q.Text, 300))
+	if len(q.Options) > 0 {
+		line += " Options: " + strings.Join(q.Options, "; ") + "."
+	}
+	if q.Recommendation != "" {
+		line += " Recommended: " + oneLine(q.Recommendation, 200)
+	}
+	return line
+}
+
+// QuestionClosedLine is the feed's line for a question answered or skipped.
+func QuestionClosedLine(q store.Question) string {
+	switch {
+	case q.State == store.QuestionSkipped:
+		return fmt.Sprintf("Q%d skipped without an answer: %s", q.ID, oneLine(q.Text, 200))
+	case q.Answer != "":
+		return fmt.Sprintf("Q%d answered: %s Answer: %s", q.ID, oneLine(q.Text, 200), oneLine(q.Answer, 300))
+	}
+	return fmt.Sprintf("Q%d answered: %s", q.ID, oneLine(q.Text, 200))
+}
+
+// oneLine is s on one line, cut to n characters.
+func oneLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n-1]) + "…"
+	}
+	return s
 }
