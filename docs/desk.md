@@ -78,6 +78,27 @@ in parts with its Read tool.
 MCP clients other than the desk get no cap of their own (only the general one that keeps
 the start and end of a very long log).
 
+## On a controller
+
+A controller has no checkouts: the person's repos live on its workers
+([cluster.md](cluster.md)). The desk's brief there says so, and never to suggest adding
+a repo to the controller's workspace. Its tools that read or act on a repo, a lane or a
+run (`lane_open`, `lane_run`, `lane_list`, `lane_diff`, `lane_close`, `lane_ship`,
+`repo_files`, `repo_cat`, `run_list`, `run_status`, `run_continue`, `run_stop`,
+`run_why`, `decision_list`, `decision_answer`, `request_list`, `request_close`) take an
+optional `worker`. A call that names a repo (by its origin, or its name on a worker) and
+no worker goes where the controller's route says ([cluster.md](cluster.md#which-worker)):
+a lane's work to the lane's worker, anything else to the tenant's primary worker for the
+repo, else the one that fetched it last. The answer starts with the worker, its name for
+the repo and why, and names the other workers that hold the repo, so the desk can say
+where it acted and the person can pick another. Ids of runs, decisions and requests are
+the worker's, so a call about one names its worker. A tenant's caller is never routed to
+another tenant's worker. On a daemon that is no controller the tools run where they are.
+
+A next-up item names a worker's repo by its origin. `lane_open` with its `item` opens the
+lane on the worker; the controller keeps the item, checks it as for a local lane, and
+links it by the lane's name, so the item shows started on that worker.
+
 ## Reading a lane's changes
 
 `lane_diff` reads what a lane holds against its base, and changes nothing: the commits, the

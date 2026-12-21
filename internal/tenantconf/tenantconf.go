@@ -36,11 +36,16 @@ import (
 // those whose entries are keyed by name (one per repo, group or agent). A document that
 // still says projects, the old name of groups, is read as groups (configedit.Renamed).
 var (
-	Sections = []string{"defaults", "repos", "groups", "models", "keep_going", "desk", "daemon"}
+	Sections = []string{"defaults", "repos", "groups", "models", "keep_going", "desk", "daemon", "cluster"}
 	Named    = []string{"repos", "groups", "models"}
 	// DaemonKeys are the keys under daemon a tenant may set: its daily spend. Where the
 	// daemon listens and how it runs are the machine's.
 	DaemonKeys = []string{"budget", "budget_cap"}
+	// ClusterKeys are the keys under cluster a tenant may set: which of its workers a repo
+	// more than one holds goes to. The daemon's role and controller are the machine's.
+	ClusterKeys = []string{"primary_worker"}
+	// limited are the sections a tenant sets only some keys of.
+	limited = map[string][]string{"daemon": DaemonKeys, "cluster": ClusterKeys}
 )
 
 // Origins of a value.
@@ -102,17 +107,18 @@ func Check(doc []byte) error {
 			errs = append(errs, fmt.Errorf("%s is the machine's setting, not a tenant's: a tenant sets %s", k, strings.Join(Sections, ", ")))
 			continue
 		}
-		if k != "daemon" || m[k] == nil {
+		keys, ok := limited[k]
+		if !ok || m[k] == nil {
 			continue
 		}
 		d, ok := m[k].(map[string]any)
 		if !ok {
-			errs = append(errs, errors.New("daemon is a section"))
+			errs = append(errs, fmt.Errorf("%s is a section", k))
 			continue
 		}
 		for _, dk := range slices.Sorted(maps.Keys(d)) {
-			if !slices.Contains(DaemonKeys, dk) {
-				errs = append(errs, fmt.Errorf("daemon.%s is the machine's setting, not a tenant's: under daemon a tenant sets %s", dk, strings.Join(DaemonKeys, ", ")))
+			if !slices.Contains(keys, dk) {
+				errs = append(errs, fmt.Errorf("%s.%s is the machine's setting, not a tenant's: under %s a tenant sets %s", k, dk, k, strings.Join(keys, ", ")))
 			}
 		}
 	}
@@ -184,14 +190,18 @@ func Origins(base, over []byte) (map[string]string, error) {
 				k[s] = v
 			}
 		}
-		if d, ok := k["daemon"].(map[string]any); ok {
+		for sec, keys := range limited {
+			d, ok := k[sec].(map[string]any)
+			if !ok {
+				continue
+			}
 			dd := map[string]any{}
-			for _, dk := range DaemonKeys {
+			for _, dk := range keys {
 				if v, ok := d[dk]; ok {
 					dd[dk] = v
 				}
 			}
-			k["daemon"] = dd
+			k[sec] = dd
 		}
 		return k
 	}
@@ -236,13 +246,13 @@ func Import(file []byte) (ops []configedit.Op, skipped []string, err error) {
 		switch {
 		case !slices.Contains(Sections, k):
 			skipped = append(skipped, k)
-		case k == "daemon":
+		case limited[k] != nil:
 			d, _ := v.(map[string]any)
 			for _, dk := range slices.Sorted(maps.Keys(d)) {
-				if slices.Contains(DaemonKeys, dk) {
-					ops = append(ops, configedit.Op{Path: []string{"daemon", dk}, Value: d[dk]})
+				if slices.Contains(limited[k], dk) {
+					ops = append(ops, configedit.Op{Path: []string{k, dk}, Value: d[dk]})
 				} else {
-					skipped = append(skipped, "daemon."+dk)
+					skipped = append(skipped, k+"."+dk)
 				}
 			}
 		case slices.Contains(Named, k):
@@ -306,6 +316,7 @@ func Graft(machine, tenant config.Config) config.Config {
 	out.Defaults, out.Repos, out.Groups, out.Models = tenant.Defaults, tenant.Repos, tenant.Groups, tenant.Models
 	out.KeepGoing, out.Desk = tenant.KeepGoing, tenant.Desk
 	out.Daemon.Budget, out.Daemon.BudgetCap = tenant.Daemon.Budget, tenant.Daemon.BudgetCap
+	out.Cluster.PrimaryWorker = tenant.Cluster.PrimaryWorker
 	return out
 }
 

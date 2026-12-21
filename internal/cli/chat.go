@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/chat"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 )
@@ -41,6 +42,9 @@ func runChat(ctx context.Context, env Env, args []string) error {
 		return err
 	}
 	desk := chat.ClaudeDesk{Bin: bin, Shepherd: env.Exe, Dir: h.Workspace.Path}
+	if cl, err := c.Cluster(ctx); err == nil && cl.Role == api.RoleController {
+		desk.Controller = true
+	}
 	m := chat.New(ctx, c, desk, h.Workspace)
 	m.ModelFlag = *model
 	m.HistoryItems = *history

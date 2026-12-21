@@ -15,6 +15,7 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/redact"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 	"github.com/ubixsys/ubixshepherd/internal/waiting"
+	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
 
 // maxNextTitle and maxNextNote bound an item: a line to name the work, a paragraph to
@@ -53,6 +54,12 @@ func (s *Server) nextView(ctx context.Context, it store.NextItem) api.NextItemVi
 		DoneWhen: it.DoneWhen, DependsOn: it.DependsOn, Suggestion: it.Suggestion,
 	}
 	if it.LaneID == 0 {
+		if wl, ok := s.workerLaneOf(ctx, it); ok {
+			v.LaneName, v.LaneState, v.Worker = wl.Name, store.LaneOpen, wl.Worker
+			if it.State != store.NextDone && it.State != store.NextDropped {
+				v.State = store.NextStarted
+			}
+		}
 		return v
 	}
 	lane, err := s.db(ctx).Lane(ctx, it.LaneID)
@@ -441,7 +448,45 @@ func (s *Server) checkLaneItem(ctx context.Context, item int64) error {
 			return fmt.Errorf("%w: item %d already has lane %s open", store.ErrConflict, item, l.Name)
 		}
 	}
+	if wl, ok := s.workerLaneOf(ctx, it); ok {
+		return fmt.Errorf("%w: item %d already has lane %s open on worker %s", store.ErrConflict, item, wl.Name, wl.Worker)
+	}
 	return nil
+}
+
+// workerLaneOf is the open lane on a worker of this controller that an item was started
+// in: a lane the controller has stored by the item's lane name, of the item's repo when
+// the item names one (by origin, or by the origin's last segment). A worker's lane ids are
+// its own, so the item keeps its lane by name (linkWorkerItem), and its state is derived
+// from what the controller knows, never stored.
+func (s *Server) workerLaneOf(ctx context.Context, it store.NextItem) (store.WorkerLane, bool) {
+	if it.LaneID != 0 || it.Lane == "" {
+		return store.WorkerLane{}, false
+	}
+	norm := workspace.NormalizeRemote(it.Repo)
+	for _, l := range s.storedLanes(ctx, principalOf(ctx).tenant) {
+		if l.Name != it.Lane {
+			continue
+		}
+		if norm == "" || l.Origin == "" || l.Origin == norm || path.Base(l.Origin) == norm {
+			return l, true
+		}
+	}
+	return store.WorkerLane{}, false
+}
+
+// linkWorkerItem records that a lane opened on a worker is the item's, by the lane's name.
+// It returns a line for the opener.
+func (s *Server) linkWorkerItem(ctx context.Context, worker string, item int64, lane string) (string, error) {
+	it, err := s.db(ctx).NextItem(ctx, item)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.db(ctx).UpdateNextItem(ctx, item, store.NextPatch{Lane: &lane}); err != nil {
+		return "", err
+	}
+	s.postFeed(ctx, store.FeedPlan, item, fmt.Sprintf("next-up item %d started in lane %s on worker %s: %s", item, lane, worker, it.Title))
+	return fmt.Sprintf("linked to next-up item %d: %s", item, it.Title), nil
 }
 
 // waiting answers GET /v1/waiting: what needs the person's action, in one list. The

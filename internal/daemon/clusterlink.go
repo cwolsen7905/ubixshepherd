@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -468,6 +469,29 @@ func (s *Server) checkLinkTenant(f linkFile, tenant string) error {
 	return nil
 }
 
+// lastFetch is when the repo at dir was last fetched: its FETCH_HEAD's time, to the
+// second in UTC so two reads of an unchanged repo are equal; zero when it has none.
+func lastFetch(dir string) time.Time {
+	if dir == "" {
+		return time.Time{}
+	}
+	git := filepath.Join(dir, ".git")
+	if b, err := os.ReadFile(git); err == nil {
+		// A .git file points at the repo's git directory ("gitdir: <path>").
+		if p, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: "); ok {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(dir, p)
+			}
+			git = p
+		}
+	}
+	fi, err := os.Stat(filepath.Join(git, "FETCH_HEAD"))
+	if err != nil {
+		return time.Time{}
+	}
+	return fi.ModTime().UTC().Truncate(time.Second)
+}
+
 // linkReport is the repos frame a worker tells its controller what it has in: its managed
 // repos with an origin, by normalised origin and local name, and the agent CLIs it can
 // start. A repo with no remote cannot be matched to another machine's, so it is left out.
@@ -488,14 +512,14 @@ func (s *Server) linkReport(ctx context.Context) (api.LinkFrame, error) {
 		}
 		for _, r := range rs {
 			if o := workspace.NormalizeRemote(r.Remote); o != "" {
-				repos = append(repos, api.LinkRepo{Origin: o, Name: r.Name})
+				repos = append(repos, api.LinkRepo{Origin: o, Name: r.Name, Fetched: lastFetch(r.Path)})
 			}
 		}
 	}
 	slices.SortFunc(repos, func(a, b api.LinkRepo) int {
 		return cmp.Or(cmp.Compare(a.Origin, b.Origin), cmp.Compare(a.Name, b.Name))
 	})
-	repos = slices.Compact(repos)
+	repos = slices.CompactFunc(repos, func(a, b api.LinkRepo) bool { return a.Origin == b.Origin && a.Name == b.Name })
 	size := 0
 	for i, r := range repos {
 		b, _ := json.Marshal(r)

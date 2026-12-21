@@ -56,6 +56,7 @@ var profileMeta = map[string]fieldMeta{
 	"agent.models.allow":    {label: "Models allowed", help: "By agent: only these models (names or * globs) may run in the repo. Narrows the workspace catalogue and the group.", group: "Agents", risk: true},
 	"agent.models.deny":     {label: "Models denied", help: "By agent: these models (names or * globs) may not run in the repo. Wins over allow.", group: "Agents", risk: true},
 	"follows":               {label: "Follows", help: "Repos this one depends on: a release of one opens a lane here.", group: "Releases"},
+	"primary_worker":        {label: "Primary worker", help: "On a controller, the worker new lanes and base reads of this repo go to when more than one worker holds it; over cluster.primary_worker.", group: "Workers"},
 }
 
 var daemonMeta = map[string]fieldMeta{
