@@ -106,9 +106,9 @@ func routeTool(ctx context.Context, env Env, t mcpTool, a map[string]any) (Env, 
 	if repo != "" {
 		q := client.RouteQuery{Repo: repo, Lane: lane, Worker: worker}
 		got, err := c.Route(ctx, q)
-		if err != nil && lane != "" && worker == "" && statusOf(err) == http.StatusNotFound {
+		if err != nil && lane != "" && worker == "" && t.Name == "lane_diff" && statusOf(err) == http.StatusNotFound {
 			// The controller has not stored the lane (it learns a worker's lanes from its
-			// waiting frames): route by the repo alone.
+			// waiting frames): for this read-only tool, route by the repo alone.
 			q.Lane = ""
 			got, err = c.Route(ctx, q)
 		}
