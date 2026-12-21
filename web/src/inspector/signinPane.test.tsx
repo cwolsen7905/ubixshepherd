@@ -99,7 +99,7 @@ describe('reaching the Sign in panel', () => {
   it('is an inspector item whose page is Settings', () => {
     const open = parseOpen('signin:1/claude')
     expect(open).toEqual({ kind: 'signin', id: 1, tab: 'claude' })
-    expect(open && pageFor(open)).toBe('#/settings?open=signin%3A1%2Fclaude%2Ffull')
+    expect(open && pageFor(open)).toBe('#/settings/agents?open=signin%3A1%2Fclaude%2Ffull')
   })
 
   it('is offered by the desk’s not-signed-in event', () => {

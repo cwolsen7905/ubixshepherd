@@ -168,7 +168,7 @@ export function App() {
         {route.page === 'artifacts' && <ArtifactsPage repo={route.repo} lane={route.lane} run={route.run} topic={route.topic} />}
         {route.page === 'chat' && <ChatPage />}
         {route.page === 'status' && <StatusPage />}
-        {route.page === 'settings' && <SettingsPage scope={route.scope} />}
+        {route.page === 'settings' && <SettingsPage section={route.section} scope={route.scope} />}
         {route.page === 'lane' && <LanePage key={route.id} id={route.id} />}
         {route.page === 'log' && <LogPage key={route.run} run={route.run} />}
         {route.page === 'worker-lane' && <WorkerLanePage key={`${route.worker}#${route.id}`} worker={route.worker} id={route.id} />}

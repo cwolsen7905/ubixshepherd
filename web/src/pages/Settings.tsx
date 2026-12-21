@@ -8,7 +8,8 @@ import {
   deletedGroups, dotted, fieldState, getAt, listText, mapText, moveRepo, NEW_GROUP, opsOf, ownerOf, parseList, parseMap, pickScope, GROUP_NAME,
   problemsFor, groupRepos, removeGroup, revert, scopes, setValue, show, unsetValue, type Draft, type Scope,
 } from '../model/settings'
-import { go, href, signInOpen, useRoute, withOpen } from '../router'
+import { go, href, signInOpen, useRoute, withOpen, type SettingsSection } from '../router'
+import { SETTINGS_LABELS } from '../shell/nav'
 import { DeviceList } from '../auth/DeviceList'
 import { WorkerList } from '../cluster/WorkerList'
 import { Button, Chip, ErrorState, LoadingRows } from '../ui'
@@ -521,7 +522,36 @@ function StagedBar({ preview, risky, problems, count, canWrite, why, busy, file 
   )
 }
 
-export function SettingsPage({ scope: scopeId }: { scope?: string }) {
+/** What each sub-page is for, under its heading. */
+const SECTION_DESC: Record<SettingsSection, string> = {
+  general: 'Budget, limits, Keep going, the forge watcher, and how this browser looks.',
+  tenant: 'Whether these pages edit the config file or this tenant’s own settings.',
+  groups: 'Each group’s repos, budget, caches and intake rules.',
+  repos: 'Each repo’s profile: what it sets itself, and what it inherits from the defaults.',
+  agents: 'Each agent CLI: its sign-in, its model and the permission mode its runs get.',
+  workers: 'Enrol a machine as a worker, revoke its credential or remove it.',
+  users: 'Who may sign in, and the devices signed in.',
+  merging: 'Who merges each repo, the review bots, and the rules over them.',
+}
+
+/** The scopes each sub-page's field editor offers. */
+const EDITOR_SCOPES: Partial<Record<SettingsSection, (s: Scope) => boolean>> = {
+  general: (s) => s.id === 'daemon' || s.id === 'chat',
+  repos: (s) => s.id === 'defaults' || s.id.startsWith('repo:'),
+  groups: (s) => s.id.startsWith('group:'),
+  agents: (s) => s.id === 'defaults' || s.id === 'desk' || s.id === 'opencode',
+}
+
+/**
+ * On Agents, the defaults show only their agent keys (model, permission mode): the rest of
+ * the defaults are a repo profile's, on Repos.
+ */
+function agentScope(s: Scope): Scope {
+  if (s.id !== 'defaults') return s
+  return { ...s, label: 'Agent defaults', section: { ...s.section, label: 'Agent defaults', fields: s.section.fields.filter((f) => f.key[0] === 'agent') } }
+}
+
+export function SettingsPage({ section = 'general', scope: scopeId }: { section?: SettingsSection; scope?: string }) {
   const [doc, setDoc] = useState<ConfigDoc | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft>({})
@@ -543,7 +573,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const [holds, setHolds] = useState<{ agent: string; until: string }[]>([])
   const groupBox = useRef<HTMLInputElement>(null)
   const now = useNow()
-  const today = useAgentToday(workspaces.map((w) => w.id), AGENTS)
+  const today = useAgentToday(section === 'agents' ? workspaces.map((w) => w.id) : [], AGENTS)
 
   // Which settings the form edits: the daemon's config file, or the tenant's own in the
   // store, which lie over the file per key. Both stage, diff and confirm the same way.
@@ -644,12 +674,14 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
     () => (doc ? scopes(doc, added, addedGroups).filter((s) => !(s.id.startsWith('group:') && gone.has(s.id.slice('group:'.length)))) : []),
     [doc, added, addedGroups, gone],
   )
-  const scope = pickScope(all, scopeId)
 
   if (loadError && !doc) return <div className="sh-settings"><ErrorState what="Settings" error={loadError} /></div>
-  if (!doc || !scope) return <div className="sh-settings"><LoadingRows /></div>
+  if (!doc) return <div className="sh-settings"><LoadingRows /></div>
 
   const readOnly = !doc.can_write
+  const pick = EDITOR_SCOPES[section]
+  const mine = pick ? all.filter(pick).map((s) => (section === 'agents' ? agentScope(s) : s)) : []
+  const scope = pickScope(mine, scopeId)
 
   const onDraft = (d: Draft) => {
     setDraft(d)
@@ -729,81 +761,158 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const groupOf = new Map<string, string>()
   for (const [p, v] of Object.entries(doc.groups)) for (const r of asList(v.effective.repos)) groupOf.set(r, p)
 
-  const isGroup = scope.id.startsWith('group:')
-  const groupName = isGroup ? scope.id.slice('group:'.length) : ''
-  const groups = new Map<string, ConfigField[]>()
-  for (const f of scope.section.fields) {
-    const g = f.group ?? ''
-    groups.set(g, [...(groups.get(g) ?? []), f])
-  }
-  const nav = (heading: string, prefix: string) => {
-    const items = all.filter((s) => (prefix ? s.id.startsWith(prefix) : !s.id.includes(':')))
-    return items.length === 0 ? null : (
-      <>
-        {heading && <h3>{heading}</h3>}
-        <ul>
-          {items.map((s) => (
-            <li key={s.id}>
-              <a href={href.settings(s.id)} aria-current={s.id === scope.id ? 'page' : undefined}>{s.label}</a>
-            </li>
-          ))}
-        </ul>
-      </>
-    )
-  }
-
   // The config reads an old role: hub as controller; both still show the list.
   const role = (doc.effective.cluster as { role?: string } | undefined)?.role
   const controllerOn = role === 'controller' || role === 'hub'
   const hostedOn = typeof (doc.effective.daemon as { public?: unknown } | undefined)?.public === 'object'
   // What a worker joins: the controller's public address, not the one this browser may have reached it by.
   const publicURL = (doc.effective.daemon as { public?: { url?: unknown } } | undefined)?.public?.url
-  return (
-    <div className="sh-settings" data-component="Settings">
-      <header className="sh-settings-head">
-        <h1>Settings</h1>
-        <span className="sh-settings-meta sh-setting-desc" title={`Editing ${doc.path}${doc.missing ? ' (not written yet)' : ''}`}>
-          {workspaces[0] && <>Workspace {workspaces.length === 1 ? workspaces[0].name : `${workspaces.length} workspaces`} · </>}
-          Changes apply when you press Save · <a href={href.status()}>Status →</a>
-        </span>
-      </header>
-      <div className="sh-settings-body">
-        {source === 'file' && hostedOn && <DeviceList onSignedOut={() => window.location.reload()} />}
-        {source === 'file' && controllerOn && <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />}
-        <div className="sh-section">
-          <SettingRow name="source" label="Editing" desc={
-            source === 'tenant'
-              ? `The settings of tenant ${tenantDoc?.tenant ?? ''}, kept in the store.${tenantDoc?.file ? ' A value set here wins over the config file, key by key; an unset field shows the file’s value or the default.' : ' An unset field shows the default.'}`
-              : 'The daemon’s config file. Repo profiles, groups, the desk and budgets can also be kept per tenant.'
-          }>
-            <Segmented label="Settings to edit" value={source} options={SOURCES} onPick={(v) => {
-              if (v === source) {
-                // Back to the source in force: a switch still being read is dropped.
-                loadSeq.current++
-                return
-              }
-              if (ops.length > 0) {
-                setNotice({ tone: 'bad', text: 'Save or discard the staged changes before switching.' })
-                return
-              }
-              setNotice(null)
-              switchTo(v)
-            }} /></SettingRow>
-          {readOnly && <p className="banner tone-warn" role="status">{doc.why ?? 'This session cannot save settings.'} You can still change fields and review the diff.</p>}
-          {doc.invalid && doc.invalid.length > 0 && (
-            <div className="banner tone-bad" role="alert">
-              The file on disk is not a valid config, so what is shown is what the daemon is running on:
-              <ul>{doc.invalid.map((p) => <li key={p}>{p}</li>)}</ul>
-            </div>
-          )}
-          {stale && (
-            <p className="banner tone-bad" role="alert">
-              {source === 'tenant' ? 'The tenant’s settings were saved by someone else since they were read.' : 'config.yaml changed on disk since it was read.'} Nothing was saved.{' '}
-              <Button size="small" onClick={load}>Reload it</Button>, then stage your changes again.
-            </p>
-          )}
-          {notice && <p className={`banner tone-${notice.tone === 'ok' ? 'ok' : 'bad'}`} role="status">{notice.text}</p>}
 
+  /** The field editor over this sub-page's scopes: their list beside the chosen one's fields. */
+  const fieldEditor = (add?: 'repo' | 'group', own = true) => {
+    if (!scope && !add) return null
+    const isGroup = scope?.id.startsWith('group:') ?? false
+    const groupName = isGroup && scope ? scope.id.slice('group:'.length) : ''
+    const fieldGroups = new Map<string, ConfigField[]>()
+    for (const f of scope?.section.fields ?? []) {
+      const g = f.group ?? ''
+      fieldGroups.set(g, [...(fieldGroups.get(g) ?? []), f])
+    }
+    const link = (s: Scope) => href.settingsPage(section, s.id)
+    const overrides = (s: Scope) => (s.id.startsWith('repo:') ? (doc.repos[s.label]?.overridden.length ?? 0) : -1)
+    const list = (heading: string, items: Scope[]) =>
+      items.length === 0 ? null : (
+        <>
+          {heading && <h3>{heading}</h3>}
+          <ul>
+            {items.map((s) => {
+              const n = overrides(s)
+              return (
+                <li key={s.id}>
+                  <a href={link(s)} aria-current={s.id === scope?.id ? 'page' : undefined}>
+                    <span>{s.label}</span>
+                    {n > 0 && <span className="faint" title={`${n} ${n === 1 ? 'key' : 'keys'} set over the defaults`}>{n} set</span>}
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )
+    const layout = (
+      <div className="sh-advanced-layout" data-component="FieldEditor">
+        <nav className="settings-nav" aria-label={`${SETTINGS_LABELS[section]} settings`}>
+          {list('', mine.filter((s) => !s.id.includes(':')))}
+          {list(mine.some((s) => !s.id.includes(':')) ? (add === 'group' ? 'Groups' : 'Repos') : '', mine.filter((s) => s.id.includes(':')))}
+          {add === 'repo' && !readOnly && (
+            <form className="add-repo" onSubmit={(e) => {
+              e.preventDefault()
+              const n = newRepo.trim()
+              if (!n) return
+              setAdded((a) => (a.includes(n) ? a : [...a, n]))
+              setNewRepo('')
+              go(href.settingsPage('repos', `repo:${n}`))
+            }}>
+              <label className="visually-hidden" htmlFor="new-repo">Repo name</label>
+              <input id="new-repo" value={newRepo} placeholder="add a repo" onChange={(e) => setNewRepo(e.target.value)} />
+              <Button type="submit" size="small">Add</Button>
+            </form>
+          )}
+          {add === 'group' && !readOnly && (
+            <form className="add-repo" onSubmit={(e) => {
+              e.preventDefault()
+              const n = newGroup.trim()
+              if (!n) return
+              if (!GROUP_NAME.test(n)) {
+                setGroupProblem('A group name uses letters, digits, dots, dashes and underscores.')
+                return
+              }
+              setGroupProblem(null)
+              setNewGroup('')
+              if (!(n in doc.groups) && !addedGroups.includes(n)) {
+                setAddedGroups((a) => [...a, n])
+                // An entry with its list of repos, so the group is written even if empty.
+                onDraft(setValue(draft, ['groups', n, 'repos'], []))
+              }
+              go(href.settingsPage('groups', `group:${n}`))
+            }}>
+              <label className="visually-hidden" htmlFor="new-group">Group name</label>
+              <input id="new-group" ref={groupBox} value={newGroup} placeholder="add a group" aria-invalid={groupProblem !== null}
+                onChange={(e) => setNewGroup(e.target.value)} />
+              <Button type="submit" size="small">Add</Button>
+            </form>
+          )}
+          {add === 'group' && groupProblem && <p className="field-problem" role="alert">{groupProblem}</p>}
+        </nav>
+        <div className="settings-main">
+          {!scope && <p className="sh-setting-desc">{add === 'group' ? 'No group yet. Add one to give it repos and a budget.' : 'No repo is configured yet. Add one.'}</p>}
+          {scope && (
+            <>
+              <h3>{scope.section.label}{scope.id.includes(':') ? `: ${scope.label}` : ''}</h3>
+              {scope.section.fields.length === 0 && <p className="sh-setting-desc">Nothing to set here.</p>}
+              {[...fieldGroups].map(([g, fields]) => (
+                <fieldset key={g} className="group">
+                  {g && <legend>{g}</legend>}
+                  <div className="field-grid">
+                    {fields.map((f) =>
+                      isGroup && f.key.join('.') === 'repos' ? (
+                        <RepoPicker key="repos" group={groupName} doc={doc} draft={draft} added={addedGroups} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
+                      ) : (
+                        <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} {...overriddenAt([...scope.root, ...f.key])} />
+                      ),
+                    )}
+                  </div>
+                </fieldset>
+              ))}
+              {isGroup && !readOnly && (
+                <DeleteGroup
+                  key={groupName}
+                  name={groupName}
+                  repos={groupRepos(doc, draft, addedGroups).get(groupName) ?? []}
+                  onDelete={() => {
+                    onDraft(removeGroup(doc, draft, groupName))
+                    setAddedGroups((a) => a.filter((n) => n !== groupName))
+                    go(href.settingsPage('groups'))
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    )
+    // Its own block on a page of its own; inside General's fold, the fold is the block.
+    return own ? <div className="sh-advanced sh-field-editor">{layout}</div> : layout
+  }
+
+  const sourceRow = (
+    <SettingRow name="source" label="Editing" desc={
+      source === 'tenant'
+        ? `The settings of tenant ${tenantDoc?.tenant ?? ''}, kept in the store.${tenantDoc?.file ? ' A value set here wins over the config file, key by key; an unset field shows the file’s value or the default.' : ' An unset field shows the default.'}`
+        : 'The daemon’s config file. Repo profiles, groups, the desk and budgets can also be kept per tenant.'
+    }>
+      <Segmented label="Settings to edit" value={source} options={SOURCES} onPick={(v) => {
+        if (v === source) {
+          // Back to the source in force: a switch still being read is dropped.
+          loadSeq.current++
+          return
+        }
+        if (ops.length > 0) {
+          setNotice({ tone: 'bad', text: 'Save or discard the staged changes before switching.' })
+          return
+        }
+        setNotice(null)
+        switchTo(v)
+      }} />
+    </SettingRow>
+  )
+  const tenantKeys = tenantDoc ? Object.entries(tenantDoc.origins).filter(([, from]) => from === 'tenant').map(([p]) => p).sort() : []
+
+  let content: ReactNode
+  switch (section) {
+    case 'general':
+      content = (
+        <>
           <h2>Budget</h2>
           <SettingRow name="budget" label="Daily cap" desc="Past it Shepherd holds the runs it would start on its own. 0 is no cap." was={was(budgetPath, (v) => money(num(v)))}>
             <Stepper label="daily cap" value={num(staged(budgetPath))} step={5} min={0} format={money} onChange={(n) => stage(budgetPath, n)} />
@@ -812,11 +921,75 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
             <Stepper label="keep going cap" value={num(staged(capPath))} step={1} min={0} format={money} onChange={(n) => stage(capPath, n)} />
           </SettingRow>
           {source === 'file' && (
-            <SettingRow name="max_runs" label="Parallel lanes" desc="How many agents may run at once on this machine." was={was(runsPath)}>
-              <Stepper label="parallel lanes" value={num(staged(runsPath))} step={1} min={1} format={String} onChange={(n) => stage(runsPath, n)} />
-            </SettingRow>
+            <>
+              <h2>Limits</h2>
+              <SettingRow name="max_runs" label="Parallel lanes" desc="How many agents may run at once on this machine." was={was(runsPath)}>
+                <Stepper label="parallel lanes" value={num(staged(runsPath))} step={1} min={1} format={String} onChange={(n) => stage(runsPath, n)} />
+              </SettingRow>
+              <h2>Forge</h2>
+              <SettingRow name="forge" label="Forge watcher" desc={
+                forge === undefined ? 'Reading the poll status…' : forge === 'unknown' ? 'Poll status is not available.' : forge.error ? (
+                  <><StatusGlyph glyph="✗" tone="bad" label="Broken" /> {forge.error}</>
+                ) : (
+                  <><StatusGlyph glyph={polled ? '●' : '○'} tone={polled ? 'ok' : 'idle'} label={polled ? 'Polling' : 'Not polled yet'} /> {polled ? `Polled ${polled} ago` : 'Not polled yet'} · every {pollEvery || 'unset'}</>
+                )
+              }>
+                <a className="sh-btn" href={href.settingsPage('general', 'daemon')}>Configure</a>
+              </SettingRow>
+            </>
           )}
-
+          <h2>Appearance</h2>
+          <SettingRow name="theme" label="Theme" desc="This browser only. Applies now, outside Save.">
+            <Segmented label="Theme" value={theme} options={THEMES} onPick={setTheme} />
+          </SettingRow>
+          <h2>Keyboard</h2>
+          <div className="sh-keyref">
+            {KEYS.map(([what, keys]) => (
+              <div key={what}><span>{what}</span><span><Kbd keys={keys} /></span></div>
+            ))}
+          </div>
+          <details className="sh-advanced" open={scopeId !== undefined}>
+            <summary>Daemon and chat</summary>
+            {fieldEditor(undefined, false)}
+          </details>
+        </>
+      )
+      break
+    case 'tenant':
+      content = (
+        <>
+          {sourceRow}
+          <h2>Keys this tenant sets</h2>
+          {!tenantDoc && <p className="sh-setting-desc">This session cannot read the tenant’s settings, so only the config file is shown.</p>}
+          {tenantDoc && tenantKeys.length === 0 && <p className="sh-setting-desc">None: tenant {tenantDoc.tenant} runs on the config file as it is.</p>}
+          {tenantDoc && tenantKeys.length > 0 && (
+            <ul className="sh-setting-keys" data-component="TenantKeys" aria-label={`Keys tenant ${tenantDoc.tenant} sets`}>
+              {tenantKeys.map((k) => <li key={k}><code>{k}</code></li>)}
+            </ul>
+          )}
+          <p className="sh-setting-desc">On the config file, a key the tenant sets is marked Tenant overrides on its own page, with the value in force.</p>
+        </>
+      )
+      break
+    case 'groups':
+      content = (
+        <>
+          <p className="sh-setting-desc">A repo is in at most one group. <a href={href.groups()}>See the groups and their work →</a></p>
+          {fieldEditor('group')}
+        </>
+      )
+      break
+    case 'repos':
+      content = (
+        <>
+          <p className="sh-setting-desc">A repo’s own value is marked Set; an unset field shows what it inherits from the defaults. Override makes it the repo’s own.</p>
+          {fieldEditor('repo')}
+        </>
+      )
+      break
+    case 'agents':
+      content = (
+        <>
           <h2>Agents</h2>
           {AGENTS.map((a) => {
             const m = models[a]
@@ -829,28 +1002,38 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                   </div>
                   <AgentLine agent={a} model={typeof m === 'string' && m ? m : ''} today={today === null ? null : (today.get(a) ?? undefined)} hold={holds.find((h) => h.agent === a)} now={now} />
                 </div>
-                <a className="sh-btn" href={href.settings('defaults')} aria-label={`Configure ${a}`}>Configure</a>
+                <a className="sh-btn" href={href.settingsPage('agents', 'defaults')} aria-label={`Configure ${a}`}>Configure</a>
               </div>
             )
           })}
+          <h2>Sign-ins</h2>
           <SignInRows now={now} />
-
-          {source === 'file' && (
-            <>
-              <h2>Forge</h2>
-              <SettingRow name="forge" label="Forge watcher" desc={
-                forge === undefined ? 'Reading the poll status…' : forge === 'unknown' ? 'Poll status is not available.' : forge.error ? (
-                  <><StatusGlyph glyph="✗" tone="bad" label="Broken" /> {forge.error}</>
-                ) : (
-                  <><StatusGlyph glyph={polled ? '●' : '○'} tone={polled ? 'ok' : 'idle'} label={polled ? 'Polling' : 'Not polled yet'} /> {polled ? `Polled ${polled} ago` : 'Not polled yet'} · every {pollEvery || 'unset'}</>
-                )
-              }>
-                <a className="sh-btn" href={href.settings('daemon')}>Configure</a>
-              </SettingRow>
-            </>
-          )}
-
+          <h2>Models and permission modes</h2>
+          {fieldEditor()}
+        </>
+      )
+      break
+    case 'workers':
+      content = controllerOn ? (
+        <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />
+      ) : (
+        <p className="sh-setting-desc">This daemon is not a controller, so it has no workers. A hosted daemon with <code>cluster.role: controller</code> in its config file is one.</p>
+      )
+      break
+    case 'users':
+      content = (
+        <>
+          {hostedOn ? <DeviceList onSignedOut={() => window.location.reload()} /> : <p className="sh-setting-desc">This daemon is not hosted: the browser signs in with a link from <code>shepherd web</code>, and there are no users or devices to list.</p>}
+          <h2>People and roles</h2>
+          <p className="sh-setting-desc">Users, their roles in each tenant and their second factor are managed with <code>shepherd user</code> on the daemon’s machine. Listing and changing them here is not built yet.</p>
+        </>
+      )
+      break
+    case 'merging':
+      content = (
+        <>
           <h2>Merging</h2>
+          {Object.keys(doc.repos).length === 0 && <p className="sh-setting-desc">No repo is configured yet.</p>}
           {Object.keys(doc.repos).sort().map((r) => {
             const path = ['repos', r, 'autonomy', 'merge']
             const v = String(staged(path) ?? 'human')
@@ -872,98 +1055,47 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
               </SettingRow>
             )
           })}
-
-          <h2>Appearance</h2>
-          <SettingRow name="theme" label="Theme" desc="This browser only. Applies now, outside Save.">
-            <Segmented label="Theme" value={theme} options={THEMES} onPick={setTheme} />
+          <h2>Review bots and rules</h2>
+          <SettingRow name="reviewbots" label="Review bots" desc="The bots that review merge requests, and what they found.">
+            <a className="sh-btn" href={href.reviewbots()}>Open</a>
           </SettingRow>
+          <SettingRow name="rules" label="Rules" desc="What each layer lets an agent do: push, merge, tag and deploy.">
+            <a className="sh-btn" href={href.rules()}>Open</a>
+          </SettingRow>
+          <p className="sh-setting-desc">Merge rules in shadow mode are files on each repo’s base branch. Editing them here is not built yet.</p>
+        </>
+      )
+      break
+  }
 
-          <h2>Keyboard</h2>
-          <div className="sh-keyref">
-            {KEYS.map(([what, keys]) => (
-              <div key={what}><span>{what}</span><span><Kbd keys={keys} /></span></div>
-            ))}
-          </div>
-
-          <details className="sh-advanced" open={scopeId !== undefined}>
-            <summary>All settings</summary>
-            <div className="sh-advanced-layout">
-              <nav className="settings-nav" aria-label="Settings">
-                {nav('', '')}
-                {nav('Repos', 'repo:')}
-                {!readOnly && (
-                  <form className="add-repo" onSubmit={(e) => {
-                    e.preventDefault()
-                    const n = newRepo.trim()
-                    if (!n) return
-                    setAdded((a) => (a.includes(n) ? a : [...a, n]))
-                    setNewRepo('')
-                    go(href.settings(`repo:${n}`))
-                  }}>
-                    <label className="visually-hidden" htmlFor="new-repo">Repo name</label>
-                    <input id="new-repo" value={newRepo} placeholder="add a repo" onChange={(e) => setNewRepo(e.target.value)} />
-                    <Button type="submit" size="small">Add</Button>
-                  </form>
-                )}
-                {nav('Groups', 'group:')}
-                {!readOnly && (
-                  <form className="add-repo" onSubmit={(e) => {
-                    e.preventDefault()
-                    const n = newGroup.trim()
-                    if (!n) return
-                    if (!GROUP_NAME.test(n)) {
-                      setGroupProblem('A group name uses letters, digits, dots, dashes and underscores.')
-                      return
-                    }
-                    setGroupProblem(null)
-                    setNewGroup('')
-                    if (!(n in doc.groups) && !addedGroups.includes(n)) {
-                      setAddedGroups((a) => [...a, n])
-                      // An entry with its list of repos, so the group is written even if empty.
-                      onDraft(setValue(draft, ['groups', n, 'repos'], []))
-                    }
-                    go(href.settings(`group:${n}`))
-                  }}>
-                    <label className="visually-hidden" htmlFor="new-group">Group name</label>
-                    <input id="new-group" ref={groupBox} value={newGroup} placeholder="add a group" aria-invalid={groupProblem !== null}
-                      onChange={(e) => setNewGroup(e.target.value)} />
-                    <Button type="submit" size="small">Add</Button>
-                  </form>
-                )}
-                {groupProblem && <p className="field-problem" role="alert">{groupProblem}</p>}
-              </nav>
-              <div className="settings-main">
-                <h3>{scope.section.label}{scope.id.includes(':') ? `: ${scope.label}` : ''}</h3>
-                {scope.section.fields.length === 0 && <p className="sh-setting-desc">Nothing to set here.</p>}
-                {[...groups].map(([g, fields]) => (
-                  <fieldset key={g} className="group">
-                    {g && <legend>{g}</legend>}
-                    <div className="field-grid">
-                      {fields.map((f) =>
-                        isGroup && f.key.join('.') === 'repos' ? (
-                          <RepoPicker key="repos" group={groupName} doc={doc} draft={draft} added={addedGroups} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
-                        ) : (
-                          <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} {...overriddenAt([...scope.root, ...f.key])} />
-                        ),
-                      )}
-                    </div>
-                  </fieldset>
-                ))}
-                {isGroup && !readOnly && (
-                  <DeleteGroup
-                    key={groupName}
-                    name={groupName}
-                    repos={groupRepos(doc, draft, addedGroups).get(groupName) ?? []}
-                    onDelete={() => {
-                      onDraft(removeGroup(doc, draft, groupName))
-                      setAddedGroups((a) => a.filter((n) => n !== groupName))
-                      go(href.settings())
-                    }}
-                  />
-                )}
-              </div>
+  return (
+    <div className="sh-settings" data-component="Settings" data-section={section}>
+      <header className="sh-settings-head">
+        <h1>{SETTINGS_LABELS[section]}</h1>
+        <span className="sh-settings-meta sh-setting-desc" title={`Editing ${doc.path}${doc.missing ? ' (not written yet)' : ''}`}>
+          Settings · {workspaces[0] && <>Workspace {workspaces.length === 1 ? workspaces[0].name : `${workspaces.length} workspaces`} · </>}
+          {section !== 'tenant' && <>Editing <a href={href.settingsPage('tenant')}>{source === 'tenant' ? `tenant ${tenantDoc?.tenant ?? ''}` : 'the config file'}</a> · </>}
+          Changes apply when you press Save · <a href={href.status()}>Status →</a>
+        </span>
+      </header>
+      <div className="sh-settings-body">
+        <div className="sh-section">
+          <p className="sh-setting-desc sh-settings-lead">{SECTION_DESC[section]}</p>
+          {readOnly && <p className="banner tone-warn" role="status">{doc.why ?? 'This session cannot save settings.'} You can still change fields and review the diff.</p>}
+          {doc.invalid && doc.invalid.length > 0 && (
+            <div className="banner tone-bad" role="alert">
+              The file on disk is not a valid config, so what is shown is what the daemon is running on:
+              <ul>{doc.invalid.map((p) => <li key={p}>{p}</li>)}</ul>
             </div>
-          </details>
+          )}
+          {stale && (
+            <p className="banner tone-bad" role="alert">
+              {source === 'tenant' ? 'The tenant’s settings were saved by someone else since they were read.' : 'config.yaml changed on disk since it was read.'} Nothing was saved.{' '}
+              <Button size="small" onClick={load}>Reload it</Button>, then stage your changes again.
+            </p>
+          )}
+          {notice && <p className={`banner tone-${notice.tone === 'ok' ? 'ok' : 'bad'}`} role="status">{notice.text}</p>}
+          {content}
         </div>
       </div>
       {ops.length > 0 && (

@@ -11,6 +11,15 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Groups,
+  Repos, Agents, Workers, Users, and Review bots and merging, each at its own address
+  (`#/settings/<page>`), listed under Settings in the sidebar while one is open. Every page
+  keeps the staged edit, diff and confirm, and they share one draft, so changes made on
+  several pages save as one. Repos shows how many keys each repo sets over the defaults;
+  Tenant lists the keys the tenant's settings set; Users says that people and roles are
+  managed with `shepherd user`. The old `#/settings` and `#/settings?scope=` addresses open
+  the matching page. See [docs/web-settings.md](docs/web-settings.md#the-pages).
+
 - **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
   `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
   repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,

@@ -431,6 +431,8 @@ function configDoc() {
     FIELD(['gate'], 'string', 'Gate', { group: 'Checks', risk: true }),
     FIELD(['autonomy', 'push'], 'enum', 'Push', { group: 'Autonomy', choices: ['human', 'shepherd', 'agent'], risk: true }),
     FIELD(['autonomy', 'merge'], 'enum', 'Merge', { group: 'Autonomy', choices: ['human', 'agent'], risk: true }),
+    FIELD(['agent', 'permission_mode'], 'enum', 'Permission mode', { group: 'Agents', choices: ['auto', 'acceptEdits', 'default', 'bypassPermissions'], risk: true }),
+    FIELD(['agent', 'model'], 'map', 'Model per agent', { group: 'Agents', help: 'By agent: claude, copilot, cursor, opencode. An agent left out uses its CLI’s own default.' }),
   ]
   return {
     path: '~/.shepherd/config.yaml', etag: 'shot-etag', can_write: true,
@@ -822,6 +824,14 @@ http.createServer((req, res) => {
   if (p === '/v1/feed/stream') return sse(res)
   if (p === '/v1/status') return json(res, status(u.searchParams.get('detail') === '1'))
   if (p === '/v1/web/session') return json(res, { role: 'operator', csrf: 'shots', allow_settings: true })
+  if (p === '/v1/agents/signin') {
+    return json(res, { agents: [{ agent: 'claude', label: 'Claude Code', machine: 'shepherd-0', for_user: true, can_tenant: true, kinds: { api_key: 'API key', oauth_token: 'token from claude setup-token' }, tenant: { kind: 'oauth_token', set: new Date(Date.now() - 3 * 86400000).toISOString() } }] })
+  }
+  if (p === '/v1/tenant-settings' && req.method === 'GET') {
+    const d = configDoc()
+    delete d.path
+    return json(res, { ...d, etag: 'shot-tenant', tenant: 'default', version: 2, file: '~/.shepherd/config.yaml', origins: { 'daemon.budget': 'tenant', 'repos.acme-web.autonomy.merge': 'tenant' } })
+  }
   if (p === '/v1/lanes') return json(res, lanes())
   if (p === '/v1/config' && req.method === 'GET') return json(res, configDoc())
   if (p === '/v1/config/preview') return configPreview(req, res)
