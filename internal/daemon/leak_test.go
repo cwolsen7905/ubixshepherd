@@ -45,10 +45,10 @@ const otherTenant, spareTenant int64 = 2, 3
 
 // tenantWorld is one tenant's seeded rows, as the routes name them.
 type tenantWorld struct {
-	tag, secret                                                string
-	ws, repo, lane, run, dec, req, art, next, topic, question  int64
-	crook, attach                                              int64
-	repoPath, laneName, project, setKey, conv, tagName, wsName string
+	tag, secret                                               string
+	ws, repo, lane, run, dec, req, art, next, topic, question int64
+	crook, attach                                             int64
+	repoPath, laneName, group, setKey, conv, tagName, wsName  string
 }
 
 // seedWorld fills one tenant with a row of every kind a route reads. Every text a person
@@ -57,7 +57,7 @@ func seedWorld(t *testing.T, st store.Store, tag string) tenantWorld {
 	t.Helper()
 	ctx := context.Background()
 	sec := "s3cret" + tag
-	w := tenantWorld{tag: tag, secret: sec, repoPath: "/ws-" + tag + "/repo", laneName: "lane-" + tag, project: "proj-" + tag,
+	w := tenantWorld{tag: tag, secret: sec, repoPath: "/ws-" + tag + "/repo", laneName: "lane-" + tag, group: "grp-" + tag,
 		setKey: "key-" + tag, conv: "conv-" + tag, tagName: "v9.9." + strconv.Itoa(len(tag)), wsName: "ws-" + tag}
 	ok := func(err error) {
 		t.Helper()
@@ -95,7 +95,7 @@ func seedWorld(t *testing.T, st store.Store, tag string) tenantWorld {
 	now := time.Now().UTC()
 	ok(st.PutConversation(ctx, store.Conversation{ID: w.conv, Agent: "claude", RepoID: w.repo, Title: "chat " + sec, Started: now, Last: now}))
 	ok(st.AddSpend(ctx, store.Spend{Day: dispatch.Today(), Source: "src-" + tag, Ref: w.run, USD: 1.25}))
-	draft, err := st.SaveBriefDraft(ctx, w.project, "brief "+sec, "alice")
+	draft, err := st.SaveBriefDraft(ctx, w.group, "brief "+sec, "alice")
 	ok(err)
 	_, err = st.ApproveBrief(ctx, draft.ID, "bob")
 	ok(err)
@@ -126,7 +126,7 @@ func seedWorld(t *testing.T, st store.Store, tag string) tenantWorld {
 	ss := st.(store.SettingsStore)
 	cur, err := ss.TenantSettings(ctx)
 	ok(err)
-	_, err = ss.PutTenantSettings(ctx, "repos:\n  repo-"+tag+":\n    brief: rules "+sec+"\n    gate: make "+sec+"\nprojects:\n  cfgproj-"+tag+":\n    repos: [repo-"+tag+"]\ndesk:\n  model: m-"+tag+"\n", cur.Version, "alice")
+	_, err = ss.PutTenantSettings(ctx, "repos:\n  repo-"+tag+":\n    brief: rules "+sec+"\n    gate: make "+sec+"\ngroups:\n  cfggrp-"+tag+":\n    repos: [repo-"+tag+"]\ndesk:\n  model: m-"+tag+"\n", cur.Version, "alice")
 	ok(err)
 	return w
 }
@@ -154,7 +154,7 @@ func (w tenantWorld) asVictim(answer string, vic tenantWorld) string {
 // words are what names the world's rows that no request of the suite sends, so an answer
 // that holds one shows a row.
 func (w tenantWorld) words() []string {
-	return []string{w.secret, "br4nch-" + w.tag, "/w0rktree-" + w.tag, "/ws-" + w.tag + "\"", "m-" + w.tag, "file-" + w.tag, "src-" + w.tag, "docs/a-" + w.tag, "cfgproj-" + w.tag}
+	return []string{w.secret, "br4nch-" + w.tag, "/w0rktree-" + w.tag, "/ws-" + w.tag + "\"", "m-" + w.tag, "file-" + w.tag, "src-" + w.tag, "docs/a-" + w.tag, "cfggrp-" + w.tag}
 }
 
 // fingerprint is what a tenant holds, read through its own view, so the suite can tell
@@ -545,8 +545,8 @@ func target(pattern string, v tenantWorld) (method, path string, body map[string
 		p = strings.Replace(p, "{id}", id, 1)
 	}
 	name := "nobody"
-	if strings.HasPrefix(p, api.PathProjects) {
-		name = v.project
+	if strings.HasPrefix(p, api.PathGroups) || strings.HasPrefix(p, api.PathLegacyProjects) {
+		name = v.group
 	}
 	p = strings.Replace(p, "{name}", name, 1)
 	p = strings.Replace(p, "{key}", v.setKey, 1)
@@ -560,7 +560,7 @@ func target(pattern string, v tenantWorld) (method, path string, body map[string
 	}
 	q.Set("path", v.repoPath)
 	q.Set("lane", v.laneName)
-	q.Set("project", v.project)
+	q.Set("group", v.group)
 	q.Set("after", "0")
 	path = p + "?" + q.Encode()
 	body = map[string]any{

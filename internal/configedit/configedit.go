@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -117,8 +118,28 @@ func Problems(err error) []string {
 	return out
 }
 
+// Renamed are the top-level keys that have a new name, by old name. Edit writes the new
+// name, moving the old key's entry (with its comments) when the text still has it, and
+// reads an op's path under the old name as the new.
+var Renamed = map[string]string{"projects": "groups"}
+
+// HasRenamed says whether YAML text sets a top-level key under an old name (Renamed).
+func HasRenamed(src []byte) bool {
+	var m map[string]any
+	if yaml.Unmarshal(src, &m) != nil {
+		return false
+	}
+	for old := range Renamed {
+		if _, ok := m[old]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Edit applies ops to YAML text, without validating it as a config. A file with no
 // content but comments (the template) keeps them all and gets the new keys appended.
+// A key under an old name (Renamed) is renamed first.
 func Edit(src []byte, ops []Op) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(src, &doc); err != nil {
@@ -132,7 +153,22 @@ func Edit(src []byte, ops []Op) ([]byte, error) {
 		return nil, errors.New("config.yaml is not a mapping at its top")
 	}
 	root := doc.Content[0]
+	for _, old := range slices.Sorted(maps.Keys(Renamed)) {
+		i := find(root, old)
+		if i < 0 {
+			continue
+		}
+		if find(root, Renamed[old]) >= 0 {
+			return nil, fmt.Errorf("%s and %s are both set: %s is the old name of %s; move its entries under %s", Renamed[old], old, old, Renamed[old], Renamed[old])
+		}
+		root.Content[i].Value = Renamed[old]
+	}
 	for _, op := range ops {
+		if len(op.Path) > 0 {
+			if n, ok := Renamed[op.Path[0]]; ok {
+				op.Path = append([]string{n}, op.Path[1:]...)
+			}
+		}
 		if err := apply(root, op); err != nil {
 			return nil, err
 		}

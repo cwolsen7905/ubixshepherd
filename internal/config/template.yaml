@@ -76,7 +76,7 @@
 #   ## end are kept.
 #   tool_output_chars: 4000
 #   ## The desk's own daily line in dollars, against the workspace budget and charged to
-#   ## no project; unset gives it no limit of its own. Its cap is soft or hard as above.
+#   ## no group; unset gives it no limit of its own. Its cap is soft or hard as above.
 #   budget: 5
 #   budget_cap: soft
 
@@ -207,7 +207,7 @@
 #     effort: {claude: medium}
 #     ## Narrow the models the repo's agents may run, by agent (names or * globs).
 #     ## allow: only these. deny: not these, and it wins. A level can only narrow what the
-#     ## workspace catalogue and the project left; it cannot allow a model back.
+#     ## workspace catalogue and the group left; it cannot allow a model back.
 #     models:
 #       deny: {claude: ["opus*"]}
 #     opencode:
@@ -259,22 +259,23 @@
 #           Move the framework requirement in composer.json to ^{major}.{minor},
 #           run composer update for it alone, run the gate, and commit.
 
-## Projects: named groups of repos that share a brief, a budget and a way of taking
-## requests from other projects (see docs/projects.md). A repo is in at most one project,
-## and a member or recipe repo needs no entry under repos above (it uses defaults). A
-## repo in no project behaves as before. The brief is not here: the front desk drafts it and you
-## approve it.
-# projects:
+## Groups: named sets of repos that share a brief, a budget and a way of taking
+## requests from other groups (see docs/groups.md). A repo is in at most one group, and a
+## member or recipe repo needs no entry under repos above (it uses defaults). A repo in
+## no group behaves as before. A group need not match a forge's group. The brief is not
+## here: the front desk drafts it and you approve it. (Before groups were named groups
+## this key was projects, still read for one release with a warning.)
+# groups:
 #   framework-group:
 #     repos: [framework]
 #     ## Past this age an approved brief shows as stale; nothing is blocked. 30d if unset.
 #     brief_max_age: 30d
-#     ## Narrow the models the project's repos may run, by agent: allow keeps only those
+#     ## Narrow the models the group's repos may run, by agent: allow keeps only those
 #     ## named, deny removes them (it wins). A repo's own rules narrow it further.
 #     models:
 #       allow: {opencode: ["local/*"]}
 #     ## Dollars per period; unset takes daemon.budget. The workspace budget holds first
-#     ## when the projects sum above it. period: day (the default) or month. cap: soft or
+#     ## when the groups sum above it. period: day (the default) or month. cap: soft or
 #     ## hard (the default), as for daemon.budget_cap.
 #     budget:
 #       amount: 20
@@ -286,7 +287,7 @@
 #       - path: ~/build/toolchain-cache
 #         made_by: framework:tools/build-toolchain.sh
 #         note: Toolchain objects; rebuild, do not hand-patch.
-#     ## Rules for requests from other projects: first match wins, no match holds. They
+#     ## Rules for requests from other groups: first match wins, no match holds. They
 #     ## match on the sender and typed fields only. decide: auto (open a lane and start an
 #     ## agent), hold (a decision for you) or refuse (the asker is told why).
 #     intake:
@@ -301,7 +302,7 @@
 #       - from: "*"
 #         kind: notice
 #         decide: refuse
-#         why: changes flow out from this project, not in
+#         why: changes flow out from this group, not in
 #   app-group:
 #     repos: [my-app]
 #     budget: {amount: 10, cap: soft}

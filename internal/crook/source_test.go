@@ -144,7 +144,7 @@ func TestLoadLayersAndFailedLayerIsReported(t *testing.T) {
 	write(t, ws, "rules/a.md", guardText("refuse"))
 	write(t, proj, "rules/a.md", guardText("ask"))
 	repo := repoWith(t, map[string]string{".shepherd/rules/b.md": guardText("hold")})
-	set := Load(context.Background(), Sources{Workspace: ws, Project: proj, Repo: &RepoSource{Dir: repo, Ref: "origin/base"}})
+	set := Load(context.Background(), Sources{Workspace: ws, Group: proj, Repo: &RepoSource{Dir: repo, Ref: "origin/base"}})
 	if len(set.Errors) != 0 || len(set.Rules) != 2 {
 		t.Fatalf("%+v %v", set.Rules, set.Errors)
 	}

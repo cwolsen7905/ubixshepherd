@@ -32,8 +32,8 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
 	"github.com/ubixsys/ubixshepherd/internal/fold"
 	"github.com/ubixsys/ubixshepherd/internal/forge"
+	"github.com/ubixsys/ubixshepherd/internal/groupbrief"
 	"github.com/ubixsys/ubixshepherd/internal/paths"
-	"github.com/ubixsys/ubixshepherd/internal/project"
 	"github.com/ubixsys/ubixshepherd/internal/redact"
 	"github.com/ubixsys/ubixshepherd/internal/reviewbot"
 	"github.com/ubixsys/ubixshepherd/internal/store"
@@ -57,8 +57,8 @@ type Server struct {
 	Log        *slog.Logger
 	Fold       *fold.Fold
 	Runner     *dispatch.Runner
-	// Briefs reads project briefs kept as files (brief_source); its zero value works.
-	Briefs      project.Reader
+	// Briefs reads group briefs kept as files (brief_source); its zero value works.
+	Briefs      groupbrief.Reader
 	briefWarnMu sync.Mutex
 	// botReads reads the forge for the review bots page and caches the answer.
 	botReads     reviewbot.Collector
@@ -342,16 +342,26 @@ func (s *Server) Handler() http.Handler {
 	handle("POST "+api.PathTenantSettingsPreview, web, s.tenantSettingsPreview)
 	handle("PUT "+api.PathTenantSettings, web, s.tenantSettingsSave)
 	handle("POST "+api.PathTenantSettingsImport, web, s.tenantSettingsImport)
-	// A project's brief is the person's: the desk drafts and reads it, and only the person
-	// approves. No worker route: an agent suggests a change through ask_shepherd.
-	handle("GET "+api.PathProjects, desk, s.listProjects)
-	handle("GET "+api.PathProjects+"/{name}", desk, s.getProject)
-	handle("GET "+api.PathProjectsUnassigned, desk, s.getUnassigned)
-	handle("GET "+api.PathProjects+"/{name}/work", desk, s.getProjectWork)
+	// A group's brief is the person's: the desk drafts and reads it, and only the person
+	// approves. No worker route: an agent suggests a change through ask_shepherd. Groups
+	// were called projects: their routes are also served under /v1/projects, with a
+	// Deprecation header, for one release.
+	handle("GET "+api.PathUnassigned, desk, s.getUnassigned)
 	handle("GET "+api.PathUnassignedWork, desk, s.getUnassignedWork)
-	handle("GET "+api.PathProjects+"/{name}/brief", desk, s.getBrief)
-	handle("POST "+api.PathProjects+"/{name}/brief/draft", desk, s.draftBrief)
-	handle("POST "+api.PathProjects+"/{name}/brief/approve", desk, s.personsApproval(s.approveBrief))
+	for _, p := range []string{api.PathGroups, api.PathLegacyProjects} {
+		h := func(f http.HandlerFunc) http.HandlerFunc {
+			if p == api.PathGroups {
+				return f
+			}
+			return deprecatedRoute(api.PathLegacyProjects, api.PathGroups, f)
+		}
+		handle("GET "+p, desk, h(s.listGroups))
+		handle("GET "+p+"/{name}", desk, h(s.getGroup))
+		handle("GET "+p+"/{name}/work", desk, h(s.getGroupWork))
+		handle("GET "+p+"/{name}/brief", desk, h(s.getBrief))
+		handle("POST "+p+"/{name}/brief/draft", desk, h(s.draftBrief))
+		handle("POST "+p+"/{name}/brief/approve", desk, h(s.personsApproval(s.approveBrief)))
+	}
 	// The next-up list: work planned but not being acted on. The desk reads and adds;
 	// choosing a state or the order is the person's (personsNext). No worker route.
 	// Keep-going mode: the desk may read it and turn it off; turning it on is the
@@ -1789,8 +1799,8 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
 }
 
 // Settings the daemon keeps for clients, by name; anything else is refused.
-// dock.group and dock.collapsed are the chat dock's choices: grouping by project, and the
-// collapsed projects as a JSON list of names.
+// dock.group and dock.collapsed are the chat dock's choices: grouping by group, and the
+// collapsed groups as a JSON list of names.
 var settingKeys = map[string]bool{"desk.session": true, "desk.agent": true, "desk.model": true, "dock.group": true, "dock.collapsed": true}
 
 func (s *Server) getSetting(w http.ResponseWriter, r *http.Request) {
@@ -1881,7 +1891,17 @@ func (s *Server) answerDecision(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
-// personsApproval guards approving a project's brief. Like an answer it is the person's:
+// deprecatedRoute serves h under an old prefix: the answer is the same, with a
+// Deprecation header (RFC 9745) and a Link to the same path under the new prefix.
+func deprecatedRoute(old, now string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Deprecation", "true")
+		w.Header().Set("Link", "<"+now+strings.TrimPrefix(r.URL.Path, old)+`>; rel="successor-version"`)
+		h(w, r)
+	}
+}
+
+// personsApproval guards approving a group's brief. Like an answer it is the person's:
 // an agent's token never reaches it (the route is not for workers), and the front desk
 // records one only in a turn the person started.
 func (s *Server) personsApproval(h http.HandlerFunc) http.HandlerFunc {
@@ -1893,18 +1913,18 @@ func (s *Server) personsApproval(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// maxBrief is the longest project brief the daemon takes: a few lines to a page.
+// maxBrief is the longest group brief the daemon takes: a few lines to a page.
 const maxBrief = 16 << 10
 
-// pathProject is the configured project the path names, or a 404.
-func (s *Server) pathProject(w http.ResponseWriter, r *http.Request) (string, config.Project, bool) {
+// pathGroup is the configured group the path names, or a 404.
+func (s *Server) pathGroup(w http.ResponseWriter, r *http.Request) (string, config.Group, bool) {
 	name := r.PathValue("name")
 	cfg := s.LiveConfig()
-	if _, ok := cfg.Projects[name]; !ok {
-		writeError(w, http.StatusNotFound, fmt.Errorf("no project %q in the configuration", name))
-		return "", config.Project{}, false
+	if _, ok := cfg.Groups[name]; !ok {
+		writeError(w, http.StatusNotFound, fmt.Errorf("no group %q in the configuration", name))
+		return "", config.Group{}, false
 	}
-	return name, cfg.Project(name), true
+	return name, cfg.Group(name), true
 }
 
 // briefError answers a store refusal of a brief with 409 and a missing one with 404.
@@ -1919,10 +1939,10 @@ func (s *Server) briefError(w http.ResponseWriter, err error) {
 	}
 }
 
-// getBrief reads a project's approved brief with its age, whether it is stale, the
+// getBrief reads a group's approved brief with its age, whether it is stale, the
 // open draft and the declared caches.
 func (s *Server) getBrief(w http.ResponseWriter, r *http.Request) {
-	name, p, ok := s.pathProject(w, r)
+	name, p, ok := s.pathGroup(w, r)
 	if !ok {
 		return
 	}
@@ -1934,15 +1954,15 @@ func (s *Server) getBrief(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
-// briefView is a project's brief as getBrief and the project view give it.
-func (s *Server) briefView(ctx context.Context, name string, p config.Project) (api.BriefView, error) {
-	view := api.BriefView{Project: name, MaxAge: p.MaxAge(), AgentsGet: BriefAgentsGet}
+// briefView is a group's brief as getBrief and the group view give it.
+func (s *Server) briefView(ctx context.Context, name string, p config.Group) (api.BriefView, error) {
+	view := api.BriefView{Group: name, MaxAge: p.MaxAge(), AgentsGet: BriefAgentsGet}
 	// A brief kept as a file wins; the store's approved brief is the fallback.
 	b, fromFile, err := s.approvedBrief(ctx, name, p)
 	switch {
 	case err == nil:
 		now := time.Now().UTC()
-		view.Approved, view.Age = &b.ProjectBrief, b.Age(now)
+		view.Approved, view.Age = &b.GroupBrief, b.Age(now)
 		view.AgeText, view.Stale = "approved "+dispatch.AgeText(view.Age), b.Stale(now, view.MaxAge)
 		view.Source = "store"
 		if fromFile {
@@ -1972,7 +1992,7 @@ func (s *Server) briefView(ctx context.Context, name string, p config.Project) (
 // draftBrief records a draft, redacted like other agent text. It is never given to an
 // agent until the person approves it.
 func (s *Server) draftBrief(w http.ResponseWriter, r *http.Request) {
-	name, _, ok := s.pathProject(w, r)
+	name, _, ok := s.pathGroup(w, r)
 	if !ok {
 		return
 	}
@@ -2003,9 +2023,9 @@ func (s *Server) draftBrief(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, b)
 }
 
-// approveBrief approves the project's open draft with the person's words.
+// approveBrief approves the group's open draft with the person's words.
 func (s *Server) approveBrief(w http.ResponseWriter, r *http.Request) {
-	name, _, ok := s.pathProject(w, r)
+	name, _, ok := s.pathGroup(w, r)
 	if !ok {
 		return
 	}
@@ -2018,13 +2038,13 @@ func (s *Server) approveBrief(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	d, err := s.db(ctx).ProjectBrief(ctx, req.ID)
+	d, err := s.db(ctx).GroupBrief(ctx, req.ID)
 	if err != nil {
 		s.briefError(w, err)
 		return
 	}
-	if d.Project != name {
-		writeError(w, http.StatusConflict, fmt.Errorf("brief %d is for project %q, not %q", d.ID, d.Project, name))
+	if d.Group != name {
+		writeError(w, http.StatusConflict, fmt.Errorf("brief %d is for group %q, not %q", d.ID, d.Group, name))
 		return
 	}
 	b, err := s.db(ctx).ApproveBrief(ctx, req.ID, "person")
@@ -2032,7 +2052,7 @@ func (s *Server) approveBrief(w http.ResponseWriter, r *http.Request) {
 		s.briefError(w, err)
 		return
 	}
-	s.Log.Info("project brief approved", "project", name, "brief", b.ID, "drafted_by", b.DraftedBy, "words", redact.String(req.Words))
+	s.Log.Info("group brief approved", "group", name, "brief", b.ID, "drafted_by", b.DraftedBy, "words", redact.String(req.Words))
 	writeJSON(w, http.StatusOK, b)
 }
 
@@ -2129,6 +2149,7 @@ func (s *Server) Run(ctx context.Context, runtimePath string) error {
 		return fmt.Errorf("a daemon is already running (%v)", err)
 	}
 	defer lock.Close()
+	s.migrateTenantSettings(ctx)
 	s.startTenantSettings(ctx)
 	s.loadProfiles(ctx)
 

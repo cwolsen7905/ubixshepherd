@@ -40,7 +40,7 @@ type leakWorld struct {
 	tag                                                            string
 	ws, repo, lane, run, event, dec, req, held, crook, next, topic int64
 	art, question, attach, muster, brief, res                      int64
-	wsPath, repoPath, setKey, project, musterKey, conv, topicRef   string
+	wsPath, repoPath, setKey, group, musterKey, conv, topicRef     string
 	artPath, gateSHA, verSHA, checkPath                            string
 }
 
@@ -59,7 +59,7 @@ func seedTenant(t *testing.T, st store.Store, tag string) leakWorld {
 	t.Helper()
 	seedT = t
 	ctx := context.Background()
-	w := leakWorld{tag: tag, wsPath: "/ws-" + tag, repoPath: "/ws-" + tag + "/repo", setKey: "key-" + tag, project: "proj-" + tag,
+	w := leakWorld{tag: tag, wsPath: "/ws-" + tag, repoPath: "/ws-" + tag + "/repo", setKey: "key-" + tag, group: "grp-" + tag,
 		musterKey: "muster-" + tag, conv: "conv-" + tag, artPath: "docs/a-" + tag + ".md", gateSHA: "gate-" + tag, verSHA: "ver-" + tag, checkPath: "check-" + tag}
 	ws := must(st.SaveWorkspace(ctx, store.Workspace{Name: "ws-" + tag, Path: w.wsPath}, []store.Repo{{Name: "repo-" + tag, Path: w.repoPath}}))
 	w.ws = ws.ID
@@ -92,9 +92,9 @@ func seedTenant(t *testing.T, st store.Store, tag string) leakWorld {
 		t.Fatal(err)
 	}
 	must(st.CountLaneStart(ctx, w.lane, leakDay))
-	draft := must(st.SaveBriefDraft(ctx, w.project, "brief "+tag, "alice"))
+	draft := must(st.SaveBriefDraft(ctx, w.group, "brief "+tag, "alice"))
 	w.brief = must(st.ApproveBrief(ctx, draft.ID, "bob")).ID
-	must(st.SaveBriefDraft(ctx, w.project, "brief two "+tag, "alice"))
+	must(st.SaveBriefDraft(ctx, w.group, "brief two "+tag, "alice"))
 	w.next = must(st.AddNextItem(ctx, store.NextItem{Title: "next " + tag})).ID
 	w.topic = must(st.AddTopic(ctx, store.Topic{Title: "topic " + tag})).ID
 	w.topicRef = strconv.FormatInt(w.lane, 10)
@@ -181,10 +181,10 @@ var leakReads = map[string]func(context.Context, store.Store, leakWorld) leakRea
 	"LaneStarts": func(c context.Context, s store.Store, w leakWorld) leakRead {
 		return rd(s.LaneStarts(c, w.lane, leakDay))
 	},
-	"ProjectBrief":  func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.ProjectBrief(c, w.brief)) },
-	"ApprovedBrief": func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.ApprovedBrief(c, w.project)) },
-	"PendingBrief":  func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.PendingBrief(c, w.project)) },
-	"BriefHistory":  func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.BriefHistory(c, w.project)) },
+	"GroupBrief":    func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.GroupBrief(c, w.brief)) },
+	"ApprovedBrief": func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.ApprovedBrief(c, w.group)) },
+	"PendingBrief":  func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.PendingBrief(c, w.group)) },
+	"BriefHistory":  func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.BriefHistory(c, w.group)) },
 	"NextItem":      func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.NextItem(c, w.next)) },
 	"NextItems":     func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.NextItems(c)) },
 	"Topic":         func(c context.Context, s store.Store, w leakWorld) leakRead { return rd(s.Topic(c, w.topic)) },
@@ -383,20 +383,20 @@ var leakProbes = map[string]func(*testing.T, context.Context, store.Store, leakW
 		v, err := a.LaneStarts(c, b.lane, leakDay)
 		nothing(t, "LaneStarts", v, err)
 	},
-	"ProjectBrief": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
-		_, err := a.ProjectBrief(c, b.brief)
-		notFound(t, "ProjectBrief", err)
+	"GroupBrief": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
+		_, err := a.GroupBrief(c, b.brief)
+		notFound(t, "GroupBrief", err)
 	},
 	"ApprovedBrief": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
-		_, err := a.ApprovedBrief(c, b.project)
+		_, err := a.ApprovedBrief(c, b.group)
 		notFound(t, "ApprovedBrief", err)
 	},
 	"PendingBrief": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
-		_, err := a.PendingBrief(c, b.project)
+		_, err := a.PendingBrief(c, b.group)
 		notFound(t, "PendingBrief", err)
 	},
 	"BriefHistory": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
-		v, err := a.BriefHistory(c, b.project)
+		v, err := a.BriefHistory(c, b.group)
 		nothing(t, "BriefHistory", v, err)
 	},
 	"NextItem": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
@@ -624,7 +624,7 @@ var leakProbes = map[string]func(*testing.T, context.Context, store.Store, leakW
 		refused(t, "AddDeskEvent", err, store.ErrNotFound)
 	},
 	"SaveBriefDraft": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {
-		_, err := a.SaveBriefDraft(c, b.project, "intruder", "mallory")
+		_, err := a.SaveBriefDraft(c, b.group, "intruder", "mallory")
 		refused(t, "SaveBriefDraft", err, store.ErrConflict)
 	},
 	"ApproveBrief": func(t *testing.T, c context.Context, a store.Store, b, _ leakWorld) {

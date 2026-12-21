@@ -12,19 +12,19 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/dispatch"
-	"github.com/ubixsys/ubixshepherd/internal/project"
+	"github.com/ubixsys/ubixshepherd/internal/groupbrief"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
 
-// recentProjectRuns is how many runs a project's detail carries.
-const recentProjectRuns = 20
+// recentGroupRuns is how many runs a group's detail carries.
+const recentGroupRuns = 20
 
 // activeRequests are the states of a request that is not over.
 var activeRequests = []string{store.RequestPending, store.RequestNeedsRouting, store.RequestRouted, store.RequestReplyReady}
 
-// projectData is what the project views are cut from: the daemon's own reads, once.
-type projectData struct {
+// groupData is what the group views are cut from: the daemon's own reads, once.
+type groupData struct {
 	cfg       config.Config
 	repos     []string // every repo in the store, by name
 	lanes     []api.LaneView
@@ -37,15 +37,15 @@ type projectData struct {
 	budgets   map[string]dispatch.BudgetLine
 	today     map[string]float64 // dollars today by repo
 	// On a controller: the repos its workers hold and the lanes it stored for them, in
-	// the caller's tenant, and the project each normalised origin is in
-	// (projectworkers.go).
-	workerRepos   []api.ProjectWorkerRepo
-	workerLanes   []api.ProjectWorkerLane
-	originProject map[string]string
+	// the caller's tenant, and the group each normalised origin is in
+	// (groupworkers.go).
+	workerRepos []api.GroupWorkerRepo
+	workerLanes []api.GroupWorkerLane
+	originGroup map[string]string
 }
 
-func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
-	d := &projectData{cfg: s.cfgFor(ctx), laneRepo: map[int64]string{}, laneName: map[int64]string{}, running: map[int64]bool{},
+func (s *Server) loadGroups(ctx context.Context) (*groupData, error) {
+	d := &groupData{cfg: s.cfgFor(ctx), laneRepo: map[int64]string{}, laneName: map[int64]string{}, running: map[int64]bool{},
 		budgets: map[string]dispatch.BudgetLine{}, today: map[string]float64{}}
 	wss, err := s.db(ctx).Workspaces(ctx)
 	if err != nil {
@@ -132,7 +132,7 @@ func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
 		return nil, err
 	}
 	for _, l := range lines {
-		if l.Kind == dispatch.LineProject {
+		if l.Kind == dispatch.LineGroup {
 			d.budgets[l.Name] = l
 		}
 	}
@@ -157,21 +157,21 @@ func (s *Server) loadProjects(ctx context.Context) (*projectData, error) {
 	}
 	for _, l := range s.storedLanes(ctx, tenant) {
 		o := workspace.NormalizeRemote(l.Origin)
-		d.workerLanes = append(d.workerLanes, api.ProjectWorkerLane{Worker: l.Worker, ID: l.ID, Name: l.Name, Origin: o,
+		d.workerLanes = append(d.workerLanes, api.GroupWorkerLane{Worker: l.Worker, ID: l.ID, Name: l.Name, Origin: o,
 			Repo: heldName[[2]string{l.Worker, o}], Online: online[l.Worker]})
 	}
-	d.originProject = projectOrigins(d.cfg, local, held)
+	d.originGroup = groupOrigins(d.cfg, local, held)
 	return d, nil
 }
 
-// members are a project's repos, or for "" the store's repos that no project names.
-func (d *projectData) members(name string) []string {
+// members are a group's repos, or for "" the store's repos that no group names.
+func (d *groupData) members(name string) []string {
 	if name != "" {
-		return slices.Clone(d.cfg.Projects[name].Repos)
+		return slices.Clone(d.cfg.Groups[name].Repos)
 	}
 	var out []string
 	for _, r := range d.repos {
-		if _, in := d.cfg.ProjectOf(r); !in {
+		if _, in := d.cfg.GroupOf(r); !in {
 			out = append(out, r)
 		}
 	}
@@ -179,13 +179,13 @@ func (d *projectData) members(name string) []string {
 	return out
 }
 
-// detail cuts one project's view; name "" is the Unassigned group.
-func (d *projectData) detail(name string) api.ProjectDetail {
+// detail cuts one group's view; name "" is Ungrouped.
+func (d *groupData) detail(name string) api.GroupDetail {
 	repos := d.members(name)
 	in := func(repo string) bool { return slices.Contains(repos, repo) }
-	out := api.ProjectDetail{
-		ProjectSummary: api.ProjectSummary{Name: name, Unassigned: name == "", Repos: repos},
-		OpenLanes:      []api.LaneView{}, Runs: []api.RunView{},
+	out := api.GroupDetail{
+		GroupSummary: api.GroupSummary{Name: name, Unassigned: name == "", Repos: repos},
+		OpenLanes:    []api.LaneView{}, Runs: []api.RunView{},
 		PendingDecisions: []api.DecisionView{}, PendingRequests: []api.RequestView{},
 	}
 	if out.Repos == nil {
@@ -203,7 +203,7 @@ func (d *projectData) detail(name string) api.ProjectDetail {
 	}
 	out.Lanes = len(out.OpenLanes)
 	for _, run := range d.runs {
-		if in(run.Repo) && len(out.Runs) < recentProjectRuns {
+		if in(run.Repo) && len(out.Runs) < recentGroupRuns {
 			out.Runs = append(out.Runs, run)
 		}
 	}
@@ -213,7 +213,7 @@ func (d *projectData) detail(name string) api.ProjectDetail {
 		}
 	}
 	for _, q := range d.requests {
-		if in(q.Repo) || (name != "" && q.Project == name) {
+		if in(q.Repo) || (name != "" && q.Group == name) {
 			out.PendingRequests = append(out.PendingRequests, q)
 			if q.State == store.RequestNeedsRouting {
 				out.Waiting++
@@ -230,46 +230,46 @@ func (d *projectData) detail(name string) api.ProjectDetail {
 	}
 	if name != "" {
 		l := d.budgets[name]
-		out.Budget = &api.ProjectBudgetView{Amount: l.Amount, Cap: l.Cap, Period: l.Period, Since: l.Since, Spent: l.Spent}
+		out.Budget = &api.GroupBudgetView{Amount: l.Amount, Cap: l.Cap, Period: l.Period, Since: l.Since, Spent: l.Spent}
 	}
 	return out
 }
 
-// listProjects answers GET /v1/projects.
-func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
-	d, err := s.loadProjects(r.Context())
+// listGroups answers GET /v1/groups.
+func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
+	d, err := s.loadGroups(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	names := make([]string, 0, len(d.cfg.Projects))
-	for n := range d.cfg.Projects {
+	names := make([]string, 0, len(d.cfg.Groups))
+	for n := range d.cfg.Groups {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	out := api.ProjectList{Projects: []api.ProjectSummary{}}
+	out := api.GroupList{Groups: []api.GroupSummary{}}
 	for _, n := range names {
-		out.Projects = append(out.Projects, d.detail(n).ProjectSummary)
+		out.Groups = append(out.Groups, d.detail(n).GroupSummary)
 	}
 	if wr, wl := d.workerMembers(""); len(d.members("")) > 0 || len(wr) > 0 || len(wl) > 0 {
-		out.Projects = append(out.Projects, d.detail("").ProjectSummary)
+		out.Groups = append(out.Groups, d.detail("").GroupSummary)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// getProject answers GET /v1/projects/{name}.
-func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
-	name, _, ok := s.pathProject(w, r)
+// getGroup answers GET /v1/groups/{name}.
+func (s *Server) getGroup(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.pathGroup(w, r)
 	if !ok {
 		return
 	}
-	d, err := s.loadProjects(r.Context())
+	d, err := s.loadGroups(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	out := d.detail(name)
-	brief, err := s.briefView(r.Context(), name, d.cfg.Project(name))
+	brief, err := s.briefView(r.Context(), name, d.cfg.Group(name))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -280,7 +280,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 
 // getUnassigned answers GET /v1/unassigned.
 func (s *Server) getUnassigned(w http.ResponseWriter, r *http.Request) {
-	d, err := s.loadProjects(r.Context())
+	d, err := s.loadGroups(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -291,13 +291,13 @@ func (s *Server) getUnassigned(w http.ResponseWriter, r *http.Request) {
 // approvedBriefResult is an approved brief with, for one read from a file, its commit
 // and ref.
 type approvedBriefResult struct {
-	store.ProjectBrief
+	store.GroupBrief
 	commit, ref string
 }
 
-// approvedBrief is a project's approved brief: the file its brief_source names when it
+// approvedBrief is a group's approved brief: the file its brief_source names when it
 // can be read, else the store's. The bool says it came from the file.
-func (s *Server) approvedBrief(ctx context.Context, name string, p config.Project) (approvedBriefResult, bool, error) {
+func (s *Server) approvedBrief(ctx context.Context, name string, p config.Group) (approvedBriefResult, bool, error) {
 	if src := p.BriefSource; src != nil {
 		dir, err := s.repoPath(ctx, src.Repo)
 		if err != nil {
@@ -306,21 +306,21 @@ func (s *Server) approvedBrief(ctx context.Context, name string, p config.Projec
 		if dir == "" {
 			s.warnBrief(name, "brief_source.repo "+src.Repo+" is not a repo of any workspace; using the stored brief", nil)
 		} else {
-			fb, err := s.Briefs.ForProject(ctx, name, *src, dir)
+			fb, err := s.Briefs.ForGroup(ctx, name, *src, dir)
 			switch {
 			case err == nil:
 				at := fb.Approved
 				return approvedBriefResult{
-					ProjectBrief: store.ProjectBrief{Project: name, Text: fb.Text, State: store.BriefApproved, ApprovedBy: "docs", Approved: &at, Created: at},
-					commit:       fb.Commit, ref: fb.Ref,
+					GroupBrief: store.GroupBrief{Group: name, Text: fb.Text, State: store.BriefApproved, ApprovedBy: "docs", Approved: &at, Created: at},
+					commit:     fb.Commit, ref: fb.Ref,
 				}, true, nil
-			case !errors.Is(err, project.ErrMissing):
+			case !errors.Is(err, groupbrief.ErrMissing):
 				s.warnBrief(name, "brief file unreadable; using the stored brief", err)
 			}
 		}
 	}
 	b, err := s.db(ctx).ApprovedBrief(ctx, name)
-	return approvedBriefResult{ProjectBrief: b}, false, err
+	return approvedBriefResult{GroupBrief: b}, false, err
 }
 
 // repoPath is the path of a workspace repo by name; "" when no workspace has it.
@@ -343,8 +343,8 @@ func (s *Server) repoPath(ctx context.Context, name string) (string, error) {
 	return "", nil
 }
 
-// warnBrief logs a brief source problem at most once a minute per project and message,
-// since the brief is read on every project view.
+// warnBrief logs a brief source problem at most once a minute per group and message,
+// since the brief is read on every group view.
 func (s *Server) warnBrief(name, msg string, err error) {
 	key := name + "\x00" + msg
 	now := time.Now()
@@ -359,10 +359,10 @@ func (s *Server) warnBrief(name, msg string, err error) {
 	}
 	s.briefWarnMu.Unlock()
 	if !seen {
-		s.Log.Warn(msg, "project", name, "err", err)
+		s.Log.Warn(msg, "group", name, "err", err)
 	}
 }
 
-// BriefAgentsGet is what agents are given as the project brief: the store's approved
+// BriefAgentsGet is what agents are given as the group brief: the store's approved
 // brief, until dispatch reads the brief file too.
 const BriefAgentsGet = "store"

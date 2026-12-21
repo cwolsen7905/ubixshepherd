@@ -65,7 +65,7 @@ func profileOfLink(l api.LinkProfile, models bool) config.Profile {
 
 // linkProfiles are the tenant's profiles for the repos the worker reports, to send with an
 // action; nil when the tenant keeps no settings, so the worker runs on its own config as it
-// did before. A tenant's profile names a repo as its project members do: a worker's repo
+// did before. A tenant's profile names a repo as its group members do: a worker's repo
 // matches by normalised origin (through a controller repo of that name with a remote, or a
 // name written as a remote) or, failing that, by the name the worker gives it. Settings
 // that do not load are errSettingsDoNotLoad: a worker must not run on less than the
@@ -97,10 +97,10 @@ func (s *Server) linkProfiles(ctx context.Context, worker string) (*api.LinkProf
 	}
 	out := &api.LinkProfiles{Tenant: slug, Version: cur.Version, Defaults: linkProfileOf(cfg.Defaults), Repos: map[string]api.LinkProfile{}}
 	s.cluster.mu.Lock()
-	var held []api.ProjectWorkerRepo
+	var held []api.GroupWorkerRepo
 	if l := s.cluster.links[worker]; l != nil {
 		for _, r := range l.repos {
-			held = append(held, api.ProjectWorkerRepo{Worker: worker, Name: r.Name, Origin: workspace.NormalizeRemote(r.Origin)})
+			held = append(held, api.GroupWorkerRepo{Worker: worker, Name: r.Name, Origin: workspace.NormalizeRemote(r.Origin)})
 		}
 	}
 	s.cluster.mu.Unlock()

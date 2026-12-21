@@ -29,7 +29,7 @@ type Query struct {
 	// Now is the local time the time matcher reads; zero means now.
 	Now time.Time
 	// RulesGlobs are extra path globs the floor treats as a rules folder, beyond
-	// .shepherd/**: the paths of a workspace or project layer's rules folder.
+	// .shepherd/**: the paths of a workspace or group layer's rules folder.
 	RulesGlobs []string
 }
 

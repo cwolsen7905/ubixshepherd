@@ -130,7 +130,7 @@ var upgradeChecks = []upgradeCheck{
 	{5, `SELECT text FROM events WHERE run_id = 1`, `working`},
 	{5, `SELECT question || '|' || options || '|' || recommendation || '|' || why || '|' || state || '|' || answer || '|' || answer_run || '|' || answered FROM decisions WHERE id = 1`,
 		`which way?|[]|||open||0|`},
-	{6, `SELECT message || '|' || state || '|' || lane || '|' || depth || '|' || target_run || '|' || ifnull(project, '<null>') || '|' || ifnull(from_project, '<null>') || '|' || ifnull(evidence, '<null>') || '|' || ifnull(touches, '<null>') || '|' || ifnull(version, '<null>') FROM requests WHERE id = 1`,
+	{6, `SELECT message || '|' || state || '|' || lane || '|' || depth || '|' || target_run || '|' || ifnull(to_group, '<null>') || '|' || ifnull(from_group, '<null>') || '|' || ifnull(evidence, '<null>') || '|' || ifnull(touches, '<null>') || '|' || ifnull(version, '<null>') FROM requests WHERE id = 1`,
 		`need a thing|open||1|0|<null>|<null>|<null>|<null>|<null>`},
 	{7, `SELECT text FROM feed WHERE id = 1`, `hello`},
 	{7, `SELECT value FROM settings WHERE key = 'desk.session'`, `abc`},

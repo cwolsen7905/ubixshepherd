@@ -79,7 +79,7 @@ func TestLayersReplaceDisableAndFlagLoosening(t *testing.T) {
 	set := Merge(
 		layer(LayerRepo, map[string]string{"a.md": g("hold"), "b.md": "---\ndisabled: true\n---\n", "c.md": g("refuse")}),
 		layer(LayerWorkspace, map[string]string{"a.md": g("ask"), "b.md": g("ask"), "d.md": g("ask")}),
-		layer(LayerProject, map[string]string{"c.md": g("ask")}),
+		layer(LayerGroup, map[string]string{"c.md": g("ask")}),
 	)
 	if len(set.Errors) != 0 {
 		t.Fatal(set.Errors)
@@ -95,7 +95,7 @@ func TestLayersReplaceDisableAndFlagLoosening(t *testing.T) {
 	want := map[string]Override{
 		"a": {ID: "a", From: LayerWorkspace, By: LayerRepo, Loosening: true},
 		"b": {ID: "b", From: LayerWorkspace, By: LayerRepo, Disabled: true, Loosening: true},
-		"c": {ID: "c", From: LayerProject, By: LayerRepo},
+		"c": {ID: "c", From: LayerGroup, By: LayerRepo},
 	}
 	if len(set.Overrides) != len(want) {
 		t.Fatalf("overrides = %+v", set.Overrides)
@@ -263,7 +263,7 @@ func TestReadLayerDirRefusesSymlinkedRulesFolder(t *testing.T) {
 	if err := os.Symlink(other, filepath.Join(dir, "rules")); err != nil {
 		t.Skip("no symlinks here")
 	}
-	if l, err := ReadLayerDir(LayerProject, dir); err == nil || len(l.Files) != 0 {
+	if l, err := ReadLayerDir(LayerGroup, dir); err == nil || len(l.Files) != 0 {
 		t.Errorf("files = %v, err %v", l.Files, err)
 	}
 }

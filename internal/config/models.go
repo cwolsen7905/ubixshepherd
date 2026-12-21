@@ -34,7 +34,7 @@ type AgentModels struct {
 	Deny []string `yaml:"deny,omitempty" json:"deny,omitempty"`
 }
 
-// ModelRules narrow what a project or a repo may run, by agent. Allow, when set for an
+// ModelRules narrow what a group or a repo may run, by agent. Allow, when set for an
 // agent, is the only models it may use; Deny removes models. Deny wins over Allow, and
 // a level can only narrow what the wider ones left.
 type ModelRules struct {
@@ -143,7 +143,7 @@ type AgentPolicy struct {
 }
 
 // ModelPolicy is the policy for repo on agent: the workspace catalogue and denies, then
-// the project's rules, the defaults profile's and the repo's own.
+// the group's rules, the defaults profile's and the repo's own.
 func (c Config) ModelPolicy(repo, agent string) AgentPolicy {
 	p := AgentPolicy{Agent: agent, Repo: repo}
 	ws, have := c.Models[agent]
@@ -160,8 +160,8 @@ func (c Config) ModelPolicy(repo, agent string) AgentPolicy {
 		}
 		p.levels = append(p.levels, level{at: at, allow: r.Allow[agent], deny: r.Deny[agent]})
 	}
-	if name, ok := c.ProjectOf(repo); ok {
-		add("projects."+name+".models", c.Projects[name].Models)
+	if name, ok := c.GroupOf(repo); ok {
+		add("groups."+name+".models", c.Groups[name].Models)
 	}
 	add("defaults.agent.models", c.Defaults.Agent.Models)
 	if r, ok := c.Repos[repo]; ok {
@@ -396,8 +396,8 @@ func (c Config) validateModels() []error {
 		}
 	}
 	check("defaults.agent.models", c.Defaults.Agent.Models)
-	for name, pr := range c.Projects {
-		check("projects."+name+".models", pr.Models)
+	for name, pr := range c.Groups {
+		check("groups."+name+".models", pr.Models)
 	}
 	for name, r := range c.Repos {
 		check("repos."+name+".agent.models", r.Agent.Models)
@@ -456,13 +456,13 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// repoNames is every repo with a profile entry or a place in a project.
+// repoNames is every repo with a profile entry or a place in a group.
 func (c Config) repoNames() []string {
 	seen := map[string]bool{}
 	for n := range c.Repos {
 		seen[n] = true
 	}
-	for _, p := range c.Projects {
+	for _, p := range c.Groups {
 		for _, r := range p.Repos {
 			seen[r] = true
 		}

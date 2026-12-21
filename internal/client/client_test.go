@@ -101,15 +101,15 @@ func TestBriefCallsMatchTheRoutes(t *testing.T) {
 		got = append(got, seen{r.Method, r.URL.Path, string(b)})
 		switch r.Method {
 		case http.MethodGet:
-			w.Write([]byte(`{"project":"a b","age_text":"approved today","stale":true,"max_age":1}`))
+			w.Write([]byte(`{"group":"a b","age_text":"approved today","stale":true,"max_age":1}`))
 		default:
-			w.Write([]byte(`{"id":7,"project":"a b","state":"draft"}`))
+			w.Write([]byte(`{"id":7,"group":"a b","state":"draft"}`))
 		}
 	}))
 	defer srv.Close()
 	c := &Client{base: srv.URL, http: srv.Client()}
 	ctx := context.Background()
-	v, err := c.ProjectBrief(ctx, "a b")
+	v, err := c.GroupBrief(ctx, "a b")
 	if err != nil || !v.Stale || v.AgeText != "approved today" {
 		t.Fatalf("view = %+v, %v", v, err)
 	}
@@ -120,9 +120,9 @@ func TestBriefCallsMatchTheRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []seen{
-		{"GET", "/v1/projects/a b/brief", ""},
-		{"POST", "/v1/projects/a b/brief/draft", `{"text":"focus"}`},
-		{"POST", "/v1/projects/a b/brief/approve", `{"id":7,"words":"yes"}`},
+		{"GET", "/v1/groups/a b/brief", ""},
+		{"POST", "/v1/groups/a b/brief/draft", `{"text":"focus"}`},
+		{"POST", "/v1/groups/a b/brief/approve", `{"id":7,"words":"yes"}`},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("calls = %+v", got)
@@ -154,25 +154,25 @@ func TestDismissAndUndismissRun(t *testing.T) {
 	}
 }
 
-func TestProjectWorkCallsMatchTheRoutes(t *testing.T) {
+func TestGroupWorkCallsMatchTheRoutes(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.Method+" "+r.URL.EscapedPath())
-		w.Write([]byte(`{"project":"p","repos":[{"repo":"app","found":true,"rows":[{"id":"W1","status":"doing","repo":"app"}],"warnings":[]}],"drift":[]}`))
+		w.Write([]byte(`{"group":"p","repos":[{"repo":"app","found":true,"rows":[{"id":"W1","status":"doing","repo":"app"}],"warnings":[]}],"drift":[]}`))
 	}))
 	defer srv.Close()
 	c := &Client{base: srv.URL, http: srv.Client()}
-	got, err := c.ProjectWork(context.Background(), "shop one")
+	got, err := c.GroupWork(context.Background(), "shop one")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Repos) != 1 || got.Repos[0].Rows[0].ID != "W1" {
 		t.Errorf("%+v", got)
 	}
-	if _, err := c.ProjectWork(context.Background(), ""); err != nil {
+	if _, err := c.GroupWork(context.Background(), ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(paths) != 2 || paths[0] != "GET "+api.PathProjectWork("shop one") || paths[1] != "GET "+api.PathUnassignedWork {
+	if len(paths) != 2 || paths[0] != "GET "+api.PathGroupWork("shop one") || paths[1] != "GET "+api.PathUnassignedWork {
 		t.Errorf("paths: %v", paths)
 	}
 }

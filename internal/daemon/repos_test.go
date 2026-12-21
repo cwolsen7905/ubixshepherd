@@ -193,7 +193,7 @@ func TestListReposStates(t *testing.T) {
 	s, ts, root, _ := repoWorkspace(t)
 	cfg := config.Default()
 	cfg.Repos = map[string]config.Profile{"my-service": {}, "ghost": {}}
-	cfg.Projects = map[string]config.Project{"p": {Repos: []string{"scratch", "phantom"}}}
+	cfg.Groups = map[string]config.Group{"p": {Repos: []string{"scratch", "phantom"}}}
 	s.Config = cfg
 	os.RemoveAll(filepath.Join(root, "app", ".git"))
 
@@ -207,7 +207,7 @@ func TestListReposStates(t *testing.T) {
 	}
 	want := map[string]string{
 		"app": api.RepoMissing, "my-service": api.RepoProfileOnly, "ghost": api.RepoProfileOnly,
-		"scratch": api.RepoProjectOnly, "phantom": api.RepoProjectOnly, "g1/lib": api.RepoFound,
+		"scratch": api.RepoGroupOnly, "phantom": api.RepoGroupOnly, "g1/lib": api.RepoFound,
 	}
 	for n, w := range want {
 		if state[n] != w {

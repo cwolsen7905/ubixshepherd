@@ -12,14 +12,14 @@ import (
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/config"
+	"github.com/ubixsys/ubixshepherd/internal/groupbrief"
 	"github.com/ubixsys/ubixshepherd/internal/paths"
-	"github.com/ubixsys/ubixshepherd/internal/project"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
-// projectWorld has repos app (in project shop) and docs (in none), with a lane each; the
+// groupWorld has repos app (in group shop) and docs (in none), with a lane each; the
 // app lane has a running run and a decision, the docs lane a failed run.
-func projectWorld(t *testing.T, s *Server) {
+func groupWorld(t *testing.T, s *Server) {
 	t.Helper()
 	ctx := context.Background()
 	root, _ := paths.Canonical(t.TempDir())
@@ -52,19 +52,19 @@ func projectWorld(t *testing.T, s *Server) {
 	b := 10.0
 	cfg := config.Default()
 	cfg.Repos = map[string]config.Profile{"app": {}, "docs": {}}
-	cfg.Projects = map[string]config.Project{"shop": {Repos: []string{"app"}, Budget: config.ProjectBudget{Amount: &b}}}
+	cfg.Groups = map[string]config.Group{"shop": {Repos: []string{"app"}, Budget: config.GroupBudget{Amount: &b}}}
 	s.applyConfig(cfg)
 }
 
-func TestProjectsListAndDetail(t *testing.T) {
+func TestGroupsListAndDetail(t *testing.T) {
 	s, ts := newServer(t)
-	projectWorld(t, s)
+	groupWorld(t, s)
 
-	var list api.ProjectList
-	if code := call(t, ts, s.Token, "GET", api.PathProjects, nil, &list); code != http.StatusOK || len(list.Projects) != 2 {
+	var list api.GroupList
+	if code := call(t, ts, s.Token, "GET", api.PathGroups, nil, &list); code != http.StatusOK || len(list.Groups) != 2 {
 		t.Fatalf("list: %d %+v", code, list)
 	}
-	shop, un := list.Projects[0], list.Projects[1]
+	shop, un := list.Groups[0], list.Groups[1]
 	if shop.Name != "shop" || shop.Unassigned || shop.Lanes != 1 || shop.Running != 1 || shop.Decisions != 1 || shop.Waiting != 1 ||
 		shop.Budget == nil || shop.Budget.Amount != 10 || shop.Budget.Period != config.PeriodDay {
 		t.Errorf("shop: %+v", shop)
@@ -73,43 +73,77 @@ func TestProjectsListAndDetail(t *testing.T) {
 		t.Errorf("unassigned: %+v", un)
 	}
 
-	var d api.ProjectDetail
-	if code := call(t, ts, s.Token, "GET", api.PathProject("shop"), nil, &d); code != http.StatusOK {
+	var d api.GroupDetail
+	if code := call(t, ts, s.Token, "GET", api.PathGroup("shop"), nil, &d); code != http.StatusOK {
 		t.Fatalf("detail: %d", code)
 	}
 	if len(d.OpenLanes) != 1 || d.OpenLanes[0].Repo != "app" || len(d.Runs) != 1 || d.Runs[0].Lane != "app-work" ||
-		len(d.PendingDecisions) != 1 || d.PendingDecisions[0].Lane != "app-work" || d.Brief == nil || d.Brief.Project != "shop" {
+		len(d.PendingDecisions) != 1 || d.PendingDecisions[0].Lane != "app-work" || d.Brief == nil || d.Brief.Group != "shop" {
 		t.Errorf("detail: %+v", d)
 	}
-	if code := call(t, ts, s.Token, "GET", api.PathProject("nope"), nil, nil); code != http.StatusNotFound {
-		t.Errorf("unknown project: %d", code)
+	if code := call(t, ts, s.Token, "GET", api.PathGroup("nope"), nil, nil); code != http.StatusNotFound {
+		t.Errorf("unknown group: %d", code)
 	}
-	var u api.ProjectDetail
-	call(t, ts, s.Token, "GET", api.PathProjectsUnassigned, nil, &u)
+	var u api.GroupDetail
+	call(t, ts, s.Token, "GET", api.PathUnassigned, nil, &u)
 	if len(u.OpenLanes) != 1 || u.OpenLanes[0].Repo != "docs" || len(u.Runs) != 1 || u.Runs[0].State != store.RunFailed || u.Brief != nil || len(u.PendingDecisions) != 0 {
 		t.Errorf("unassigned detail: %+v", u)
 	}
 }
 
-func TestProjectsHideUnassignedWhenEmpty(t *testing.T) {
+// The groups' old prefix, /v1/projects, answers as /v1/groups for one release, with a
+// Deprecation header and both names in the body.
+func TestLegacyProjectsRoutes(t *testing.T) {
 	s, ts := newServer(t)
-	projectWorld(t, s)
+	groupWorld(t, s)
+	get := func(path string) (*http.Response, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", ts.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+s.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		json.NewDecoder(resp.Body).Decode(&out)
+		return resp, out
+	}
+	resp, out := get(api.PathLegacyProjects)
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Deprecation") != "true" || !strings.Contains(resp.Header.Get("Link"), "</v1/groups>") {
+		t.Errorf("list: %d %v", resp.StatusCode, resp.Header)
+	}
+	if g, p := out["groups"].([]any), out["projects"].([]any); len(g) != 2 || len(p) != 2 {
+		t.Errorf("list body: %v", out)
+	}
+	resp, out = get(api.PathLegacyProjects + "/shop/brief")
+	if resp.StatusCode != http.StatusOK || out["group"] != "shop" || out["project"] != "shop" || !strings.Contains(resp.Header.Get("Link"), "</v1/groups/shop/brief>") {
+		t.Errorf("brief: %d %v %v", resp.StatusCode, resp.Header, out)
+	}
+	if resp, _ = get(api.PathGroups); resp.Header.Get("Deprecation") != "" {
+		t.Error("the new route says it is deprecated")
+	}
+}
+
+func TestGroupsHideUngroupedWhenEmpty(t *testing.T) {
+	s, ts := newServer(t)
+	groupWorld(t, s)
 	cfg := s.LiveConfig()
-	cfg.Projects = map[string]config.Project{"all": {Repos: []string{"app", "docs"}}}
+	cfg.Groups = map[string]config.Group{"all": {Repos: []string{"app", "docs"}}}
 	s.applyConfig(cfg)
-	var list api.ProjectList
-	call(t, ts, s.Token, "GET", api.PathProjects, nil, &list)
-	if len(list.Projects) != 1 || list.Projects[0].Name != "all" {
+	var list api.GroupList
+	call(t, ts, s.Token, "GET", api.PathGroups, nil, &list)
+	if len(list.Groups) != 1 || list.Groups[0].Name != "all" {
 		t.Errorf("list: %+v", list)
 	}
 }
 
-func TestProjectsForWebSessionsAndNotWorkers(t *testing.T) {
+func TestGroupsForWebSessionsAndNotWorkers(t *testing.T) {
 	s, base, _ := webDaemon(t)
-	projectWorld(t, s)
+	groupWorld(t, s)
 	b := newBrowser(t, base)
 	signInWith(t, s, b, false)
-	for _, path := range []string{api.PathProjects, api.PathProject("shop"), api.PathProjectsUnassigned} {
+	for _, path := range []string{api.PathGroups, api.PathGroup("shop"), api.PathUnassigned} {
 		resp, body := b.do("GET", path, nil)
 		var v map[string]any
 		if resp.StatusCode != http.StatusOK || json.Unmarshal([]byte(body), &v) != nil {
@@ -118,17 +152,17 @@ func TestProjectsForWebSessionsAndNotWorkers(t *testing.T) {
 	}
 	// A browser without a session is refused, and the routes are read-only.
 	anon := newBrowser(t, base)
-	if resp, _ := anon.do("GET", api.PathProjects, nil); resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
+	if resp, _ := anon.do("GET", api.PathGroups, nil); resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
 		t.Errorf("no session: %d", resp.StatusCode)
 	}
-	if resp, _ := b.do("POST", api.PathProjects, map[string]any{}); resp.StatusCode == http.StatusOK {
-		t.Errorf("POST %s was allowed", api.PathProjects)
+	if resp, _ := b.do("POST", api.PathGroups, map[string]any{}); resp.StatusCode == http.StatusOK {
+		t.Errorf("POST %s was allowed", api.PathGroups)
 	}
 }
 
-// TestProjectBriefFromFile: a brief_source file at the docs repo's default branch tip
+// TestGroupBriefFromFile: a brief_source file at the docs repo's default branch tip
 // wins over the store's brief, and the store's brief is the fallback when it is absent.
-func TestProjectBriefFromFile(t *testing.T) {
+func TestGroupBriefFromFile(t *testing.T) {
 	s, ts := newServer(t)
 	ctx := context.Background()
 	root, _ := paths.Canonical(t.TempDir())
@@ -155,9 +189,9 @@ func TestProjectBriefFromFile(t *testing.T) {
 	}
 	cfg := config.Default()
 	cfg.Repos = map[string]config.Profile{"app": {}, "docs": {}}
-	cfg.Projects = map[string]config.Project{"shop": {Repos: []string{"app"}, BriefSource: &config.BriefSource{Repo: "docs"}}}
+	cfg.Groups = map[string]config.Group{"shop": {Repos: []string{"app"}, BriefSource: &config.BriefSource{Repo: "docs"}}}
 	s.applyConfig(cfg)
-	path := api.PathProjectBrief("shop")
+	path := api.PathGroupBrief("shop")
 
 	// No file yet and no stored brief: nothing approved.
 	var v api.BriefView
@@ -173,20 +207,20 @@ func TestProjectBriefFromFile(t *testing.T) {
 	if _, err := s.Store.ApproveBrief(ctx, d.ID, "operator"); err != nil {
 		t.Fatal(err)
 	}
-	s.Briefs = project.Reader{} // forget the cached miss
+	s.Briefs = groupbrief.Reader{} // forget the cached miss
 	v = api.BriefView{}
 	if code := call(t, ts, s.Token, "GET", path, nil, &v); code != http.StatusOK || v.Approved == nil || v.Approved.Text != "Stored focus." || v.Source != "store" {
 		t.Fatalf("fallback: %d %+v", code, v)
 	}
 
 	// Once the file lands on main it wins.
-	f := filepath.Join(docs, "projects", "shop", "brief.md")
+	f := filepath.Join(docs, "groups", "shop", "brief.md")
 	os.MkdirAll(filepath.Dir(f), 0o755)
 	os.WriteFile(f, []byte("File focus.\n"), 0o644)
 	run(docs, "add", ".")
 	run(docs, "commit", "-m", "brief")
 	run(docs, "push", "-u", "origin", "main")
-	s.Briefs = project.Reader{}
+	s.Briefs = groupbrief.Reader{}
 	v = api.BriefView{}
 	if code := call(t, ts, s.Token, "GET", path, nil, &v); code != http.StatusOK || v.Approved == nil || v.Approved.Text != "File focus." ||
 		v.Source != "file" || v.AgentsGet != "store" || v.Commit == "" || v.Ref != "origin/main" || v.Stale {

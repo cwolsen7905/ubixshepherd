@@ -47,11 +47,14 @@ type Config struct {
 	OpenCode OpenCode           `yaml:"opencode" json:"opencode,omitempty"`
 	Defaults Profile            `yaml:"defaults" json:"defaults"`
 	Repos    map[string]Profile `yaml:"repos" json:"repos,omitempty"`
-	// Projects are named groups of repos with a brief, a budget and intake rules. A repo
-	// in no project behaves as it did before projects.
-	Projects map[string]Project `yaml:"projects,omitempty" json:"projects,omitempty"`
+	// Groups are named sets of repos with a brief, a budget and intake rules. A repo in
+	// no group behaves as it did before groups.
+	Groups map[string]Group `yaml:"groups,omitempty" json:"groups,omitempty"`
+	// LegacyGroups is the old name of Groups, the projects key, still read for one
+	// release with a warning; ParseWarn moves it to Groups. Deprecated: use Groups.
+	LegacyGroups map[string]Group `yaml:"projects,omitempty" json:"-"`
 	// Models is the model policy by agent: the catalogue the front desk chooses from,
-	// and the defaults. Projects and repos narrow it (see docs/models.md).
+	// and the defaults. Groups and repos narrow it (see docs/models.md).
 	Models map[string]AgentModels `yaml:"models,omitempty" json:"models,omitempty"`
 	// ReviewBots names the review bots whose merge request work the Review bots page
 	// counts (docs/review-bots.md). Read only: nothing here changes how a lane runs.
@@ -407,7 +410,7 @@ type Desk struct {
 	// DefaultToolOutputChars.
 	ToolOutputChars int `yaml:"tool_output_chars,omitempty" json:"tool_output_chars,omitempty"`
 	// Budget is the desk's own daily line in dollars, against the workspace ceiling and
-	// charged to no project; nil gives it no limit of its own, and 0 likewise.
+	// charged to no group; nil gives it no limit of its own, and 0 likewise.
 	Budget *float64 `yaml:"budget,omitempty" json:"budget,omitempty"`
 	// BudgetCap is soft or hard for that line; "" is hard.
 	BudgetCap string `yaml:"budget_cap,omitempty" json:"budget_cap,omitempty"`
@@ -1053,7 +1056,14 @@ func ParseWarn(b []byte) (Config, []string, error) {
 	c.OpenCode = file.OpenCode
 	c.Defaults = merge(c.Defaults, file.Defaults)
 	c.Repos = file.Repos
-	c.Projects = file.Projects
+	c.Groups = file.Groups
+	if file.LegacyGroups != nil {
+		if file.Groups != nil {
+			return Config{}, nil, errors.New(GroupsBothSet)
+		}
+		c.Groups = file.LegacyGroups
+		warns = append(warns, GroupsKeyWarning)
+	}
 	c.Models = file.Models
 	c.ReviewBots = file.ReviewBots
 	if err := c.Validate(); err != nil {
@@ -1062,6 +1072,13 @@ func ParseWarn(b []byte) (Config, []string, error) {
 	warns = append(warns, c.Cluster.Warnings()...)
 	return c, append(warns, c.ModelWarnings()...), nil
 }
+
+// GroupsKeyWarning is the warning a file or a tenant's settings get for the old
+// projects key, which is read as groups for one release.
+const GroupsKeyWarning = "projects is deprecated, read as groups: rename the key to groups"
+
+// GroupsBothSet is the error for a file that sets both groups and the old projects key.
+const GroupsBothSet = "groups and projects are both set: projects is the old name of groups; move its entries under groups"
 
 // Validate checks every value against its closed set.
 func (c Config) Validate() error {
@@ -1155,7 +1172,7 @@ func (c Config) Validate() error {
 	for name := range c.Repos {
 		errs = append(errs, c.Profile(name).validate("repos."+name)...)
 	}
-	errs = append(errs, c.validateProjects()...)
+	errs = append(errs, c.validateGroups()...)
 	errs = append(errs, c.validateModels()...)
 	errs = append(errs, c.validateReviewBots()...)
 	return errors.Join(errs...)

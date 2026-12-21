@@ -246,7 +246,7 @@ func crookLayers(ctx context.Context, env Env, repoFlag string, asJSON bool) err
 	if err != nil {
 		return err
 	}
-	// Only the repo layer for now: the workspace and project folders and a different repo
+	// Only the repo layer for now: the workspace and group folders and a different repo
 	// folder come from config keys that are not in yet, so the default folder is used.
 	src := crook.Sources{
 		Repo: &crook.RepoSource{Dir: h.Repo.Path, Ref: "origin/" + cfg.Profile(h.Repo.Name).BaseBranch},
