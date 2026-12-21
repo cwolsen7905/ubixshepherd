@@ -265,7 +265,12 @@ func ListRefs(ctx context.Context, src FileSource) (RefList, error) {
 		if err != nil {
 			return RefList{}, fmt.Errorf("listing %s: %w", k.ns, err)
 		}
-		for _, line := range strings.Split(raw, "\n") {
+		lines := []string{}
+		if raw != "" {
+			lines = strings.Split(raw, "\n")
+		}
+		more := len(lines) > MaxRefs
+		for _, line := range lines {
 			p := strings.Split(line, "\x1f")
 			if len(p) != 3 || p[0] == "refs/remotes/origin/HEAD" {
 				continue
@@ -279,6 +284,9 @@ func ListRefs(ctx context.Context, src FileSource) (RefList, error) {
 		}
 		if len(*k.into) > MaxRefs {
 			*k.into = (*k.into)[:MaxRefs]
+			more = true
+		}
+		if more {
 			out.More = append(out.More, k.kind)
 		}
 	}

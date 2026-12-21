@@ -3,6 +3,7 @@ package fold
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -163,4 +164,29 @@ func TestListRefs(t *testing.T) {
 	if refs.Ref != "main" || refs.Commit != src.Commit || len(refs.More) != 0 {
 		t.Fatalf("the read's own ref: %+v", refs.FileSource)
 	}
+}
+
+func TestListRefsMoreWithFilteredRemoteHead(t *testing.T) {
+	f, src := historyFixture(t)
+	app := f.repo.Path
+	gitT(t, app, "push", "-q", "origin", "HEAD:main")
+	old := gitT(t, app, "rev-parse", "main~1")
+	for i := 0; i < MaxRefs; i++ {
+		gitT(t, f.origin, "update-ref", fmt.Sprintf("refs/heads/stale/%03d", i), old)
+	}
+	gitT(t, app, "fetch", "-q", "origin")
+
+	refs, err := ListRefs(context.Background(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs.Remote) != MaxRefs {
+		t.Fatalf("remote refs = %d, want %d", len(refs.Remote), MaxRefs)
+	}
+	for _, kind := range refs.More {
+		if kind == RefRemote {
+			return
+		}
+	}
+	t.Fatalf("remote refs were capped without a more marker: %+v", refs.More)
 }
