@@ -141,6 +141,10 @@ whatever the controller asks:
 | A directory of a repo, read-only ([repo-files.md](repo-files.md)) | `GET /v1/repos/{id}/files?path=&ref=&lane=` |
 | A file of a repo, or a part of one, read-only | `GET /v1/repos/{id}/file?path=&ref=&lane=&offset=&limit=&max=` |
 | A search of a repo's text files, read-only | `GET /v1/repos/{id}/search?q=&path=&ref=&lane=` |
+| The commits that touched a path, the last commit of each entry of a directory, and the branches and tags, read-only | `GET /v1/repos/{id}/commits?path=&max=`, `GET /v1/repos/{id}/last-commits?path=`, `GET /v1/repos/{id}/refs` |
+
+A worker of an older version does not serve the last three: it answers 403, and the web UI
+says the worker's version does not report them.
 
 The answer is the worker's, wrapped with how fresh it is:
 

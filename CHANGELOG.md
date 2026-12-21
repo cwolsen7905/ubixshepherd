@@ -11,6 +11,12 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **A repo's history and refs for its file reads.** Three new read-only routes, served
+  through a worker's link like the other file reads: `GET /v1/repos/{id}/commits` (the
+  commits that touched a path), `GET /v1/repos/{id}/last-commits` (the last commit of each
+  entry of a directory, in one bounded walk of the history, cached by commit) and
+  `GET /v1/repos/{id}/refs` (branches on origin, local branches and tags). A worker of an
+  older version answers them 403. See [docs/repo-files.md](docs/repo-files.md#api).
 - **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Groups,
   Repos, Agents, Workers, Users, and Review bots and merging, each at its own address
   (`#/settings/<page>`), listed under Settings in the sidebar while one is open. Every page
