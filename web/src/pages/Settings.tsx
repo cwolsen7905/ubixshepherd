@@ -12,6 +12,7 @@ import { go, href, signInOpen, useRoute, withOpen, type SettingsSection } from '
 import { SETTINGS_LABELS } from '../shell/nav'
 import { DeviceList } from '../auth/DeviceList'
 import { WorkerList } from '../cluster/WorkerList'
+import { ReviewBotsPage } from '../reviewbots'
 import { Button, Chip, ErrorState, LoadingRows } from '../ui'
 import { Confirm } from '../ui/Confirm'
 import { Kbd } from '../ui/Kbd'
@@ -526,11 +527,14 @@ function StagedBar({ preview, risky, problems, count, canWrite, why, busy, file 
 const SECTION_DESC: Record<SettingsSection, string> = {
   general: 'Budget, limits, Keep going, the forge watcher, and how this browser looks.',
   tenant: 'Whether these pages edit the config file or this tenant’s own settings.',
-  groups: 'Each group’s repos, budget, caches and intake rules.',
+  groups: 'Each group’s repos, budget, caches and intake rules. The Groups view shows their work.',
   repos: 'Each repo’s profile: what it sets itself, and what it inherits from the defaults.',
   agents: 'Each agent CLI: its sign-in, its model and the permission mode its runs get.',
   workers: 'Enrol a machine as a worker, revoke its credential or remove it.',
   users: 'Who may sign in, and the devices signed in.',
+  rules: 'What each layer lets an agent do: push, merge, tag and deploy.',
+  classifiers: 'Classifiers are not built yet.',
+  guardrails: 'Guardrails are not built yet.',
   merging: 'Who merges each repo, the review bots, and the rules over them.',
 }
 
@@ -1079,10 +1083,8 @@ export function SettingsPage({ section = 'general', scope: scopeId }: { section?
               </SettingRow>
             )
           })}
-          <h2>Review bots and rules</h2>
-          <SettingRow name="reviewbots" label="Review bots" desc="The bots that review merge requests, and what they found.">
-            <a className="sh-btn" href={href.reviewbots()}>Open</a>
-          </SettingRow>
+          <ReviewBotsPage embedded />
+          <h2>Rules</h2>
           <SettingRow name="rules" label="Rules" desc="What each layer lets an agent do: push, merge, tag and deploy.">
             <a className="sh-btn" href={href.rules()}>Open</a>
           </SettingRow>

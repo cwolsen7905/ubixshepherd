@@ -11,9 +11,28 @@ describe('Sidebar settings pages', () => {
   it('lists Settings’ sub-pages under it while one is open, marking the one shown', () => {
     side('#/settings/workers')
     const sub = screen.getByRole('list', { name: 'Settings pages' })
-    expect(within(sub).getAllByRole('link').map((a) => a.textContent)).toEqual(['General', 'Tenant', 'Groups', 'Repos', 'Agents', 'Workers', 'Users', 'Review bots and merging'])
+    expect(within(sub).getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'General', 'Tenant', 'Agents', 'Workers', 'Users', 'Rules', 'Classifiers', 'Guardrails', 'Review bots and merging', 'Repos', 'Group config',
+    ])
     expect(within(sub).getByRole('link', { name: 'Workers' })).toHaveAttribute('aria-current', 'page')
     expect(within(sub).getByRole('link', { name: 'General' })).toHaveAttribute('href', '#/settings/general')
+  })
+
+  it('lists the policy pages under a Policy heading, marking the one shown', () => {
+    side('#/settings/guardrails')
+    const policy = screen.getByRole('list', { name: 'Policy' })
+    expect(within(policy).getAllByRole('link').map((a) => a.textContent)).toEqual(['Rules', 'Classifiers', 'Guardrails', 'Review bots and merging'])
+    expect(within(policy).getByRole('link', { name: 'Guardrails' })).toHaveAttribute('aria-current', 'page')
+    expect(within(policy).getByRole('link', { name: 'Rules' })).toHaveAttribute('href', '#/settings/rules')
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('labels the Work and Watch sections, and only once in the nav', () => {
+    side('#/board')
+    expect(screen.getByRole('group', { name: 'Work' })).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Watch' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['Workers', 'Timeline', 'History', 'Usage'])
+    expect(screen.queryByRole('link', { name: /^Review bots/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Rules' })).toBeNull()
   })
 
   it('keeps them folded away on another page, and in the icon rail', () => {

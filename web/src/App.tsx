@@ -24,7 +24,6 @@ import { RunsPage } from './pages/Runs'
 import { SettingsPage } from './pages/Settings'
 import { TimelinePage } from './pages/Timeline'
 import { UsagePage } from './pages/Usage'
-import { ReviewBotsPage } from './reviewbots'
 import { DaemonStatus } from './components/DaemonStatus'
 import { SignOut } from './auth/SignOut'
 import { RailSpend } from './shell/RailSpend'
@@ -164,19 +163,21 @@ export function App() {
         {route.page === 'unassigned' && <GroupPage key="unassigned" name={null} />}
         {route.page === 'runs' && <RunsPage range={route.range} agent={route.agent} lane={route.lane} />}
         {route.page === 'timeline' && <TimelinePage range={route.range} agent={route.agent} />}
-        {route.page === 'usage' && route.view === 'review-bots' && <ReviewBotsPage />}
-        {route.page === 'usage' && route.view !== 'review-bots' && <UsagePage range={route.range} from={route.from} to={route.to} />}
+        {route.page === 'usage' && <UsagePage range={route.range} from={route.from} to={route.to} />}
         {route.page === 'inbox' && <InboxPage kind={route.kind} />}
         {route.page === 'history' && <HistoryPage kind={route.kind} group={route.group} q={route.q} />}
         {route.page === 'files' && <FilesPage repo={route.repo} lane={route.lane} gitRef={route.ref} />}
-        {route.page === 'rules' && !route.view && <RulesPage />}
-        {route.page === 'rules' && route.view === 'classifiers' && <ClassifiersPage />}
-        {route.page === 'rules' && route.view === 'guardrails' && <GuardrailsPage />}
         {route.page === 'next' && <NextPage />}
         {route.page === 'artifacts' && <ArtifactsPage repo={route.repo} lane={route.lane} run={route.run} topic={route.topic} />}
         {route.page === 'chat' && <ChatPage />}
         {route.page === 'status' && <StatusPage />}
-        {route.page === 'settings' && <SettingsPage section={route.section} scope={route.scope} />}
+        {/* Settings' Policy pages: Rules, Classifiers and Guardrails are pages of their own; Review bots and merging is a settings form. */}
+        {route.page === 'settings' && route.section === 'rules' && <RulesPage />}
+        {route.page === 'settings' && route.section === 'classifiers' && <ClassifiersPage />}
+        {route.page === 'settings' && route.section === 'guardrails' && <GuardrailsPage />}
+        {route.page === 'settings' && route.section !== 'rules' && route.section !== 'classifiers' && route.section !== 'guardrails' && (
+          <SettingsPage section={route.section} scope={route.scope} />
+        )}
         {route.page === 'lane' && <LanePage key={route.id} id={route.id} />}
         {route.page === 'log' && <LogPage key={route.run} run={route.run} />}
         {route.page === 'workers' && <WorkersPage />}

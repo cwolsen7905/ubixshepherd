@@ -37,6 +37,7 @@ function daemon(d: ConfigDoc, answer: (m: string, p: string, b?: ConfigChange) =
     if (custom) return custom
     if (path === '/v1/status?detail=1') return new Response(JSON.stringify({ version: '1', detail: { forge: { last_poll: new Date(Date.now() - 41000).toISOString() } } }))
     if (path === '/v1/config' && method === 'GET') return new Response(JSON.stringify(d))
+    if (path === '/v1/review-bots') return new Response(JSON.stringify({ as_of: '', bots: [] }))
     if (path === '/v1/agents/signin') {
       return new Response(JSON.stringify({ agents: [{ agent: 'claude', label: 'Claude', machine: 'shepherd-0', for_user: true, can_tenant: false, kinds: { api_key: 'API key', oauth_token: 'token from claude setup-token' } }] }))
     }
@@ -153,7 +154,9 @@ describe('SettingsPage sections', () => {
     expect(screen.queryByText('Daily cap')).toBeNull()
     rerender(<SettingsPage section="merging" />)
     expect(screen.getByRole('button', { name: 'Merging for api: By a person' })).toHaveTextContent('By a person')
-    expect(screen.getAllByRole('link', { name: 'Open' }).map((a) => a.getAttribute('href'))).toEqual(['#/review-bots', '#/rules'])
+    // The review bots are a section of this page now, not a link away; Rules is the Policy page beside it.
+    expect(screen.getByRole('region', { name: 'Review bots' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Open' }).map((a) => a.getAttribute('href'))).toEqual(['#/settings/rules'])
   })
 
   it('keeps a staged change while the person moves between sub-pages, in one diff', async () => {

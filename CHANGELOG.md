@@ -11,8 +11,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
-- **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Groups,
-  Repos, Agents, Workers, Users, and Review bots and merging, each at its own address
+- **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Agents,
+  Workers, Users, the Policy pages, Repos and Group config, each at its own address
   (`#/settings/<page>`), listed under Settings in the sidebar while one is open. Every page
   keeps the staged edit, diff and confirm, and they share one draft, so changes made on
   several pages save as one. Repos shows how many keys each repo sets over the defaults;
@@ -340,6 +340,16 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Changed
 
+- **The web sidebar is in sections: Work, Watch and Settings.** Inbox and Conversation stay
+  at the top; **Work** holds Board, Next up, Groups, Files, Runs and Artifacts; **Watch**
+  holds Workers, Timeline, History and Usage; Settings and Status follow. Rules, Classifiers,
+  Guardrails and Review bots are no longer views of their own: they are Settings sub-pages
+  under a **Policy** heading (`#/settings/rules`, `#/settings/classifiers`,
+  `#/settings/guardrails`), and the review bots are a section of Review bots and merging
+  (`#/settings/merging`), so the duplicate Review bots entry is gone. Settings' Groups is
+  now Group config; the Groups view stays in Work. The old addresses `#/rules`,
+  `#/classifiers`, `#/guardrails` and `#/review-bots` open the new pages, and the palette
+  still goes to each. See [docs/web.md](docs/web.md#the-sidebar).
 - **Projects are now groups.** A Shepherd project (a named set of repos with a brief, a
   budget and intake rules) is a **group**: GitLab calls every repo a project, so the old
   name confused people. A group need not match a group on the forge. Config `groups:`

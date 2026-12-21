@@ -5,13 +5,33 @@ described in [web-chat.md](web-chat.md), [web-groups.md](web-groups.md),
 [web-settings.md](web-settings.md) and [web-daemon-status.md](web-daemon-status.md). Reading
 a repo's files, with markdown rendered, is in [repo-files.md](repo-files.md#web-ui).
 
+## The sidebar
+
+The sidebar lists the views in sections:
+
+| Section | Views |
+|---|---|
+| (top) | Inbox, Conversation |
+| Work | Board, Next up, Groups, Files, Runs, Artifacts |
+| Watch | Workers, Timeline, History, Usage |
+| (bottom) | Settings, Status |
+
+Groups is the view of each group's work (its repos, lanes, spend and brief); a group's
+configuration (its repos, budget and rules) is under Settings, Group config. Workers is the
+view of the controller's workers; enrolling one is under Settings, Workers. Collapsed to the
+icon rail, each view is its icon and the sections are divided by a line.
+
 ## Settings
 
 Settings is a set of sub-pages, each with its own address under `#/settings/`: General,
-Tenant, Groups, Repos, Agents, Workers, Users, and Review bots and merging. The sidebar's
-**Settings** entry lists them while one is open. They share one draft, so changes staged on
-several pages are reviewed as one diff and saved together. What each holds is in
-[web-settings.md](web-settings.md#the-pages).
+Tenant, Agents, Workers and Users; under a **Policy** heading Rules, Classifiers, Guardrails,
+and Review bots and merging; then Repos and Group config. The sidebar's **Settings** entry
+lists them while one is open, and scrolls the open one into view on a short window. The
+configuration pages share one draft, so changes staged on several pages are reviewed as one
+diff and saved together. What each holds is in [web-settings.md](web-settings.md#the-pages).
+Rules, Classifiers, Guardrails and Review bots were top-level views: their old addresses
+(`#/rules`, `#/classifiers`, `#/guardrails`, `#/review-bots`) open the Settings page they
+moved to.
 
 ## Workers
 

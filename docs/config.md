@@ -186,7 +186,8 @@ Examples: `vscode://file/{path}:{line}`, `cursor://file/{path}`, `{path}:{line}`
 
 ## Review bots
 
-`review_bots:` names the review bots whose merge request work the web UI's Review bots page
+`review_bots:` names the review bots whose merge request work the web UI's Review bots section
+(Settings, Review bots and merging)
 counts: each has a `name`, the bot's forge `user`, the `label_prefix` of its status labels,
 the `projects` (repo names) to read and an optional `window_days` (30). It changes nothing
 about how a lane runs. See [review-bots.md](review-bots.md).
