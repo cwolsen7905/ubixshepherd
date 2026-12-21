@@ -48,6 +48,7 @@ var linkCallPaths = map[string][]string{
 		"GET " + api.PathRepos,
 		"GET " + api.PathRepos + "/{id}" + api.RepoFilesSuffix,
 		"GET " + api.PathRepos + "/{id}" + api.RepoFileSuffix,
+		"GET " + api.PathRepos + "/{id}" + api.RepoSearchSuffix,
 		"GET " + api.PathResolve,
 		"GET " + api.PathLanes,
 		"GET " + api.PathLanes + "/{id}/diff",

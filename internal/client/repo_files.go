@@ -19,3 +19,9 @@ func (c *Client) RepoFile(ctx context.Context, repoID int64, q api.FilesQuery) (
 	var out fold.FileRead
 	return out, c.do(ctx, http.MethodGet, api.PathRepoFiles(repoID, api.RepoFileSuffix, q), nil, &out)
 }
+
+// RepoSearch finds the lines of a managed repo's text files that match, read-only.
+func (c *Client) RepoSearch(ctx context.Context, repoID int64, q api.FilesQuery) (fold.FileSearch, error) {
+	var out fold.FileSearch
+	return out, c.do(ctx, http.MethodGet, api.PathRepoFiles(repoID, api.RepoSearchSuffix, q), nil, &out)
+}

@@ -12,7 +12,8 @@ worktree) and lands by merge request like any other work, so the repo's rules ap
 
 ```
 shepherd repo files <repo> [path] [--ref R] [--lane L] [--workspace W] [--json]
-shepherd repo cat <repo> <path> [--ref R] [--lane L] [--workspace W] [--json]
+shepherd repo cat <repo> <path> [--ref R] [--lane L] [--offset N] [--limit N] [--max BYTES] [--workspace W] [--json]
+shepherd repo search <repo> <pattern> [path] [--ref R] [--lane L] [--regex] [--ignore-case] [--max N] [--workspace W] [--json]
 ```
 
 `<repo>` is the repo's name in its workspace or its path, as `shepherd repo list` shows
@@ -32,6 +33,19 @@ main.go  1.2 KiB
 **`repo cat`** prints one file's text exactly as committed. A binary file, or one over
 160 KiB, is not printed: the command names its size and exits 1. `--json` gives the
 answer as the API does, with `binary` or `too_large` set instead of the text.
+
+With `--offset`, `--limit` or `--max`, `repo cat` prints a part of the file: lines from
+`--offset` (from 1), at most `--limit` of them and `--max` bytes (at most 160 KiB). A part
+always holds at least one line, cut at `--max` on a character's boundary when that line
+alone is longer. Standard error then says which lines it printed, of how many, and the
+line to read on from. A part can be read from a file of up to 8 MiB.
+
+**`repo search`** prints the lines of the repo's text files that match, each with its
+path and line number: the pattern is a fixed string, or with `--regex` an extended
+regular expression; `--ignore-case` matches any case; a path narrows it to a directory or
+a file. At most 200 lines are printed (fewer with `--max`), each cut to 300 bytes, and
+the output says when more match. Binary files are skipped. It is `git grep` at the commit,
+so it never reads the checkout on disk.
 
 Both work against a daemon on another machine (`--host`), and through a controller to
 one of its workers (`--worker NAME`), like the other reads.
@@ -66,13 +80,15 @@ compared.
 
 ## API
 
-Both are reads open to the operator, the desk and browser sessions (a viewer's role is
+All are reads open to the operator, the desk and browser sessions (a viewer's role is
 enough), and refused to an agent's worker token: an agent reads its own tree itself.
 
 | Route | Answer |
 |---|---|
 | `GET /v1/repos/{id}/files?path=&ref=&lane=` | The directory: `ref`, `commit`, `lane` when read in one, `path`, and `entries` (`name`, `path`, `kind` of `dir`, `file`, `symlink` or `submodule`, `size`, `executable`) |
 | `GET /v1/repos/{id}/file?path=&ref=&lane=` | The file: `ref`, `commit`, `lane`, `path`, `size`, `executable`, and `text`, or `binary` or `too_large` |
+| `GET /v1/repos/{id}/file?path=&offset=&limit=&max=` | A part of the file, as above, with `from`, `to`, `lines` (the file's), `more` when lines follow, and `cut` when its one line was cut |
+| `GET /v1/repos/{id}/search?q=&path=&regex=1&icase=1&max=&ref=&lane=` | The matching lines: `ref`, `commit`, `pattern`, `path`, `hits` (`path`, `line`, `text`, `cut`), and `more` |
 
 `lane_id=` names the lane by id instead of `lane=`; passing both is refused. A path, ref
 or lane that is not there is 404, and a read to change (a bad path or ref, a directory
@@ -85,5 +101,10 @@ reads only the workers of its own tenant.
 
 ## MCP tools
 
-`repo_files` and `repo_cat` map onto the two commands, with `repo`, `path`, `ref` and
-`lane` arguments. They are read-only, and the front desk may call them.
+`repo_files`, `repo_search` and `repo_cat` map onto the three commands, with `repo`,
+`path`, `ref` and `lane` arguments, and the search's `pattern`, `regex`, `ignore_case`
+and `max`. They are read-only, and the front desk may call them. `repo_cat` always reads
+a part: from `offset` (default 1), at most `limit` lines, and never more than 32 KiB at a
+time, so a reader that pays for every character (the front desk) searches first and reads
+only the lines it needs. On a controller each goes to the worker that holds the repo
+([desk.md](desk.md#on-a-controller)).

@@ -24,7 +24,10 @@ func TestControllerBriefOnlyOnAController(t *testing.T) {
 	if off := brief(Spec{Session: "s", New: true}); strings.Contains(off, "This Shepherd is a controller") {
 		t.Fatal("a desk on its own was told it is a controller")
 	}
-	if strings.ContainsRune(ControllerBrief, '\u2014') {
+	if !strings.Contains(on, ReadingBrief) || !strings.Contains(brief(Spec{Session: "s", New: true}), ReadingBrief) {
+		t.Fatal("a desk was not told to read lean")
+	}
+	if strings.ContainsRune(ControllerBrief+ReadingBrief, '\u2014') {
 		t.Fatal("the controller paragraph has an em dash")
 	}
 }

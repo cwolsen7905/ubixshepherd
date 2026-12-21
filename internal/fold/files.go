@@ -74,6 +74,13 @@ type FileRead struct {
 	Binary     bool   `json:"binary,omitempty"`
 	TooLarge   bool   `json:"too_large,omitempty"`
 	Text       string `json:"text"`
+	// A windowed read (ReadFileWindow) says which lines Text holds: From to To, of the
+	// file's Lines, with More when lines follow, and Cut when its one line was cut short.
+	From  int  `json:"from,omitempty"`
+	To    int  `json:"to,omitempty"`
+	Lines int  `json:"lines,omitempty"`
+	More  bool `json:"more,omitempty"`
+	Cut   bool `json:"cut,omitempty"`
 }
 
 // CleanFilePath is a path given to a read, made repo-relative and clean: "" is the

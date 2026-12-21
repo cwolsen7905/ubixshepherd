@@ -174,3 +174,25 @@ func TestNextItemStartsOnAWorker(t *testing.T) {
 		t.Fatalf("an item the controller does not have: %d %s", code, raw)
 	}
 }
+
+// The front desk's lean reads work through a worker's link: a search of a repo, and a
+// part of a file.
+func TestSearchAndPartsThroughTheLink(t *testing.T) {
+	fastLink(t)
+	h := newControllerRig(t)
+	w := newActingWorker(t, h, nil)
+	linkAs(t, h, w.node, "work")
+	q := api.FilesQuery{Pattern: "hi", Ref: "HEAD"}
+	code, got, raw := h.read("", "work", api.PathRepoFiles(w.repo, api.RepoSearchSuffix, q))
+	var s fold.FileSearch
+	json.Unmarshal(got.Body, &s)
+	if code != 200 || len(s.Hits) != 1 || s.Hits[0].Path != "README.md" || s.Hits[0].Line != 1 {
+		t.Fatalf("a search through the link: %d %s", code, raw)
+	}
+	code, got, raw = h.read("", "work", api.PathRepoFiles(w.repo, api.RepoFileSuffix, api.FilesQuery{Path: "README.md", Ref: "HEAD", Offset: 1, Max: 2}))
+	var f fold.FileRead
+	json.Unmarshal(got.Body, &f)
+	if code != 200 || f.Text != "hi" || !f.Cut || f.Lines != 1 {
+		t.Fatalf("a part of a file through the link: %d %s", code, raw)
+	}
+}

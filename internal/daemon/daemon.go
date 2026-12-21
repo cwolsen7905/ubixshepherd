@@ -250,6 +250,7 @@ func (s *Server) Handler() http.Handler {
 	// reads its workers' through the link.
 	handle("GET "+api.PathRepos+"/{id}"+api.RepoFilesSuffix, desk|web, s.repoFiles)
 	handle("GET "+api.PathRepos+"/{id}"+api.RepoFileSuffix, desk|web, s.repoFile)
+	handle("GET "+api.PathRepos+"/{id}"+api.RepoSearchSuffix, desk|web, s.repoSearch)
 	handle("GET "+api.PathResolve, desk|worker, s.resolve)
 	handle("POST "+api.PathShutdown, operatorOnly, s.shutdown)
 	handle("POST "+api.PathDrain, operatorOnly, s.drain)

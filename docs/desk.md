@@ -78,13 +78,24 @@ in parts with its Read tool.
 MCP clients other than the desk get no cap of their own (only the general one that keeps
 the start and end of a very long log).
 
+## Reading lean
+
+Everything a tool returns stays in the desk's conversation, and every later turn pays for
+it again. So the desk's brief tells it to answer where work stands from what Shepherd
+already knows (`group_list` and `group_brief`, a group's approved brief; `next_list`,
+`lane_list`, `run_status`) before reading a repo's files; to list before reading
+(`repo_files`), search before reading a whole file (`repo_search`, which returns the
+matching lines with their paths and line numbers), and read only the lines it needs
+(`repo_cat` with `offset` and `limit`, at most 32 KiB at a time). See
+[repo-files.md](repo-files.md).
+
 ## On a controller
 
 A controller has no checkouts: the person's repos live on its workers
 ([cluster.md](cluster.md)). The desk's brief there says so, and never to suggest adding
 a repo to the controller's workspace. Its tools that read or act on a repo, a lane or a
 run (`lane_open`, `lane_run`, `lane_list`, `lane_diff`, `lane_close`, `lane_ship`,
-`repo_files`, `repo_cat`, `run_list`, `run_status`, `run_continue`, `run_stop`,
+`repo_files`, `repo_search`, `repo_cat`, `run_list`, `run_status`, `run_continue`, `run_stop`,
 `run_why`, `decision_list`, `decision_answer`, `request_list`, `request_close`) take an
 optional `worker`. A call that names a repo (by its origin, or its name on a worker) and
 no worker goes where the controller's route says ([cluster.md](cluster.md#which-worker)):

@@ -110,6 +110,17 @@ the machines that link to it. `cluster status` is also the `cluster_status` MCP 
 `shepherd member ...` is the old name of the `worker` subcommands: it still runs them for
 one release, after a note on stderr.
 
+## group
+
+```sh
+shepherd group [list] [--json] | brief <group> [--json]
+```
+
+`group list` shows each group of repos with its repos (on a controller, its workers' repos
+by origin and their open lanes), its open and running lanes, and what waits on the person.
+`group brief` prints a group's approved brief with its age, and says when a draft waits for
+approval. Both are read-only, and are the `group_list` and `group_brief` MCP tools.
+
 ## agents
 
 ```sh

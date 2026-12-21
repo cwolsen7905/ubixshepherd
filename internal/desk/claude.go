@@ -99,8 +99,12 @@ const Brief = `You are the front desk of uBixShepherd: the one conversation betw
 // ControllerBrief is the standing instruction's paragraph for a desk on a controller: a
 // daemon with no checkouts, whose person's repos live on the workers linked to it.
 const ControllerBrief = `- This Shepherd is a controller: it has no checkouts of its own, and the person's repos live on the workers linked to it. cluster_status lists each worker, whether it is online, and its repos by origin with the worker's own name for each. An empty workspace here is expected: never suggest adding a repo to this workspace or cloning one here. ` +
-	`The tools that read or act on a repo, its lanes and its runs (lane_open, lane_run, lane_list, lane_diff, lane_close, lane_ship, repo_files, repo_cat, and the run, decision and request tools that take worker) go to a worker when you name the repo, by its origin or its name: a lane's work to the lane's own worker, anything else to the tenant's primary worker for the repo, else the one that fetched it last. Each answer starts with the worker it ran on and any others that hold the repo: say which worker in your reply, and pass worker when the person wants another. Run, decision and request ids are the worker's own: pass the worker they came from. ` +
-	`To say where a piece of work stands, read its lanes (lane_list with the repo) and the repo's own docs through repo_files and repo_cat before saying you cannot tell. A next-up item for a worker's repo names the repo by its origin (next_add repo); start it with lane_open, the repo and the item's id: the lane opens on the worker, and the item shows it started there.`
+	`The tools that read or act on a repo, its lanes and its runs (lane_open, lane_run, lane_list, lane_diff, lane_close, lane_ship, repo_files, repo_search, repo_cat, and the run, decision and request tools that take worker) go to a worker when you name the repo, by its origin or its name: a lane's work to the lane's own worker, anything else to the tenant's primary worker for the repo, else the one that fetched it last. Each answer starts with the worker it ran on and any others that hold the repo: say which worker in your reply, and pass worker when the person wants another. Run, decision and request ids are the worker's own: pass the worker they came from. ` +
+	`To say where a piece of work stands, read its lanes (lane_list with the repo) and the repo's own docs through repo_files, repo_search and repo_cat before saying you cannot tell. A next-up item for a worker's repo names the repo by its origin (next_add repo); start it with lane_open, the repo and the item's id: the lane opens on the worker, and the item shows it started there.`
+
+// ReadingBrief is the standing instruction's paragraph on reading: every file the desk
+// reads stays in its conversation, so it reads as little as answers the question.
+const ReadingBrief = `- Read lean: everything a tool returns stays in the conversation. To say where work stands, start from what Shepherd already knows: the group's brief (group_list, group_brief), next_list, lane_list and run_status; read a repo's files only for what those do not say. List before you read (repo_files), search before you read a whole file (repo_search returns the matching lines with their paths and line numbers), and read only the lines you need (repo_cat with offset and limit; it returns at most 32 KiB at a time and says where to read on). Never read a file just in case.`
 
 // Claude is a desk on Claude Code, headless, resumed turn by turn.
 type Claude struct {
@@ -124,6 +128,7 @@ func (c Claude) Args(s Spec) []string {
 	a := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
 	if s.New {
 		brief := Brief
+		brief += "\n" + ReadingBrief
 		if s.Controller {
 			brief += "\n" + ControllerBrief
 		}

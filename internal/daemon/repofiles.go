@@ -36,13 +36,65 @@ func (s *Server) repoFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := fold.ReadFile(r.Context(), src, r.URL.Query().Get("path"))
+	q := r.URL.Query()
+	var out fold.FileRead
+	var err error
+	if q.Has("offset") || q.Has("limit") || q.Has("max") {
+		var win fold.FileWindow
+		if win.Offset, win.Limit, win.Max, err = counts(q.Get("offset"), q.Get("limit"), q.Get("max")); err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		out, err = fold.ReadFileWindow(r.Context(), src, q.Get("path"), win)
+	} else {
+		out, err = fold.ReadFile(r.Context(), src, q.Get("path"))
+	}
 	if err != nil {
 		filesError(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)
+}
+
+// repoSearch is GET /v1/repos/{id}/search: the matching lines of the repo's text files
+// at the ref or lane (fold.SearchFiles).
+func (s *Server) repoSearch(w http.ResponseWriter, r *http.Request) {
+	src, ok := s.filesSource(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	_, _, n, err := counts("", "", q.Get("max"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	out, err := fold.SearchFiles(r.Context(), src, fold.SearchQuery{
+		Pattern: q.Get("q"), Path: q.Get("path"), Regex: q.Get("regex") == "1", IgnoreCase: q.Get("icase") == "1", Max: n,
+	})
+	if err != nil {
+		filesError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+// counts reads a read's numbers, each "" for 0.
+func counts(vals ...string) (int, int, int, error) {
+	var n [3]int
+	for i, v := range vals {
+		if v == "" {
+			continue
+		}
+		x, err := strconv.Atoi(v)
+		if err != nil || x < 0 {
+			return 0, 0, 0, fmt.Errorf("%q is not a count", v)
+		}
+		n[i] = x
+	}
+	return n[0], n[1], n[2], nil
 }
 
 // filesSource is the repo, lane and ref a files read names, in the caller's tenant.
