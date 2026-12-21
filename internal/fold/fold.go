@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -389,6 +390,39 @@ func (f *Fold) Rescope(ctx context.Context, laneID int64, add, remove []string) 
 	return lane, err
 }
 
+// Narrow shrinks an open lane's own scope (scope.Narrow: drop globs it holds, hold globs
+// inside the scope as it was in their place) and returns the lane and whether the scope
+// changed. The narrowing is judged against the scope read under the repo's lock, so a
+// rescope that finished meanwhile cannot let a narrowing take ground the lane no longer
+// holds. It never takes new ground, so no other lane is consulted.
+func (f *Fold) Narrow(ctx context.Context, laneID int64, drop, to []string) (store.Lane, bool, error) {
+	lane, err := f.Store.Lane(ctx, laneID)
+	if err != nil {
+		return lane, false, err
+	}
+	lock := f.repoLock(lane.RepoID)
+	lock.Lock()
+	defer lock.Unlock()
+	if lane, err = f.Store.Lane(ctx, laneID); err != nil {
+		return lane, false, err
+	}
+	if lane.State != store.LaneOpen {
+		return lane, false, refuse("lane %s is %s", lane.Name, lane.State)
+	}
+	next, err := scope.Narrow(lane.Scope, drop, to)
+	if err != nil {
+		return lane, false, refuse("lane %s: %v", lane.Name, err)
+	}
+	if slices.Equal(next, lane.Scope) {
+		return lane, false, nil
+	}
+	if err := f.Store.SetLaneScope(ctx, lane.ID, next); err != nil {
+		return lane, false, err
+	}
+	lane, err = f.Store.Lane(ctx, lane.ID)
+	return lane, true, err
+}
+
 // RescopeExcluding is Rescope that also returns the approved check files the lane's new
 // scope reaches but may not change.
 func (f *Fold) RescopeExcluding(ctx context.Context, laneID int64, add, remove []string) (store.Lane, []string, error) {
@@ -444,7 +478,7 @@ func (f *Fold) RescopeExcluding(ctx context.Context, laneID int64, add, remove [
 				continue
 			}
 			if both := scope.OverlapWithout(add, o.Scope, files, CheckPaths(protected)); len(both) > 0 {
-				return lane, nil, refuse("adding %s overlaps lane %s (scope %s) on %s", strings.Join(add, ", "), o.Name, strings.Join(o.Scope, ", "), firstN(both, 5))
+				return lane, nil, refuse("adding %s overlaps lane %s (scope %s) on %s%s", strings.Join(add, ", "), o.Name, strings.Join(o.Scope, ", "), firstN(both, 5), f.landedHint(ctx, repo.Path, o))
 			}
 		}
 	}
@@ -790,6 +824,48 @@ func (f *Fold) forgeMerged(ctx context.Context, repo store.Repo, lane store.Lane
 		return true, "could not record the merge on the lane: " + err.Error()
 	}
 	return true, ""
+}
+
+// landedHint says, for a refusal naming lane o, that o may be finished: its merge request
+// is recorded as merged, or a commit made on its branch is in its base as last fetched and
+// so is the branch's tip. It fetches nothing and is "" when neither is known, so a refusal
+// stays quick and says only what Shepherd can tell.
+func (f *Fold) landedHint(ctx context.Context, repoPath string, o store.Lane) string {
+	const next = "; it may be finished: check, then close lane %s (lane close, or lane_close) and try again"
+	if lf, err := f.Store.LaneForge(ctx, o.ID); err == nil && strings.EqualFold(lf.MRState, "merged") {
+		return fmt.Sprintf("; lane %s's merge request is merged"+next, o.Name, o.Name)
+	}
+	if !exists(repoPath) || !git.RefExists(ctx, repoPath, "refs/heads/"+o.Branch) {
+		return ""
+	}
+	target := o.Base
+	if git.RefExists(ctx, repoPath, "refs/remotes/origin/"+o.Base) {
+		target = "origin/" + o.Base
+	} else if !git.RefExists(ctx, repoPath, "refs/heads/"+o.Base) {
+		return ""
+	}
+	if !git.Ok(ctx, repoPath, "merge-base", "--is-ancestor", "refs/heads/"+o.Branch, target) {
+		return ""
+	}
+	// The branch's own work is the commits made on it, which its reflog records as
+	// "commit..." entries. A tip in the base is not enough: a branch cut and never
+	// committed to, or only fast-forwarded to its base (a pull, a merge of origin), is in
+	// it too. One of its own commits must have reached the base. With no reflog (turned
+	// off, or expired) nothing is said.
+	log, err := git.Run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "refs/heads/"+o.Branch)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(log, "\n") {
+		sha, subject, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if sha == "" || !strings.HasPrefix(subject, "commit") {
+			continue
+		}
+		if git.Ok(ctx, repoPath, "merge-base", "--is-ancestor", sha, target) {
+			return fmt.Sprintf("; lane %s's own commits are already merged into %s"+next, o.Name, target, o.Name)
+		}
+	}
+	return ""
 }
 
 // merged reports whether the lane's branch is contained in its base, fetching origin

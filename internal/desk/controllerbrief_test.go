@@ -27,7 +27,10 @@ func TestControllerBriefOnlyOnAController(t *testing.T) {
 	if !strings.Contains(on, ReadingBrief) || !strings.Contains(brief(Spec{Session: "s", New: true}), ReadingBrief) {
 		t.Fatal("a desk was not told to read lean")
 	}
-	if strings.ContainsRune(ControllerBrief+ReadingBrief, '\u2014') {
+	if !strings.Contains(on, ScopeBrief) || !strings.Contains(brief(Spec{Session: "s", New: true}), ScopeBrief) {
+		t.Fatal("a desk was not told to scope lanes from the files the work names")
+	}
+	if strings.ContainsRune(ControllerBrief+ReadingBrief+ScopeBrief, '\u2014') {
 		t.Fatal("the controller paragraph has an em dash")
 	}
 }

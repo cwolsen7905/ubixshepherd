@@ -266,6 +266,7 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+pathLaneApproval, web, s.laneApproval)
 	handle("POST "+pathLaneApprove, web, s.acted(s.describeApproveLane, s.approveLane))
 	handle("POST "+api.PathLanes+"/{id}/widen", desk, s.widenLane)
+	handle("POST "+api.PathLanes+"/{id}/narrow", desk, s.narrowLane)
 	// Approved check files: any client may read them (an agent should know what it may
 	// not touch); approving and releasing are the person's, and the desk's only in a
 	// turn they started, citing the decision in which they said so (checks.go).

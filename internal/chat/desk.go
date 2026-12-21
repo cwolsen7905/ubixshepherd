@@ -94,7 +94,7 @@ func (d ClaudeDesk) Args(session string, newSession bool) []string {
 	}})
 	a := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
 	if newSession {
-		brief := DeskBrief + "\n" + desk.ReadingBrief
+		brief := DeskBrief + "\n" + desk.ReadingBrief + "\n" + desk.ScopeBrief
 		if d.Controller {
 			brief += "\n" + desk.ControllerBrief
 		}
