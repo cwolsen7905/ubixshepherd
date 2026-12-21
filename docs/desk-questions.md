@@ -34,7 +34,7 @@ Shepherd records one itself:
   tracked already; a word that only looks like an id, such as `S3`, does not count. A
   section left with nothing records nothing, and so does "Nothing needs you."
 - A reply that asks what a question already asks records no copy, while that question is
-  open or for a day after it was answered or skipped: the desk repeats what still waits at
+  open or for seven days after it was answered or skipped: the desk repeats what still waits at
   each wake-up. Case, punctuation and line breaks do not make a new ask.
 - It is filed under the turn and its topic, like one the desk opened, and is marked `auto`;
   it has no options, since the prose gave none. The daemon's log says it was recorded.

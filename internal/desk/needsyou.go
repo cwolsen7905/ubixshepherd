@@ -172,7 +172,7 @@ func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 
 // askedAgainAfter is how long after a question was answered or skipped the same ask, as
 // the desk repeats it, is taken for the old one rather than recorded again.
-const askedAgainAfter = 24 * time.Hour
+const askedAgainAfter = 7 * 24 * time.Hour
 
 // sameText is s for comparing asks: lower case, letters and digits only, one space
 // between words, so case, punctuation and line breaks do not make a new question.
