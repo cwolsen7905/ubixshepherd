@@ -8,23 +8,31 @@ edit the tenant's own settings in the store (see [This tenant](#this-tenant)).
 ## The pages
 
 Settings is a set of sub-pages, each with its own address. In the sidebar, **Settings**
-opens General and lists the others under it while one is open.
+opens General and lists the others under it while one is open, in the order below, with the
+policy pages under a **Policy** heading. On a short window the list scrolls so the open page
+stays in view.
 
 | Page | Address | What it holds |
 |---|---|---|
 | General | `#/settings/general` | Daily cap, Keep going's cap, parallel lanes, the forge watcher's poll status, the theme, the keys, and the daemon's and chat's fields under **Daemon and chat** |
 | Tenant | `#/settings/tenant` | **Editing**: the config file or this tenant's settings, and the keys the tenant's settings set |
-| Groups | `#/settings/groups` | Each group's fields and repos; add and delete a group ([Groups](#groups)) |
-| Repos | `#/settings/repos` | The defaults and each repo's profile, with how many keys each repo sets over the defaults; add a repo |
 | Agents | `#/settings/agents` | Each agent CLI with its model and today's lanes and spend, its sign-in ([Agent sign-ins](#agent-sign-ins)), and the agent defaults (model, permission mode and the rest), the desk and OpenCode |
 | Workers | `#/settings/workers` | Enrolment on a controller: add, revoke and remove a worker, and the primary worker repos are read from ([Workers](#workers)) |
 | Users | `#/settings/users` | Signed-in devices on a hosted daemon. Users, roles and second factors are managed with `shepherd user`; this page says so, as listing them here is not built yet |
-| Review bots and merging | `#/settings/merging` | Who merges each repo, and links to Review bots and Rules |
+| Policy: Rules | `#/settings/rules` | What each layer (built-in, workspace, group, repo) lets an agent do: push, merge, tag and deploy. Read only |
+| Policy: Classifiers | `#/settings/classifiers` | A placeholder: classifiers are not built yet |
+| Policy: Guardrails | `#/settings/guardrails` | A placeholder: guardrails are not built yet |
+| Policy: Review bots and merging | `#/settings/merging` | Who merges each repo, what each review bot did ([review-bots.md](review-bots.md)), and a link to Rules |
+| Repos | `#/settings/repos` | The defaults and each repo's profile, with how many keys each repo sets over the defaults; add a repo |
+| Group config | `#/settings/groups` | Each group's fields and repos; add and delete a group ([Groups](#groups)). The Groups view, `#/groups`, shows their work |
 
-Every page edits the same draft: a change staged on one page stays while you move to
+Rules, Classifiers, Guardrails and Review bots were top-level views; their old addresses
+(`#/rules`, `#/classifiers`, `#/guardrails` and `#/review-bots`) open their pages here.
+
+Every configuration page edits the same draft: a change staged on one page stays while you move to
 another, and the bar at the foot shows one diff of all of them, with one Save. The old
 address `#/settings` opens General, and `#/settings?scope=<scope>` opens the page that
-scope is on (a repo or the defaults on Repos, a group on Groups, the desk or OpenCode on
+scope is on (a repo or the defaults on Repos, a group on Group config, the desk or OpenCode on
 Agents, the daemon or chat on General).
 
 ## What it does
@@ -98,11 +106,11 @@ one release, and the first save from Settings renames it). Settings edits them i
 same preview, save and etag flow as everything else; nothing is written until the diff
 is reviewed and saved.
 
-- **Add a group.** The *add a group* box on Settings, Groups, under the list of groups, takes a
+- **Add a group.** The *add a group* box on Settings, Group config, under the list of groups, takes a
   name (letters, digits, dots, dashes and underscores) and starts the group with an
   empty `repos` list, so it is written even before it has a repo. Its other fields
   (budget, brief age, caches, intake rules) are the group's page of the form.
-  The **New group** button on the Groups page opens Settings, Groups with that box ready.
+  The **New group** button on the Groups page opens Settings, Group config with that box ready.
 - **Repos.** A group's repos are a checklist over every configured repo. Each repo says
   which group it is in now. A repo is in at most one group, so ticking one that
   another group holds moves it: the draft changes both groups' `repos` lists, and the

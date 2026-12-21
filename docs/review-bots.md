@@ -1,6 +1,7 @@
 # Review bots
 
-The **Review bots** page (`shepherd web`, then Review bots in the sidebar) shows what a
+The **Review bots** section of Settings, Review bots and merging (`shepherd web`, then
+Settings, Policy, Review bots and merging in the sidebar, `#/settings/merging`) shows what a
 review bot did on your merge requests: per repo, the jobs it ran, what it proposed, what a
 person dismissed, what waits on you, the fixes it pushed and what it cost. It is read only.
 
