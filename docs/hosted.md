@@ -126,6 +126,13 @@ Logging out (Sign out in the web UI, `POST /v1/web/signout`) ends one session.
 no one else's. Both are rows in the store, so they hold
 across a restart.
 
+Sessions are rows in the store too, so a daemon or pod restart signs no one out, and a
+session keeps its user and its slid expiry across it. Nothing a session needs is made at
+start: the cookie holds a random value whose hash is the row's key, and the CSRF token is
+stored with it. A page open through a restart shows the daemon as offline until it answers
+again, then carries on; it shows the sign-in page only when the session has ended (signed
+out, signed out everywhere, or expired).
+
 ### Tenants and roles
 
 Every request acts in one tenant, with the caller's role there. A user's browser session and

@@ -384,7 +384,7 @@ export function problemOf(e: unknown): Problem {
     if (e.status === 429) {
       return { kind: 'full', message: 'The front desk already has as many messages waiting as it takes. Wait for one to finish, then send this again.' }
     }
-    if (e.status === 401) return { kind: 'signed-out', message: `You are signed out (a daemon restart ends every browser session). ${SIGN_IN_HINT}` }
+    if (e.status === 401) return { kind: 'signed-out', message: `You are signed out: this browser’s session ended or expired. ${SIGN_IN_HINT}` }
     if (e.status === 403) {
       return { kind: 'refused', message: `The daemon refused this: ${e.message}. Reload the page; if it persists, sign in again with \`shepherd web\`.` }
     }

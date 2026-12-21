@@ -68,6 +68,13 @@ func signInCaller(ctx context.Context) (tenant, user int64, canTenant bool) {
 // signInView is the agent's sign-in as the caller in ctx sees it.
 func (s *Server) signInView(ctx context.Context, a agentauth.Agent) (api.AgentSignIn, error) {
 	tenant, user, canTenant := signInCaller(ctx)
+	// Whose work the caller speaks for: a browser's user, and also the person a desk turn
+	// or a device token acts for. The desk reads both scopes so it never says there is no
+	// sign-in while the person's own is the one its turns use. Keeping one stays the
+	// browser's (signInScope).
+	if u := principalOf(ctx).actingUser(); user == 0 && u > 0 {
+		user = u
+	}
 	v := api.AgentSignIn{Agent: a.Name, Label: a.Label, Kinds: a.KindText, ForUser: user > 0, CanTenant: canTenant, Machine: agentauth.Machine()}
 	k := s.signIns()
 	if k == nil {
