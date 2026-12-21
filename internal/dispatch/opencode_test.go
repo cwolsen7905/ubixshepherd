@@ -1088,3 +1088,58 @@ func TestOpenCodeVersionRE(t *testing.T) {
 		}
 	}
 }
+
+// openCodeMatchChain judges a command as OpenCode does: split at `&&`, `||` and `;`,
+// each part judged on its own, allowed only when every part is.
+func openCodeMatchChain(rules []kvRule, cmd string) string {
+	for _, part := range regexp.MustCompile(`&&|\|\||;`).Split(cmd, -1) {
+		if got := openCodeMatch(rules, strings.TrimSpace(part)); got != "allow" {
+			return got
+		}
+	}
+	return "allow"
+}
+
+func TestOpenCodeChainedGate(t *testing.T) {
+	for _, c := range []struct {
+		gate string
+		cmd  string
+		want string
+	}{
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "dotnet test tests/X.Tests.csproj && tools/check.sh", "allow"},
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "dotnet test tests/X.Tests.csproj", "allow"},
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "tools/check.sh", "allow"},
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "tools/check.sh --fix", "deny"},
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "dotnet test other.csproj", "deny"},
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "tools/check.sh && rm -rf x", "deny"},
+		{"dotnet test tests/X.Tests.csproj && tools/check.sh", "dotnet", "deny"},
+		{"make lint; make test || make report", "make lint; make test || make report", "allow"},
+		{"make lint; make test || make report", "make test", "allow"},
+		{"make lint; make test || make report", "make deploy", "deny"},
+		{"make check", "make check && touch x", "deny"},
+	} {
+		rules := bashRules(t, openCodeConfig(Opts{Gate: c.gate}, config.OpenCode{}))
+		if got := openCodeMatchChain(rules, c.cmd); got != c.want {
+			t.Errorf("gate %q, %q: %q, want %q", c.gate, c.cmd, got, c.want)
+		}
+	}
+}
+
+func TestGateParts(t *testing.T) {
+	for _, c := range []struct {
+		gate string
+		want []string
+	}{
+		{"make check", []string{"make check"}},
+		{"a && b", []string{"a", "b"}},
+		{"a&&b||c ; d;", []string{"a", "b", "c", "d"}},
+		{`sh -c "a && b"; c`, []string{`sh -c "a && b"`, "c"}},
+		{`echo 'x;y' && z`, []string{`echo 'x;y'`, "z"}},
+		{`echo a\;b`, []string{`echo a\;b`}},
+		{"a | b & c", []string{"a | b & c"}},
+	} {
+		if got := gateParts(c.gate); strings.Join(got, "\x00") != strings.Join(c.want, "\x00") {
+			t.Errorf("gateParts(%q) = %q, want %q", c.gate, got, c.want)
+		}
+	}
+}

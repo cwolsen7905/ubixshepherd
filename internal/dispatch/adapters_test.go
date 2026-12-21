@@ -209,3 +209,19 @@ func TestBriefNamesTheGateTool(t *testing.T) {
 		t.Fatalf("the brief's tool list omits gate:\n%s", b)
 	}
 }
+
+// A brief with a gate and Shepherd's tools says to fall back to the gate tool when the
+// shell refuses the gate's command; one without tools does not name a tool it lacks.
+func TestBriefGateFallsBackToTheTool(t *testing.T) {
+	const fallback = "If your shell refuses the command, call the gate tool instead"
+	b := Brief("t", "l", "r", "l", "main", "/w", []string{"x"}, "make lint && make test", Powers{}, true, "", "")
+	if !strings.Contains(b, fallback) {
+		t.Fatalf("the brief does not offer the gate tool as a fallback:\n%s", b)
+	}
+	if b := Brief("t", "l", "r", "l", "main", "/w", []string{"x"}, "make check", Powers{}, false, "", ""); strings.Contains(b, fallback) {
+		t.Fatalf("a brief without tools names the gate tool:\n%s", b)
+	}
+	if !strings.Contains(openCodeNote(""), "call shepherd_gate, which runs the gate for you") || !strings.Contains(openCodeNote("openrouter/x/y"), "call shepherd_gate, which runs the gate for you") {
+		t.Fatalf("the OpenCode note does not offer shepherd_gate as a fallback")
+	}
+}

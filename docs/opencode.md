@@ -150,7 +150,10 @@ than failing with an authentication error, shows it is.
   `git rebase origin/*`, `git merge-base`, `git rev-parse`, `npm` (any subcommand, so a
   repo's web tests and build run) and the repo's gate. The gate is matched exactly, as the
   command written in the repo's profile: `make check` allows `make check` and not
-  `make check build`. `git push` is denied unless the repo sets `autonomy.push: agent`, and the runner's
+  `make check build`. OpenCode splits a shell command at `&&`, `||` and `;` and judges each
+  part, so a chained gate such as `make lint && make test` also allows each of its parts
+  exactly as written (`make lint`, `make test`), split outside quotes; nothing else is added. If the shell
+  still refuses the gate, the brief tells the run to call `shepherd_gate`, which runs the gate for it. `git push` is denied unless the repo sets `autonomy.push: agent`, and the runner's
   push block applies as for every agent. In a repo with `autonomy.push: agent`, three glab grants are added. `glab mr create` is allowed, so the run can open its lane's merge request (only that verb: `glab mr approve`, `note` and `merge` are not part of it, and merging is `autonomy.merge: agent` alone). The next two are narrower. `glab ci lint` is allowed with no flags and a path
   only inside the worktree: none, a relative one, or (OpenCode) an absolute one under the worktree; `..`, `~`, a
   second absolute path and shell syntax are refused. The other grant is one reply form on the
