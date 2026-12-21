@@ -104,9 +104,12 @@ type NextItemView struct {
 	LaneName  string `json:"lane_name,omitempty"`
 	LaneState string `json:"lane_state,omitempty"`
 	LaneRepo  string `json:"lane_repo,omitempty"`
-	MR        string `json:"mr,omitempty"`
-	MRURL     string `json:"mr_url,omitempty"`
-	MRState   string `json:"mr_state,omitempty"`
+	// Worker is the worker of a controller the item's lane is open on: the lane is that
+	// worker's, LaneID is 0, and LaneName and LaneState are what the controller knows.
+	Worker  string `json:"worker,omitempty"`
+	MR      string `json:"mr,omitempty"`
+	MRURL   string `json:"mr_url,omitempty"`
+	MRState string `json:"mr_state,omitempty"`
 	// Running is set when the linked lane has an agent running.
 	Running bool `json:"running,omitempty"`
 	// Why says why an item with a lane is not started: its lane closed without a merge.

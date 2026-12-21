@@ -36,6 +36,25 @@ func (c *Client) RouteWorker(ctx context.Context, origin, agent, pinned string) 
 	return out, c.do(ctx, http.MethodGet, api.PathClusterRoute+"?"+q.Encode(), nil, &out)
 }
 
+// RouteQuery asks which worker serves a repo (GET /v1/cluster/route): Repo is its origin
+// in any form, or its name on a worker; Lane a lane of it the controller has stored;
+// Worker a pinned worker; Agent the agent a run needs.
+type RouteQuery struct {
+	Repo, Lane, Worker, Agent string
+}
+
+// Route answers a RouteQuery.
+func (c *Client) Route(ctx context.Context, rq RouteQuery) (api.WorkerRoute, error) {
+	q := url.Values{"origin": {rq.Repo}}
+	for k, v := range map[string]string{"lane": rq.Lane, "worker": rq.Worker, "agent": rq.Agent} {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	var out api.WorkerRoute
+	return out, c.do(ctx, http.MethodGet, api.PathClusterRoute+"?"+q.Encode(), nil, &out)
+}
+
 // WorkerAct revokes, removes or confirms a worker (act is "revoke", "remove" or "confirm").
 func (c *Client) WorkerAct(ctx context.Context, name, act string) error {
 	var ok struct{}

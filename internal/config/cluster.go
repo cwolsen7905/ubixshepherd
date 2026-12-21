@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"regexp"
 )
 
 // ClusterRoleController is the one role a daemon can be given: the controller holds the
@@ -27,13 +26,26 @@ type Cluster struct {
 	// Hub is the old name of Controller, still read with a warning. normalize moves it to
 	// Controller; it stays set only when the two disagree, which validate refuses.
 	Hub string `yaml:"hub,omitempty" json:"-"`
-	// PrimaryWorker is the worker a controller reads a repo's files from first, when it is
-	// online with the repo; repos.<name>.primary_worker overrides it per repo. A tenant may
-	// set it in its own settings (docs/repo-files.md#which-worker).
+	// PrimaryWorker, on a controller, is the tenant's worker for a repo more than one of
+	// its workers holds: new lanes and reads of a base branch or tag go to it while it is
+	// online (Config.PrimaryWorker). A tenant sets it in its own settings.
 	PrimaryWorker string `yaml:"primary_worker,omitempty" json:"primary_worker,omitempty"`
 
 	// roleAlias and hubAlias say the file used an old name, for Warnings.
 	roleAlias, hubAlias bool
+}
+
+// PrimaryWorker is the primary worker for a repo held by more than one worker: the first
+// of names (the repo's names, as a worker or the controller's repos section may call it,
+// and its origin) whose repos entry sets primary_worker, else cluster.primary_worker. ""
+// names none. It is the one place the setting is read.
+func (c Config) PrimaryWorker(names ...string) string {
+	for _, n := range names {
+		if p, ok := c.Repos[n]; ok && p.PrimaryWorker != "" {
+			return p.PrimaryWorker
+		}
+	}
+	return c.Cluster.PrimaryWorker
 }
 
 // IsController says this daemon is a controller.
@@ -77,17 +89,8 @@ func (c *Cluster) normalize() {
 	}
 }
 
-// workerName is the form of a worker's name, as the controller allows it.
-var workerName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
-
-// ValidWorkerName says name is a worker's name as the controller allows it.
-func ValidWorkerName(name string) bool { return workerName.MatchString(name) }
-
 func (c Cluster) validate(public *Public) []error {
 	var errs []error
-	if c.PrimaryWorker != "" && !ValidWorkerName(c.PrimaryWorker) {
-		errs = append(errs, fmt.Errorf("cluster.primary_worker: %q is not a worker's name (lower-case letters, digits and hyphens, at most 32)", c.PrimaryWorker))
-	}
 	switch c.Role {
 	case "", ClusterRoleController:
 	default:

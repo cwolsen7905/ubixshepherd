@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/auth"
+	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/crook"
 	"github.com/ubixsys/ubixshepherd/internal/fold"
 	"github.com/ubixsys/ubixshepherd/internal/store"
@@ -298,6 +300,12 @@ func (s *Server) workerActCall(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	item, laneName, again := int64(0), "", false
+	if wp == api.PathLanes && body != nil {
+		if body, item, laneName, again, ok = s.takeLaneItem(ctx, w, body); !ok {
+			return
+		}
+	}
 	out := api.WorkerRead{Worker: name}
 	f, err := s.callWorker(ctx, name, api.CapAct, api.LinkFrame{
 		Method: http.MethodPost, Path: wp, Body: body, Key: key,
@@ -334,6 +342,13 @@ func (s *Server) workerActCall(w http.ResponseWriter, r *http.Request) {
 	out.Online, out.Status, out.Body, out.AsOf = true, f.Status, f.Body, &now
 	if wp == api.PathLanes && f.Status == http.StatusOK {
 		s.recordLane(ctx, name, f.Body)
+		if item != 0 && !again {
+			if note, err := s.linkWorkerItem(ctx, name, item, laneName); err != nil {
+				s.Log.Warn("link a next item to a worker's lane", "worker", name, "item", item, "err", err)
+			} else {
+				out.Body = withNote(f.Body, note)
+			}
+		}
 	}
 	if f.Status >= 300 {
 		var e api.Error
@@ -356,11 +371,13 @@ func firstNonEmpty(a, b string) string {
 }
 
 // serving are the online workers of a tenant that report a repo by its origin, by name,
-// each with whether it has the agent ("" asks for none).
+// each with whether it has the agent ("" asks for none), and its own name for the repo.
 type serving struct {
 	name     string
 	owner    int64
 	hasAgent bool
+	repo     string
+	fetched  time.Time
 }
 
 func (s *Server) servingWorkers(ctx context.Context, tenant int64, origin, agent string) ([]serving, error) {
@@ -379,17 +396,64 @@ func (s *Server) servingWorkers(ctx context.Context, tenant int64, origin, agent
 		}
 		s.cluster.mu.Lock()
 		l := s.cluster.links[m.Name]
-		has, agentOK := false, agent == ""
+		has, agentOK, local, fetched := false, agent == "", "", time.Time{}
 		if l != nil {
-			has = slices.ContainsFunc(l.repos, func(r api.LinkRepo) bool { return r.Origin == origin })
+			if i := slices.IndexFunc(l.repos, func(r api.LinkRepo) bool { return r.Origin == origin }); i >= 0 {
+				has, local, fetched = true, l.repos[i].Name, l.repos[i].Fetched
+			}
 			agentOK = agentOK || slices.Contains(l.agents, agent)
 		}
 		s.cluster.mu.Unlock()
 		if has {
-			out = append(out, serving{name: m.Name, owner: m.Owner, hasAgent: agentOK})
+			out = append(out, serving{name: m.Name, owner: m.Owner, hasAgent: agentOK, repo: local, fetched: fetched})
 		}
 	}
 	return out, nil
+}
+
+// originNamed is the origin a repo reference names among the online workers of a tenant:
+// ref itself when it is a remote one of them reports, else the one origin whose repo a
+// worker names ref or whose last path segment is ref. "" with no error is a ref no
+// worker has.
+func (s *Server) originNamed(ctx context.Context, tenant int64, ref string) (string, error) {
+	norm := workspace.NormalizeRemote(ref)
+	ms := s.workerStore()
+	if ms == nil || norm == "" {
+		return "", nil
+	}
+	list, err := ms.Workers(ctx)
+	if err != nil {
+		return "", err
+	}
+	var named []string
+	for _, m := range list {
+		if s.workerTenant(ctx, m.Name) != tenantOrDefault(tenant) {
+			continue
+		}
+		s.cluster.mu.Lock()
+		var repos []api.LinkRepo
+		if l := s.cluster.links[m.Name]; l != nil {
+			repos = slices.Clone(l.repos)
+		}
+		s.cluster.mu.Unlock()
+		for _, r := range repos {
+			if r.Origin == norm {
+				return norm, nil
+			}
+			if strings.EqualFold(r.Name, ref) || path.Base(r.Origin) == norm {
+				named = append(named, r.Origin)
+			}
+		}
+	}
+	slices.Sort(named)
+	named = slices.Compact(named)
+	if len(named) > 1 {
+		return "", errNoRoute{http.StatusConflict, fmt.Sprintf("%q names more than one repo on this tenant's workers (%s): give its origin", ref, strings.Join(named, ", "))}
+	}
+	if len(named) == 1 {
+		return named[0], nil
+	}
+	return "", nil
 }
 
 // errNoRoute is a repo no worker can take, with why.
@@ -400,14 +464,22 @@ type errNoRoute struct {
 
 func (e errNoRoute) Error() string { return e.why }
 
-// routeWorker chooses the worker for an action on a repo, by its origin: the lane's own
-// worker when the lane has one (pinned, or found by its name in the lanes the store
-// records), which must be online and have the repo; else the caller's own worker (the one
-// they own); else the first online worker of the tenant, by name, with the repo and the
-// agent.
+// routeWorker chooses the worker for an action or read on a repo, by its origin (or its
+// name on a worker, originNamed). A lane's work goes to the lane's own worker (pinned, or
+// found by the lane's name in the lanes the store records), which must be online and
+// have the repo. Anything else (a new lane, a read of a base branch or tag) goes to the
+// tenant's primary worker for the repo (Config.PrimaryWorker) while it is online, else
+// to the online worker that fetched the repo last, else the caller's own worker, else
+// the first by name; each with the repo and the agent.
 func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane string) (api.WorkerRoute, error) {
 	p := principalOf(ctx)
-	norm := workspace.NormalizeRemote(origin)
+	norm, err := s.originNamed(ctx, p.tenant, origin)
+	if err != nil {
+		return api.WorkerRoute{}, err
+	}
+	if norm == "" {
+		norm = workspace.NormalizeRemote(origin)
+	}
 	if norm == "" {
 		return api.WorkerRoute{}, errNoRoute{http.StatusBadRequest, fmt.Sprintf("%q is not a repo's origin", origin)}
 	}
@@ -431,7 +503,7 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane st
 	if pinned != "" {
 		for _, w := range ws {
 			if w.name == pinned {
-				return api.WorkerRoute{Worker: w.name, Why: "the lane's own worker"}, nil
+				return api.WorkerRoute{Worker: w.name, Why: "the lane's own worker", Origin: norm, Repo: w.repo}, nil
 			}
 		}
 		return api.WorkerRoute{}, errNoRoute{http.StatusConflict, fmt.Sprintf("the lane's worker %s is not online with %s: a lane stays on the worker that opened it", pinned, norm)}
@@ -449,16 +521,8 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane st
 		}
 		return api.WorkerRoute{}, errNoRoute{http.StatusNotFound, why}
 	}
-	pick, why := 0, "an online worker in this tenant with the repo"
-	if me := p.actingUser(); me != 0 {
-		for i, w := range fit {
-			if w.owner == me {
-				pick, why = i, "your own worker"
-				break
-			}
-		}
-	}
-	out := api.WorkerRoute{Worker: fit[pick].name, Why: why}
+	pick, why := chooseWorker(fit, s.cfgFor(ctx), norm, p.actingUser())
+	out := api.WorkerRoute{Worker: fit[pick].name, Why: why, Origin: norm, Repo: fit[pick].repo}
 	for i, w := range fit {
 		if i != pick {
 			out.Others = append(out.Others, w.name)
@@ -467,21 +531,92 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane st
 	return out, nil
 }
 
+// chooseWorker picks among the workers that fit, none of them a lane's own: the tenant's
+// primary worker for the repo, else the one that fetched it last, else the caller's own
+// (me), else the first. It is the one place the choice is made.
+func chooseWorker(fit []serving, cfg config.Config, origin string, me int64) (int, string) {
+	if primary := primaryFor(fit, cfg, origin); primary != "" {
+		if i := slices.IndexFunc(fit, func(w serving) bool { return w.name == primary }); i >= 0 {
+			return i, "the tenant's primary worker for the repo"
+		}
+	}
+	newest, n := -1, 0
+	for i, w := range fit {
+		switch {
+		case w.fetched.IsZero():
+		case newest < 0 || w.fetched.After(fit[newest].fetched):
+			newest, n = i, 1
+		case w.fetched.Equal(fit[newest].fetched):
+			n++
+		}
+	}
+	if newest >= 0 && n == 1 && len(fit) > 1 {
+		return newest, "the worker that fetched the repo last, at " + fit[newest].fetched.UTC().Format(time.RFC3339)
+	}
+	if me != 0 {
+		for i, w := range fit {
+			if w.owner == me {
+				return i, "your own worker"
+			}
+		}
+	}
+	return 0, "an online worker in this tenant with the repo"
+}
+
+// primaryFor is the tenant's primary worker for the repo at origin, by any name the
+// workers holding it give it; "" for none.
+func primaryFor(ws []serving, cfg config.Config, origin string) string {
+	names := []string{origin, path.Base(origin)}
+	for _, w := range ws {
+		if w.repo != "" {
+			names = append(names, w.repo)
+		}
+	}
+	return cfg.PrimaryWorker(names...)
+}
+
+// withCandidates is a read's route: out (routeWorker's choice, never a second rule) with
+// the chosen worker's fetch time and every online holder of the repo, the chosen first.
+// A worker the caller chose, with no lane, is said to be theirs.
+func (s *Server) withCandidates(ctx context.Context, out api.WorkerRoute, chosen, lane string) (api.WorkerRoute, error) {
+	ws, err := s.servingWorkers(ctx, principalOf(ctx).tenant, out.Origin, "")
+	if err != nil {
+		return out, err
+	}
+	primary := primaryFor(ws, s.cfgFor(ctx), out.Origin)
+	slices.SortStableFunc(ws, func(a, b serving) int {
+		switch {
+		case a.name == out.Worker:
+			return -1
+		case b.name == out.Worker:
+			return 1
+		}
+		return b.fetched.Compare(a.fetched)
+	})
+	for _, w := range ws {
+		if w.name == out.Worker {
+			out.Fetched = w.fetched
+		}
+		out.Candidates = append(out.Candidates, api.ReadCandidate{Worker: w.name, Repo: w.repo, Fetched: w.fetched, Primary: w.name == primary})
+	}
+	if chosen != "" && lane == "" {
+		out.Why = "the worker you chose"
+	}
+	return out, nil
+}
+
 // clusterRoute is GET /v1/cluster/route?origin=&agent=&worker=&lane=: which worker serves
-// the repo for the caller (routeWorker). With for=read, which worker a read of its files
-// goes to (routeRead), the repo named by origin= or repo=. worker names the lane's own worker, when there is
-// a lane; lane names the lane, whose worker the store records.
+// the repo for the caller (routeWorker). worker names the lane's own worker, when there
+// is a lane (or the one the caller chose); lane names the lane, whose worker the store
+// records.
 func (s *Server) clusterRoute(w http.ResponseWriter, r *http.Request) {
 	if s.workers(w) == nil {
 		return
 	}
 	q := r.URL.Query()
-	var out api.WorkerRoute
-	var err error
-	if q.Get("for") == "read" {
-		out, err = s.routeRead(r.Context(), q.Get("origin"), q.Get("repo"), q.Get("lane"), q.Get("worker"))
-	} else {
-		out, err = s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"), q.Get("lane"))
+	out, err := s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"), q.Get("lane"))
+	if err == nil && q.Get("for") == "read" {
+		out, err = s.withCandidates(r.Context(), out, q.Get("worker"), q.Get("lane"))
 	}
 	var nr errNoRoute
 	switch {
@@ -527,6 +662,68 @@ func (s *Server) localStartRefused(ctx context.Context, laneID int64) string {
 		return ""
 	}
 	return fmt.Sprintf("%s is served by worker %s, so its runs start there and not on the controller: shepherd --worker %s lane run ..., or POST %s/%s%sruns", repo.Name, name, name, api.PathClusterWorkers, name, api.WorkerActSuffix)
+}
+
+// takeLaneItem takes the next-up item out of a lane open sent to a worker: the item is
+// the controller's, and its id means nothing on the worker (or another item there). The
+// item is checked here as a local open checks it, and linked once the worker opened the
+// lane (linkWorkerItem). It returns the body to send, the item and the lane's name, and
+// again for an item already started in that lane (a retry); ok is false when it has
+// answered the request.
+func (s *Server) takeLaneItem(ctx context.Context, w http.ResponseWriter, body []byte) (out []byte, item int64, lane string, again, ok bool) {
+	var req api.OpenLaneBody
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(body, &req) != nil || json.Unmarshal(body, &raw) != nil {
+		writeError(w, http.StatusBadRequest, errors.New("a lane open's body is a JSON object"))
+		return nil, 0, "", false, false
+	}
+	item = req.Item
+	if item == 0 {
+		item = req.ForItem
+	}
+	if item == 0 {
+		return body, 0, "", false, true
+	}
+	if item < 0 {
+		writeError(w, http.StatusBadRequest, errors.New("bad item id"))
+		return nil, 0, "", false, false
+	}
+	it, err := s.db(ctx).NextItem(ctx, item)
+	// An item already started in a lane of this name on a worker is this open again (a
+	// retry with its key): the worker answers it once.
+	wl, has := s.workerLaneOf(ctx, it)
+	again = err == nil && has && wl.Name == req.Name && it.Lane == workerLaneLink(req.Name, wl.Worker)
+	if !again {
+		if err := s.checkLaneItem(ctx, item); err != nil {
+			s.nextError(w, err)
+			return nil, 0, "", false, false
+		}
+	}
+	delete(raw, "item")
+	delete(raw, "for_item")
+	out, err = json.Marshal(raw)
+	if err != nil {
+		s.fail(w, err)
+		return nil, 0, "", false, false
+	}
+	return out, item, req.Name, again, true
+}
+
+// withNote adds a note to a lane open's answer, as a local open does for its item.
+func withNote(body json.RawMessage, note string) json.RawMessage {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(body, &raw) != nil {
+		return body
+	}
+	var notes []string
+	json.Unmarshal(raw["notes"], &notes)
+	b, _ := json.Marshal(append(notes, note))
+	raw["notes"] = b
+	out, err := json.Marshal(raw)
+	if err != nil {
+		return body
+	}
+	return out
 }
 
 // recordLane records a lane just opened through a worker as that worker's, so it routes

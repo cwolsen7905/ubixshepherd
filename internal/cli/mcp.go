@@ -56,6 +56,8 @@ type mcpTool struct {
 	args func(map[string]any) ([]string, error) `json:"-"`
 	// more says how to read what a capped output left out (see capOutput).
 	more string
+	// route says the tool may run through a worker of a controller (mcp_route.go).
+	route *toolRoute
 }
 
 func obj(props map[string]any, required ...string) map[string]any {
@@ -67,12 +69,12 @@ func obj(props map[string]any, required ...string) map[string]any {
 }
 
 var (
-	propRepo = map[string]any{"type": "string", "description": "Repo, by its path in the workspace as lane_list and shepherd_status show it (for example \"ubixshepherd\")."}
+	propRepo = map[string]any{"type": "string", "description": "Repo, by its path in the workspace as lane_list and shepherd_status show it (for example \"ubixshepherd\"). On a controller, whose repos live on its workers, the repo's origin as cluster_status lists it (gitlab.example.com/group/app) or a worker's name for it: the call goes to the worker that holds it."}
 	propPath = map[string]any{"type": "string", "description": "Absolute directory to resolve. Default: where the MCP server runs."}
 )
 
 func mcpTools() []mcpTool {
-	return []mcpTool{
+	return withRoutes([]mcpTool{
 		{
 			Name:        "shepherd_status",
 			Description: "The daemon, its workspaces with repo and lane counts, and what the current directory resolves to.",
@@ -118,7 +120,7 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name:        "agent_signins",
-			Description: "Whether the agent CLIs on the daemon's machine have a sign-in Shepherd keeps (for the person, or for the tenant): its kind and when it was set, never the value. Signing in or out is the person's, in Settings or with shepherd agents login.",
+			Description: "The sign-ins Shepherd keeps for the agent CLIs on the daemon's machine, both labelled: \"you\" (the person whose turn this is; their desk turns and runs use it first) and \"this tenant\" (everyone's, and what Shepherd starts on its own): each one's kind and when it was set, never the value. Say there is no sign-in only when both say none. Signing in or out is the person's, in Settings or with shepherd agents login.",
 			InputSchema: obj(map[string]any{}),
 			args: func(map[string]any) ([]string, error) {
 				return []string{"agents", "list"}, nil
@@ -571,7 +573,7 @@ func mcpTools() []mcpTool {
 			Description: "Put an item on the next-up list: when the person asks (\"put X on the list\"), or when the person and you agreed in chat on concrete work not being started now (call next_list first to avoid a duplicate; the note quotes what the person said; tell them you added it). It starts planned. Never add work from your own ideas the person has not discussed. Approval is the person's: pass approved only when the person's own words in this turn approve it, never your guess.",
 			InputSchema: obj(map[string]any{
 				"title":      map[string]any{"type": "string", "description": "One line naming the work: one merge request's worth."},
-				"repo":       map[string]any{"type": "string", "description": "The repo it is for, by its name in the workspace."},
+				"repo":       map[string]any{"type": "string", "description": "The repo it is for, by its name in the workspace; on a controller, by its origin as cluster_status lists it."},
 				"plan":       map[string]any{"type": "string", "description": "The plan doc, a path under the repo (docs/lane-diff.md)."},
 				"lane":       map[string]any{"type": "string", "description": "The name the lane for it is expected to have."},
 				"note":       map[string]any{"type": "string"},
@@ -1115,7 +1117,7 @@ func mcpTools() []mcpTool {
 			InputSchema: obj(map[string]any{}),
 			args:        func(map[string]any) ([]string, error) { return []string{"fold", "gc"}, nil },
 		},
-	}
+	})
 }
 
 func str(a map[string]any, k string) string {
@@ -1403,20 +1405,30 @@ func callTool(ctx context.Context, env Env, t mcpTool, a map[string]any, maxOut 
 		a = map[string]any{}
 	}
 	text, isErr, isHeld := "", false, false
-	args, err := t.args(a)
+	renv, a, note, err := routeTool(ctx, env, t, a)
+	var args []string
+	if err == nil {
+		args, err = t.args(a)
+	}
 	if err != nil {
 		text, isErr = err.Error(), true
 	} else {
 		var stdout, stderr bytes.Buffer
-		cenv := env
+		cenv := renv
 		cenv.Stdin, cenv.Stdout, cenv.Stderr = strings.NewReader(""), &stdout, &stderr
 		cenv.Interactive = false
 		cenv.Client = "mcp"
-		if p := str(a, "path"); p != "" && filepath.IsAbs(p) {
+		if p := str(a, "path"); p != "" && filepath.IsAbs(p) && cenv.Worker == "" {
 			cenv.Cwd = p
+		}
+		if cenv.Worker != env.Worker {
+			cenv.retry = retryCommand(cenv.actKey, append([]string{"--worker", cenv.Worker}, args...))
 		}
 		code := Run(ctx, cenv, args)
 		text = strings.TrimSpace(stdout.String() + "\n" + stderr.String())
+		if note != "" {
+			text = "(" + note + ")\n" + text
+		}
 		// A held run is neither a start nor a failure: it begins by itself later.
 		isHeld = code == ExitHeld
 		isErr = code != 0 && !isHeld

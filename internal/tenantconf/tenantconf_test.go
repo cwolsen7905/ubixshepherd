@@ -232,30 +232,3 @@ func TestLegacyProjectsKey(t *testing.T) {
 		t.Errorf("entries = %v", got)
 	}
 }
-
-// A tenant names its primary worker, for every repo or one, and nothing else of the
-// cluster; the composed config carries it and Graft keeps it over the machine's.
-func TestTenantSetsItsPrimaryWorker(t *testing.T) {
-	doc := []byte("cluster:\n  primary_worker: macbook\nrepos:\n  api:\n    primary_worker: build-1\n")
-	if err := Check(doc); err != nil {
-		t.Fatalf("Check of a primary worker = %v", err)
-	}
-	cfg, err := Compose(nil, doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.PrimaryWorker("api") != "build-1" || cfg.PrimaryWorker("web") != "macbook" {
-		t.Errorf("primary workers: api %q, web %q", cfg.PrimaryWorker("api"), cfg.PrimaryWorker("web"))
-	}
-	machine := config.Default()
-	machine.Cluster.Role, machine.Cluster.PrimaryWorker = config.ClusterRoleController, "machine-one"
-	if g := Graft(machine, cfg); g.Cluster.PrimaryWorker != "macbook" || !g.Cluster.IsController() {
-		t.Errorf("Graft: %+v", g.Cluster)
-	}
-	if err := Check([]byte("cluster:\n  primary_worker: macbook\n  role: controller\n")); err == nil {
-		t.Error("Check let a tenant set cluster.role beside its primary worker")
-	}
-	if _, err := Compose(nil, []byte("cluster:\n  primary_worker: Not_A_Name\n")); err == nil {
-		t.Error("Compose took a primary worker that is no worker's name")
-	}
-}

@@ -125,7 +125,7 @@ export interface ReadRoute {
  */
 export async function routeRead(o: { repo: string; lane?: string; worker?: string }): Promise<ReadRoute> {
   try {
-    return await get<ReadRoute>(`/v1/cluster/route?${qs({ for: 'read', repo: o.repo, ...(o.lane ? { lane: o.lane } : {}), ...(o.worker ? { worker: o.worker } : {}) })}`)
+    return await get<ReadRoute>(`/v1/cluster/route?${qs({ for: 'read', origin: o.repo, ...(o.lane ? { lane: o.lane } : {}), ...(o.worker ? { worker: o.worker } : {}) })}`)
   } catch (e) {
     throw asFilesError(e)
   }

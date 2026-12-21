@@ -305,7 +305,7 @@ function entriesOf(page: Feed): FeedEntry[] {
 
 function message(e: unknown): string {
   if (e instanceof ApiError && e.status === 401) {
-    return `signed out (a daemon restart ends every browser session). ${SIGN_IN_HINT}`
+    return `signed out: this browser’s session ended or expired. ${SIGN_IN_HINT}`
   }
   return e instanceof Error ? e.message : String(e)
 }

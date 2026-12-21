@@ -29,8 +29,9 @@ const (
 	// WorkerActSuffix is the same for an action: POST /v1/cluster/workers/{name}/act/runs
 	// is the worker's own POST /v1/runs, done as the person who asked.
 	WorkerActSuffix = "/act/"
-	// PathClusterRoute answers which worker serves a repo (GET, ?origin=&agent=&worker=);
-	// with for=read, which one a read of its files goes to (?origin= or ?repo=, &lane=, &worker=).
+	// PathClusterRoute answers which worker serves a repo (GET,
+	// ?origin=&agent=&worker=&lane=&strict=); for=read adds the fetch time and every
+	// online holder (docs/repo-files.md#which-worker).
 	PathClusterRoute = "/v1/cluster/route"
 )
 
@@ -377,12 +378,13 @@ const (
 
 // LinkRepo is one repo a worker has: its origin, normalised so the SSH and HTTPS forms
 // of one repo are equal (host/path, lowercase), and the worker's own name for it.
+// Fetched is when the worker last fetched it (its FETCH_HEAD), to the second, zero when
+// unknown: of the workers holding one repo, the freshest is chosen when the tenant names
+// no primary worker for it.
 type LinkRepo struct {
-	Origin string `json:"origin"`
-	Name   string `json:"name"`
-	// Fetched is when the worker last fetched the repo (RFC 3339, UTC), "" when it never
-	// did or cannot tell. A read of the repo goes to the freshest copy (docs/repo-files.md).
-	Fetched string `json:"fetched,omitempty"`
+	Origin  string    `json:"origin"`
+	Name    string    `json:"name"`
+	Fetched time.Time `json:"fetched,omitzero"`
 }
 
 // Link frame types.
@@ -429,19 +431,23 @@ type WorkerRoute struct {
 	Why    string `json:"why"`
 	// Others are the other online workers in the tenant that could serve it.
 	Others []string `json:"others,omitempty"`
-	// For a read (for=read): the worker's name for the repo, when it last fetched it, and
-	// every online worker in the tenant that holds the repo, the chosen one first.
-	Repo       string          `json:"repo,omitempty"`
-	Fetched    string          `json:"fetched,omitempty"`
+	// Origin is the repo's normalised origin, and Repo the chosen worker's own name for
+	// it, which its commands take as --repo.
+	Origin string `json:"origin,omitempty"`
+	Repo   string `json:"repo,omitempty"`
+	// For a read (for=read): when the chosen worker last fetched the repo, and every
+	// online worker in the tenant that holds it, the chosen one first, so a page can say
+	// where the content came from and offer the others.
+	Fetched    time.Time       `json:"fetched,omitzero"`
 	Candidates []ReadCandidate `json:"candidates,omitempty"`
 }
 
 // ReadCandidate is an online worker holding a repo a read could go to.
 type ReadCandidate struct {
-	Worker  string `json:"worker"`
-	Repo    string `json:"repo"`
-	Fetched string `json:"fetched,omitempty"`
-	Primary bool   `json:"primary,omitempty"`
+	Worker  string    `json:"worker"`
+	Repo    string    `json:"repo"`
+	Fetched time.Time `json:"fetched,omitzero"`
+	Primary bool      `json:"primary,omitempty"`
 }
 
 // WorkerRead is a read through a worker's link, and the answer to an action through it

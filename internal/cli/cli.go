@@ -143,7 +143,7 @@ func commands() []command {
 		{"login", "Log in to a hosted daemon, keeping this machine's device token in its home",
 			"shepherd login [URL] [--user NAME] [--name NAME] [--password-stdin]", runLogin},
 		{"cluster", "Link this daemon to a controller, and see what a controller or worker is: workers, links and their state",
-			"shepherd cluster status [--json] | join <https URL> <code>", runCluster},
+			"shepherd cluster status [--json] | route <repo|origin> [--lane L] [--agent A] [--json] | join <https URL> <code>", runCluster},
 		// member is the old name of worker's machine subcommands, hidden, for one release.
 		{"member", "", "shepherd worker add <name> | list [--json] | revoke <name> | remove <name> | confirm <name>", runMember},
 		{"logout", "Log out of a hosted daemon, revoking this machine's token and forgetting it here",

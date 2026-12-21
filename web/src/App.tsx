@@ -38,6 +38,7 @@ import { ArtifactsPage } from './pages/Artifacts'
 import { UpdateNotice } from './components/UpdateNotice'
 import { Shell } from './shell/Shell'
 import { OfflineBanner, OfflineProvider } from './shell/Offline'
+import { ToastProvider } from './ui'
 import { RestartLine, drainOf, restartWords } from './shell/Restart'
 import { StatusCounts } from './shell/StatusCounts'
 import { popLists } from './shell/statusItems'
@@ -129,6 +130,7 @@ export function App() {
 
   return (
     <OfflineProvider error={snap.error} downSince={snap.downSince}>
+      <ToastProvider>
       <Shell
         route={route}
         waiting={snap.waiting}
@@ -195,6 +197,7 @@ export function App() {
       </Shell>
       {help && <Help onClose={() => setHelp(false)} />}
       <CommandPalette ref={paletteRef} />
+      </ToastProvider>
     </OfflineProvider>
   )
 }

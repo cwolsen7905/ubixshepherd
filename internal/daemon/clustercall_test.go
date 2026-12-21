@@ -319,7 +319,7 @@ func TestWorkerRefusesCallsNotOnItsList(t *testing.T) {
 	m := h.worker(t, "")
 	seedWork(t, m)
 	linked(t, h, m)
-	for _, p := range []string{api.PathConfig, api.PathStatus, api.PathRuns + "/1/events", api.PathFeed, api.PathWaiting} {
+	for _, p := range []string{api.PathConfig, api.PathStatus, api.PathLanes + "/1/conversation", api.PathFeed, api.PathWaiting} {
 		code, got, raw := h.read("", "work", p)
 		if code != http.StatusForbidden || !got.Online || !strings.Contains(got.Error, "this worker does not serve GET "+p) {
 			t.Errorf("%s through the controller: %d %s", p, code, raw)

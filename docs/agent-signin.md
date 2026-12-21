@@ -39,7 +39,7 @@ From the web UI: the Sign in panel (below), from the desk's error, a run's failu
 daemon's machine or with `--host` against a hosted daemon:
 
 ```sh
-shepherd agents                         # each agent, and the sign-in its work would use
+shepherd agents                         # each agent: what is kept for you and for this tenant
 shepherd agents login claude            # asks for the value without showing it
 shepherd agents login claude < token    # or reads the first line of standard input
 shepherd agents logout claude
@@ -69,7 +69,7 @@ with the panel across the width.
 | Kept by Shepherd | What is kept for you and for the tenant: kind and how long ago, never the value, each with **Sign out** (a destructive confirm) where you may remove it |
 | Key or token | A password field. As you paste, the kind is told from the prefix (a setup-token token, which uses the subscription of whoever made it, or an API key, billed to that account), or it says the value is neither |
 | Who it is for | Just me, or everyone in this tenant; shown only to an admin |
-| Sign in | Asks you to confirm the kind, who it is for, and that Shepherd never shows it again; then keeps it and clears the field |
+| Sign in | Asks you to confirm the kind, who it is for, and that Shepherd never shows it again; then keeps it, closes the panel and says so in a toast ("Claude is signed in for you."). A refused sign-in leaves the panel open with why; a sign-out leaves it open with what is left |
 
 ## How it is kept
 
@@ -86,11 +86,15 @@ with the panel across the width.
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /v1/agents/signin` | A viewer or above; the front desk may read it | Each agent with `user` and `tenant` (each `{kind, set}` or absent), `for_user`, `can_tenant` and `machine`. Never a value. |
+| `GET /v1/agents/signin` | A viewer or above; the front desk may read it | Each agent with `user` (the caller's user, or the person a desk turn is for) and `tenant` (each `{kind, set}` or absent), `for_user`, `can_tenant` and `machine`. Never a value. |
 | `POST /v1/agents/{agent}/signin` | A member or above (`scope: tenant` needs an admin) | Keeps `{value, scope}`; answers the agent's status |
 | `POST /v1/agents/{agent}/signout` | As above | Forgets `{scope}`'s; answers the agent's status |
 
-The `agent_signins` MCP tool reads the status. No MCP tool sets or removes a sign-in.
+`shepherd agents` and the `agent_signins` MCP tool list both, labelled `you` and `this
+tenant`, each with its kind and when it was set or `none`. "You" is the caller's user: a
+browser's or device token's, and for the front desk the person whose turn it is, so the
+desk never says there is no sign-in while that person's own is the one its turns use. No
+MCP tool sets or removes a sign-in, and the desk's token cannot.
 
 ## Out of scope
 

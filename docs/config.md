@@ -225,14 +225,13 @@ anywhere. See [cluster.md](cluster.md) for what it does.
 cluster:
   role: controller                          # on the controller, which needs daemon.public
   # controller: https://shepherd.example.com   # on a worker, optional
-  # primary_worker: macbook-pro             # on a controller: read repos' files from it first
 ```
 
 | Key | Meaning |
 |---|---|
 | `role` | `controller` on the daemon workers link to, or empty. It needs `daemon.public` |
 | `controller` | On a worker, the `https://` address of its controller. Optional: `shepherd cluster join` keeps the credential, which names the controller, in the Shepherd home. Not with `role: controller` |
-| `primary_worker` | On a controller, the worker a repo's files are read from first when it is online with the repo; `repos.<name>.primary_worker` overrides it for one repo (not under `defaults`). A worker's name: lower-case letters, digits and hyphens. A tenant sets it in its own settings. See [repo-files.md](repo-files.md#which-worker) |
+| `primary_worker` | On a controller, the worker new lanes and base reads of a repo go to when more than one worker holds it, while it is online ([cluster.md](cluster.md#which-worker)). A tenant setting; `repos.<name>.primary_worker` overrides it for one repo |
 
 The old names are still read for one release, each with a warning that names its
 replacement: `role: hub` as `role: controller`, and `cluster.hub` as `cluster.controller`.

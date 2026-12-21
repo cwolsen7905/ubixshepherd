@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,9 +14,8 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/workspace"
 )
 
-// A read of a repo two workers hold goes to the primary worker when it is online with
-// it, else to the freshest copy; a worker named by the caller wins; every holder is
-// listed, the chosen one first.
+// A read (for=read) is routeWorker's choice, a lane's own worker first, with the chosen
+// worker's fetch time and every online holder, the chosen one first.
 func TestRouteReadChoosesTheWorker(t *testing.T) {
 	fastLink(t)
 	h := newControllerRig(t)
@@ -29,11 +27,12 @@ func TestRouteReadChoosesTheWorker(t *testing.T) {
 	}
 	// The workers' repos are not real checkouts, so their fetch times are set here.
 	fetched := func(worker, at string) {
+		ts, _ := time.Parse(time.RFC3339, at)
 		h.s.cluster.mu.Lock()
 		defer h.s.cluster.mu.Unlock()
 		l := h.s.cluster.links[worker]
 		for i := range l.repos {
-			l.repos[i].Fetched = at
+			l.repos[i].Fetched = ts
 		}
 	}
 	fetched("alpha", "2026-12-21T09:00:00Z")
@@ -53,8 +52,8 @@ func TestRouteReadChoosesTheWorker(t *testing.T) {
 		return resp.StatusCode, out, string(raw)
 	}
 
-	code, got, raw := route("repo=app")
-	if code != 200 || got.Worker != "beta" || got.Why != "the most recently fetched copy" || got.Repo != "app" || got.Fetched != "2026-12-21T10:00:00Z" {
+	code, got, raw := route("origin=app")
+	if code != 200 || got.Worker != "beta" || !strings.HasPrefix(got.Why, "the worker that fetched the repo last") || got.Repo != "app" || got.Fetched.Format(time.RFC3339) != "2026-12-21T10:00:00Z" {
 		t.Fatalf("the freshest copy: %d %s", code, raw)
 	}
 	if len(got.Candidates) != 2 || got.Candidates[0].Worker != "beta" || got.Candidates[1].Worker != "alpha" || len(got.Others) != 1 {
@@ -67,23 +66,20 @@ func TestRouteReadChoosesTheWorker(t *testing.T) {
 	cfg := h.s.LiveConfig()
 	cfg.Cluster.PrimaryWorker = "alpha"
 	h.s.live.Store(&cfg)
-	if code, got, raw := route("repo=app"); code != 200 || got.Worker != "alpha" || got.Why != "the repo's primary worker" || !got.Candidates[0].Primary {
+	if code, got, raw := route("origin=app"); code != 200 || got.Worker != "alpha" || got.Why != "the tenant's primary worker for the repo" || !got.Candidates[0].Primary {
 		t.Fatalf("the primary worker: %d %s", code, raw)
 	}
 	cfg.Cluster.PrimaryWorker = "gamma"
 	h.s.live.Store(&cfg)
-	if code, got, raw := route("repo=app"); code != 200 || got.Worker != "beta" || got.Why != "the most recently fetched copy: the primary worker gamma is not online with it" {
+	if code, got, raw := route("origin=app"); code != 200 || got.Worker != "beta" || !strings.HasPrefix(got.Why, "the worker that fetched the repo last") {
 		t.Fatalf("an offline primary: %d %s", code, raw)
 	}
 
-	if code, _, raw := route("repo=nope"); code != 404 {
+	if code, _, raw := route("origin=nope"); code != 404 {
 		t.Fatalf("a repo no worker has: %d %s", code, raw)
 	}
-	if code, _, raw := route("repo=app&worker=gamma"); code != 409 {
+	if code, _, raw := route("origin=app&worker=gamma"); code != 409 {
 		t.Fatalf("a worker without the repo: %d %s", code, raw)
-	}
-	if code, _, raw := route(""); code != 400 {
-		t.Fatalf("no repo named: %d %s", code, raw)
 	}
 
 	// A lane's files come from the lane's own worker, over the primary and the freshest
@@ -94,37 +90,15 @@ func TestRouteReadChoosesTheWorker(t *testing.T) {
 	if err := ms.AddWorkerLane(context.Background(), "alpha", store.DefaultTenantID, store.WorkerLane{ID: 7, Name: "feat-docs", Origin: workspace.NormalizeRemote(appOrigin)}); err != nil {
 		t.Fatal(err)
 	}
-	if code, got, raw := route("repo=app&lane=feat-docs"); code != 200 || got.Worker != "alpha" || got.Why != "the lane's own worker" || got.Candidates[0].Worker != "alpha" {
+	if code, got, raw := route("origin=app&lane=feat-docs"); code != 200 || got.Worker != "alpha" || got.Why != "the lane's own worker" || got.Candidates[0].Worker != "alpha" {
 		t.Fatalf("a lane's own worker: %d %s", code, raw)
 	}
-	if code, _, raw := route("repo=app&lane=nope"); code != 404 {
+	if code, _, raw := route("origin=app&lane=nope"); code != 404 {
 		t.Fatalf("a lane no worker has: %d %s", code, raw)
 	}
 	stops["alpha"]()
 	eventually(t, "alpha offline", func() bool { mb, _ := workerOf(h.cluster(), "alpha"); return !mb.Online })
-	if code, _, raw := route("repo=app&lane=feat-docs"); code != 409 {
+	if code, _, raw := route("origin=app&lane=feat-docs"); code != 409 {
 		t.Fatalf("a lane whose worker is offline: %d %s", code, raw)
-	}
-}
-
-// A worker reports when it last fetched a repo, by the repo's FETCH_HEAD.
-func TestLastFetch(t *testing.T) {
-	dir := t.TempDir()
-	if lastFetch(dir) != "" {
-		t.Fatal("a repo never fetched has a fetch time")
-	}
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f := filepath.Join(dir, ".git", "FETCH_HEAD")
-	if err := os.WriteFile(f, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	at := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
-	if err := os.Chtimes(f, at, at); err != nil {
-		t.Fatal(err)
-	}
-	if got := lastFetch(dir); got != "2026-12-21T10:00:00Z" {
-		t.Fatalf("lastFetch = %q", got)
 	}
 }

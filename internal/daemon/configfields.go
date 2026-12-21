@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
@@ -30,7 +29,6 @@ var (
 
 // profileMeta, by field path inside a profile.
 var profileMeta = map[string]fieldMeta{
-	"primary_worker":        {label: "Primary worker", help: "On a controller: the worker this repo's files are read from first when it is online with the repo, over cluster.primary_worker. A lane's files always come from its own worker.", group: "Workers"},
 	"base_branch":           {label: "Base branch", help: "The branch work branches off and lands on (the first of the promotion branches under the promotion model).", group: "Branches"},
 	"branch_model":          {label: "Branch model", help: "trunk: work lands on the base branch. promotion: work lands on the first branch and is promoted through the rest.", group: "Branches", choices: []string{config.Trunk, config.Promotion}},
 	"promotion":             {label: "Promotion branches", help: "In order, for the promotion model; at least two.", group: "Branches"},
@@ -58,6 +56,7 @@ var profileMeta = map[string]fieldMeta{
 	"agent.models.allow":    {label: "Models allowed", help: "By agent: only these models (names or * globs) may run in the repo. Narrows the workspace catalogue and the group.", group: "Agents", risk: true},
 	"agent.models.deny":     {label: "Models denied", help: "By agent: these models (names or * globs) may not run in the repo. Wins over allow.", group: "Agents", risk: true},
 	"follows":               {label: "Follows", help: "Repos this one depends on: a release of one opens a lane here.", group: "Releases"},
+	"primary_worker":        {label: "Primary worker", help: "On a controller, the worker new lanes and base reads of this repo go to when more than one worker holds it; over cluster.primary_worker.", group: "Workers"},
 }
 
 var daemonMeta = map[string]fieldMeta{
@@ -127,11 +126,6 @@ var groupMeta = map[string]fieldMeta{
 	"intake":        {label: "Intake rules", help: "Checked in order for a request from another group; first match wins."},
 }
 
-// withoutKey is fields less the one at key: defaults has no primary worker, a repo does.
-func withoutKey(fields []api.ConfigField, key string) []api.ConfigField {
-	return slices.DeleteFunc(fields, func(f api.ConfigField) bool { return len(f.Key) == 1 && f.Key[0] == key })
-}
-
 // configSections describes the whole form.
 func configSections() []api.ConfigSection {
 	return []api.ConfigSection{
@@ -142,7 +136,7 @@ func configSections() []api.ConfigSection {
 		{ID: "update", Label: "Updates", Root: []string{"update"}, Fields: describe(reflect.TypeFor[config.Update](), updateMeta)},
 		{ID: "opencode", Label: "OpenCode", Root: []string{"opencode"}, Fields: describe(reflect.TypeFor[config.OpenCode](), openCodeMeta)},
 		{ID: "web", Label: "Web", Root: []string{"web"}, Fields: describe(reflect.TypeFor[config.Web](), webMeta)},
-		{ID: "defaults", Label: "Defaults", Root: []string{"defaults"}, Fields: withoutKey(describe(reflect.TypeFor[config.Profile](), profileMeta), "primary_worker")},
+		{ID: "defaults", Label: "Defaults", Root: []string{"defaults"}, Fields: describe(reflect.TypeFor[config.Profile](), profileMeta)},
 		{ID: "repo", Label: "Repo profile", Root: []string{"repos"}, Many: true, Inherits: "defaults", Fields: describe(reflect.TypeFor[config.Profile](), profileMeta)},
 		{ID: "group", Label: "Group", Root: []string{"groups"}, Many: true, Fields: describe(reflect.TypeFor[config.Group](), groupMeta)},
 	}

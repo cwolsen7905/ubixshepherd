@@ -2,8 +2,8 @@
 // config.yaml's own shape, and how they combine with the file (docs/tenant-settings.md).
 //
 // The document holds only the sections a tenant owns: repo profiles (defaults and repos),
-// groups, the model policy, keep-going's limits, the desk's settings, the daily budget,
-// and the primary worker a controller reads its repos from. The rest of the file (where the daemon listens, its cluster, the web UI, update
+// groups, the model policy, keep-going's limits, the desk's settings, and the daily
+// budget. The rest of the file (where the daemon listens, its cluster, the web UI, update
 // checks) is the machine's and stays in the file.
 //
 // The rule that combines them is one sentence: the store overrides the file per key. A
@@ -41,11 +41,11 @@ var (
 	// DaemonKeys are the keys under daemon a tenant may set: its daily spend. Where the
 	// daemon listens and how it runs are the machine's.
 	DaemonKeys = []string{"budget", "budget_cap"}
-	// ClusterKeys are the keys under cluster a tenant may set: the worker its repos' files
-	// are read from first. The cluster's role and controller are the machine's.
+	// ClusterKeys are the keys under cluster a tenant may set: which of its workers a repo
+	// more than one holds goes to. The daemon's role and controller are the machine's.
 	ClusterKeys = []string{"primary_worker"}
-	// Partial are the sections a tenant may set only some keys of, with those keys.
-	Partial = map[string][]string{"daemon": DaemonKeys, "cluster": ClusterKeys}
+	// limited are the sections a tenant sets only some keys of.
+	limited = map[string][]string{"daemon": DaemonKeys, "cluster": ClusterKeys}
 )
 
 // Origins of a value.
@@ -95,7 +95,7 @@ func Migrate(doc []byte) (out []byte, changed bool, err error) {
 }
 
 // Check says what is wrong with a settings document on its own: it must be a mapping
-// whose keys are Sections, and under a Partial section only its keys.
+// whose keys are Sections, and under daemon only DaemonKeys.
 func Check(doc []byte) error {
 	m, err := tree(doc)
 	if err != nil {
@@ -107,8 +107,8 @@ func Check(doc []byte) error {
 			errs = append(errs, fmt.Errorf("%s is the machine's setting, not a tenant's: a tenant sets %s", k, strings.Join(Sections, ", ")))
 			continue
 		}
-		keys, partial := Partial[k]
-		if !partial || m[k] == nil {
+		keys, ok := limited[k]
+		if !ok || m[k] == nil {
 			continue
 		}
 		d, ok := m[k].(map[string]any)
@@ -190,16 +190,18 @@ func Origins(base, over []byte) (map[string]string, error) {
 				k[s] = v
 			}
 		}
-		for sec, keys := range Partial {
-			if d, ok := k[sec].(map[string]any); ok {
-				dd := map[string]any{}
-				for _, dk := range keys {
-					if v, ok := d[dk]; ok {
-						dd[dk] = v
-					}
-				}
-				k[sec] = dd
+		for sec, keys := range limited {
+			d, ok := k[sec].(map[string]any)
+			if !ok {
+				continue
 			}
+			dd := map[string]any{}
+			for _, dk := range keys {
+				if v, ok := d[dk]; ok {
+					dd[dk] = v
+				}
+			}
+			k[sec] = dd
 		}
 		return k
 	}
@@ -244,10 +246,10 @@ func Import(file []byte) (ops []configedit.Op, skipped []string, err error) {
 		switch {
 		case !slices.Contains(Sections, k):
 			skipped = append(skipped, k)
-		case Partial[k] != nil:
+		case limited[k] != nil:
 			d, _ := v.(map[string]any)
 			for _, dk := range slices.Sorted(maps.Keys(d)) {
-				if slices.Contains(Partial[k], dk) {
+				if slices.Contains(limited[k], dk) {
 					ops = append(ops, configedit.Op{Path: []string{k, dk}, Value: d[dk]})
 				} else {
 					skipped = append(skipped, k+"."+dk)
@@ -327,7 +329,7 @@ func Entries(doc []byte) []string {
 	}
 	var out []string
 	for k, v := range m {
-		if sub, ok := v.(map[string]any); ok && (slices.Contains(Named, k) || Partial[k] != nil) {
+		if sub, ok := v.(map[string]any); ok && (slices.Contains(Named, k) || k == "daemon") {
 			for name := range sub {
 				out = append(out, k+"."+name)
 			}

@@ -31,13 +31,11 @@ protocol) is listed under **Interface changes** in the release that makes it.
   new libraries (markdown-it, DOMPurify, highlight.js) load only with these pages. See
   [docs/repo-files.md](docs/repo-files.md#web-ui).
 - **Read a repo's files from the right worker.** On a controller, a repo only workers hold
-  is read on one: a lane's own worker, else the repo's primary worker when it is online,
-  else the worker with the most recent fetch. The page says where the content came from
-  and offers the other workers that hold it; Files and each worker's page link to them, and
-  Settings, Workers sets the primary worker. Interface
-  changes: `cluster.primary_worker` and `repos.<name>.primary_worker` (tenant-settable),
-  `GET /v1/cluster/route?for=read` (by `origin` or `repo`, answering `candidates` and
-  `fetched`), and a `fetched` time on each repo a worker reports. See
+  is read on the worker the cluster's route chooses (a lane's own worker, else the primary
+  worker, else the freshest copy). The page says where the content came from and when it
+  was fetched, and offers the other workers that hold it; Files and each worker's page link
+  to the files, and Settings, Workers sets `cluster.primary_worker`. Interface change:
+  `GET /v1/cluster/route?for=read` also answers `fetched` and `candidates`. See
   [docs/repo-files.md](docs/repo-files.md#which-worker).
 - **Workers in the web UI.** A controller's sidebar has **Workers**: a row per worker
   with whether it is linked (or when it was last seen), its version, open lanes, runs

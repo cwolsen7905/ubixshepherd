@@ -65,9 +65,14 @@ func agentsList(ctx context.Context, env Env, args []string) error {
 	return nil
 }
 
-// signInLine says which sign-in the agent's work uses for this caller.
+// signInLine says what the daemon keeps for this caller ("you") and for its tenant, by
+// kind and when it was set, never the value: both are listed, so an empty one is not
+// taken for the other.
 func signInLine(a api.AgentSignIn) string {
 	state := func(s *api.SignInState) string {
+		if s == nil {
+			return "none"
+		}
 		kind := a.Kinds[s.Kind]
 		if kind == "" {
 			kind = s.Kind
@@ -75,16 +80,15 @@ func signInLine(a api.AgentSignIn) string {
 		return fmt.Sprintf("%s, set %s", kind, s.Set.Local().Format("2006-01-02 15:04"))
 	}
 	var parts []string
-	if a.User != nil {
-		parts = append(parts, "signed in for you ("+state(a.User)+")")
+	if a.ForUser {
+		parts = append(parts, "you: "+state(a.User))
 	}
-	if a.Tenant != nil {
-		parts = append(parts, "signed in for the tenant ("+state(a.Tenant)+")")
+	parts = append(parts, "this tenant: "+state(a.Tenant))
+	line := strings.Join(parts, "; ")
+	if a.User == nil && a.Tenant == nil {
+		line += " (none kept by Shepherd: the CLI's own login, if any, is used; sign in with: shepherd agents login " + a.Agent + ")"
 	}
-	if len(parts) == 0 {
-		return "no sign-in kept by Shepherd (the CLI's own login, if any, is used); sign in with: shepherd agents login " + a.Agent
-	}
-	return strings.Join(parts, "; ")
+	return line
 }
 
 // agentsLogin keeps a key or token for the agent, read from standard input: never from

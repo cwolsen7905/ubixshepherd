@@ -213,7 +213,7 @@ describe('RepoFilesPage', () => {
     })
     await show(<RepoFilesPage repo="app" path="a.txt" />)
     expect(await screen.findByText('hi')).toBeInTheDocument()
-    expect(seen).toContain('/v1/cluster/route?for=read&repo=app')
+    expect(seen).toContain('/v1/cluster/route?for=read&origin=app')
     const from = document.querySelector('[data-component="RepoFilesFrom"]') as HTMLElement
     expect(from).toHaveTextContent('from mac · fetched 4m ago')
     expect(from.title).toBe('Read from mac: the most recently fetched copy')

@@ -11,9 +11,9 @@ A tenant's own settings live in the daemon's store, not only in a machine's
 | `keep_going` | Keep-going's limits |
 | `desk` | The front desk's model, wake mode, rotation and budget |
 | `daemon.budget`, `daemon.budget_cap` | The daily spend ceiling |
-| `cluster.primary_worker` | The worker its repos' files are read from first, on a controller ([repo-files.md](repo-files.md#which-worker)); a repo's own is `repos.<name>.primary_worker` |
+| `cluster.primary_worker` | On a controller, the worker a repo more than one worker holds goes to ([cluster.md](cluster.md#which-worker)); a repo's `primary_worker` overrides it |
 
-Everything else in the file (where the daemon listens, `daemon.public`, the cluster, the
+Everything else in the file (where the daemon listens, `daemon.public`, the cluster's role and controller, the
 web UI, update checks, OpenCode's limits, review bots) is the machine's and stays in the
 file. A tenant's settings are refused if they set any of it.
 

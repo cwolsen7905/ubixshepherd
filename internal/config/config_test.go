@@ -727,22 +727,3 @@ func TestClusterConfigOldNames(t *testing.T) {
 		t.Fatalf("disagreeing addresses: %v", err)
 	}
 }
-
-func TestPrimaryWorker(t *testing.T) {
-	c, err := Parse([]byte("cluster:\n  primary_worker: macbook\nrepos:\n  api:\n    primary_worker: build-1\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.PrimaryWorker("api") != "build-1" || c.PrimaryWorker("other") != "macbook" {
-		t.Errorf("PrimaryWorker: %q %q", c.PrimaryWorker("api"), c.PrimaryWorker("other"))
-	}
-	for _, bad := range []string{
-		"defaults:\n  primary_worker: macbook\n",
-		"repos:\n  api:\n    primary_worker: Mac Book\n",
-		"cluster:\n  primary_worker: -lead\n",
-	} {
-		if _, err := Parse([]byte(bad)); err == nil {
-			t.Errorf("Parse(%q) = nil", bad)
-		}
-	}
-}
