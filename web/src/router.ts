@@ -30,10 +30,22 @@ export const signInOpen = (agent: string): Open => ({ kind: 'signin', id: 1, tab
 
 /**
  * Settings' sub-pages, in the sidebar's order: each its own route, `#/settings/<section>`.
- * `merging` is review bots and merge rules.
+ * `merging` is review bots and merge rules; `groups` is the groups' configuration (the Groups
+ * view of their work stays at `#/groups`).
  */
-export const SETTINGS_SECTIONS = ['general', 'tenant', 'groups', 'repos', 'agents', 'workers', 'users', 'merging'] as const
+export const SETTINGS_SECTIONS = ['general', 'tenant', 'agents', 'workers', 'users', 'rules', 'classifiers', 'guardrails', 'merging', 'repos', 'groups'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
+
+/** The sub-pages under Settings' Policy heading: what agents may do and who merges. */
+export const POLICY_SECTIONS = ['rules', 'classifiers', 'guardrails', 'merging'] as const satisfies readonly SettingsSection[]
+
+/** The policy pages' old top-level addresses, and the sub-page each now is. */
+const MOVED_TO_SETTINGS: Record<string, SettingsSection> = {
+  '/rules': 'rules',
+  '/classifiers': 'classifiers',
+  '/guardrails': 'guardrails',
+  '/review-bots': 'merging',
+}
 
 /**
  * The sub-page a field editor's scope lives on: a repo's profile and the defaults under
@@ -55,13 +67,12 @@ type Page =
   | { page: 'board'; range?: Range }
   | { page: 'runs'; range?: Range; agent?: string; lane?: number }
   | { page: 'inbox'; kind?: string }
-  | { page: 'usage'; range?: UsageRange; from?: string; to?: string; view?: 'review-bots' }
+  | { page: 'usage'; range?: UsageRange; from?: string; to?: string }
   | { page: 'timeline'; range?: TimelineRange; agent?: string }
   | { page: 'next'; focus?: number }
   | { page: 'artifacts'; repo?: number; lane?: number; run?: number; topic?: number }
   | { page: 'history'; kind?: string; group?: string; q?: string }
   | { page: 'files'; repo?: number; lane?: number; ref?: string }
-  | { page: 'rules'; view?: 'classifiers' | 'guardrails' }
   | { page: 'groups' }
   | { page: 'group'; name: string }
   | { page: 'unassigned' }
@@ -129,11 +140,14 @@ export function withOpen(hash: string, o: Open | undefined): string {
  * The hash the app shows for `hash`: the old Decisions page lives on as the Inbox filtered
  * to decisions, and `?d=` becomes an open inspector item. Groups were called projects:
  * `#/projects` and `#/projects/<name>` go to Groups, and History's `project` filter is
- * its `group` filter, for one release.
+ * its `group` filter, for one release. Rules, Classifiers, Guardrails and Review bots were
+ * top-level pages: they are Settings' policy sub-pages now, and their old addresses go there.
  */
 export function canonical(hash: string): string {
   const bare = hash.replace(/^#/, '')
   const [path = '', query = ''] = bare.split('?')
+  const moved = MOVED_TO_SETTINGS[path]
+  if (moved) return `#/settings/${moved}${query ? `?${query}` : ''}`
   // Settings was one page: `#/settings` goes to the sub-page its scope is on, General
   // without one. A group's scope was a project's, for one release.
   if (path === '/settings' || path.startsWith('/settings/')) {
@@ -186,9 +200,6 @@ function parsePage(hash: string): Page {
     }
   }
   if (path === '/inbox') return q.get('kind') ? { page: 'inbox', kind: q.get('kind') as string } : { page: 'inbox' }
-  // The review bots page is a view of Usage here, so the pages that name a route (the back link, the
-  // tab title) already know it; it can become its own route when they do.
-  if (path === '/review-bots') return { page: 'usage', view: 'review-bots' }
   if (path === '/usage') {
     const r = q.get('range')
     const usageRange = r === 'today' || r === 'week' || r === 'month' || r === 'custom' ? r : undefined
@@ -257,10 +268,6 @@ function parsePage(hash: string): Page {
       ...(q.get('ref') ? { ref: q.get('ref') as string } : {}),
     }
   }
-  if (path === '/rules') return { page: 'rules' }
-  // Classifiers and Guardrails are placeholders, views of Rules for the same reason as review bots.
-  if (path === '/classifiers') return { page: 'rules', view: 'classifiers' }
-  if (path === '/guardrails') return { page: 'rules', view: 'guardrails' }
   if (path === '/chat') return { page: 'chat' }
   if (path === '/status') return { page: 'status' }
   m = /^\/settings\/([a-z]+)$/.exec(path)
@@ -313,7 +320,8 @@ export const href = {
   inbox: (kind?: string) => (kind ? `#/inbox?kind=${encodeURIComponent(kind)}` : '#/inbox'),
   /** Old links keep working: `#/decisions` redirects to the Inbox. */
   decisions: (focus?: number) => (focus ? `#/decisions?d=${focus}` : '#/decisions'),
-  reviewbots: () => '#/review-bots',
+  /** Review bots live on Settings' Review bots and merging sub-page. */
+  reviewbots: () => '#/settings/merging',
   usage: (o: { range?: UsageRange; from?: string; to?: string } = {}) => {
     const q = new URLSearchParams()
     if (o.range) q.set('range', o.range)
@@ -347,9 +355,9 @@ export const href = {
     if (o.ref) q.set('ref', o.ref)
     return q.size ? `#/files?${q}` : '#/files'
   },
-  rules: () => '#/rules',
-  classifiers: () => '#/classifiers',
-  guardrails: () => '#/guardrails',
+  rules: () => '#/settings/rules',
+  classifiers: () => '#/settings/classifiers',
+  guardrails: () => '#/settings/guardrails',
   groups: () => '#/groups',
   group: (name: string) => `#/groups/${encodeURIComponent(name)}`,
   unassigned: () => '#/unassigned',

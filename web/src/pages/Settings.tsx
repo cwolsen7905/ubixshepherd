@@ -12,6 +12,10 @@ import { go, href, signInOpen, useRoute, withOpen, type SettingsSection } from '
 import { SETTINGS_LABELS } from '../shell/nav'
 import { DeviceList } from '../auth/DeviceList'
 import { WorkerList } from '../cluster/WorkerList'
+import { ReviewBotsPage } from '../reviewbots'
+import { ClassifiersPage } from './Classifiers'
+import { GuardrailsPage } from './Guardrails'
+import { RulesPage } from './Rules'
 import { Button, Chip, ErrorState, LoadingRows } from '../ui'
 import { Confirm } from '../ui/Confirm'
 import { Kbd } from '../ui/Kbd'
@@ -526,12 +530,26 @@ function StagedBar({ preview, risky, problems, count, canWrite, why, busy, file 
 const SECTION_DESC: Record<SettingsSection, string> = {
   general: 'Budget, limits, Keep going, the forge watcher, and how this browser looks.',
   tenant: 'Whether these pages edit the config file or this tenant’s own settings.',
-  groups: 'Each group’s repos, budget, caches and intake rules.',
+  groups: 'Each group’s repos, budget, caches and intake rules. The Groups view shows their work.',
   repos: 'Each repo’s profile: what it sets itself, and what it inherits from the defaults.',
   agents: 'Each agent CLI: its sign-in, its model and the permission mode its runs get.',
   workers: 'Enrol a machine as a worker, revoke its credential or remove it.',
   users: 'Who may sign in, and the devices signed in.',
+  rules: 'What each layer lets an agent do: push, merge, tag and deploy.',
+  classifiers: 'Classifiers are not built yet.',
+  guardrails: 'Guardrails are not built yet.',
   merging: 'Who merges each repo, the review bots, and the rules over them.',
+}
+
+/**
+ * The Policy sub-pages that are pages of their own rather than part of the form. They are shown
+ * by SettingsPage, so the draft staged on the other sub-pages stays while one is open, its bar
+ * at the foot.
+ */
+const OWN_PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
+  rules: () => <RulesPage />,
+  classifiers: () => <ClassifiersPage />,
+  guardrails: () => <GuardrailsPage />,
 }
 
 /** The scopes each sub-page's field editor offers. */
@@ -675,6 +693,10 @@ export function SettingsPage({ section = 'general', scope: scopeId }: { section?
     [doc, added, addedGroups, gone],
   )
 
+  const own = OWN_PAGES[section]
+  // Nothing can be staged before the config is read, so a page of its own needs no form yet.
+  // The same shape as with the form below, so the page is not mounted again once the config is read.
+  if (own && !doc) return <>{own()}{null}</>
   if (loadError && !doc) return <div className="sh-settings"><ErrorState what="Settings" error={loadError} /></div>
   if (!doc) return <div className="sh-settings"><LoadingRows /></div>
 
@@ -1079,10 +1101,8 @@ export function SettingsPage({ section = 'general', scope: scopeId }: { section?
               </SettingRow>
             )
           })}
-          <h2>Review bots and rules</h2>
-          <SettingRow name="reviewbots" label="Review bots" desc="The bots that review merge requests, and what they found.">
-            <a className="sh-btn" href={href.reviewbots()}>Open</a>
-          </SettingRow>
+          <ReviewBotsPage embedded />
+          <h2>Rules</h2>
           <SettingRow name="rules" label="Rules" desc="What each layer lets an agent do: push, merge, tag and deploy.">
             <a className="sh-btn" href={href.rules()}>Open</a>
           </SettingRow>
@@ -1091,6 +1111,28 @@ export function SettingsPage({ section = 'general', scope: scopeId }: { section?
       )
       break
   }
+
+  // What stays at the foot of every sub-page: the staged changes' bar and the risky-save confirm.
+  const foot = (
+    <>
+      {ops.length > 0 && (
+        <StagedBar preview={preview} risky={risky} problems={problems} count={ops.length} canWrite={doc.can_write} why={doc.why} busy={busy} {...(source === 'tenant' ? { file: `tenant ${tenantDoc?.tenant ?? ''} settings` } : {})}
+          onDiscard={() => onDraft({})} onSave={save} />
+      )}
+      <Confirm
+        open={asking}
+        title="Save changes that give agents more power?"
+        confirmLabel={source === 'tenant' ? 'Save' : 'Save and reload'}
+        tone="warn"
+        onCancel={() => setAsking(false)}
+        onConfirm={() => attempt(risky.map((r) => r.path))}
+        items={risky.map((r) => (
+          <><code>{r.path}</code>: {r.from || '(empty)'} → {r.to || '(empty)'}. {r.why}.</>
+        ))}
+      />
+    </>
+  )
+  if (own) return <>{own()}{foot}</>
 
   return (
     <div className="sh-settings" data-component="Settings" data-section={section}>
@@ -1122,21 +1164,7 @@ export function SettingsPage({ section = 'general', scope: scopeId }: { section?
           {content}
         </div>
       </div>
-      {ops.length > 0 && (
-        <StagedBar preview={preview} risky={risky} problems={problems} count={ops.length} canWrite={doc.can_write} why={doc.why} busy={busy} {...(source === 'tenant' ? { file: `tenant ${tenantDoc?.tenant ?? ''} settings` } : {})}
-          onDiscard={() => onDraft({})} onSave={save} />
-      )}
-      <Confirm
-        open={asking}
-        title="Save changes that give agents more power?"
-        confirmLabel={source === 'tenant' ? 'Save' : 'Save and reload'}
-        tone="warn"
-        onCancel={() => setAsking(false)}
-        onConfirm={() => attempt(risky.map((r) => r.path))}
-        items={risky.map((r) => (
-          <><code>{r.path}</code>: {r.from || '(empty)'} → {r.to || '(empty)'}. {r.why}.</>
-        ))}
-      />
+      {foot}
     </div>
   )
 }

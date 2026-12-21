@@ -26,6 +26,11 @@ a:hover { text-decoration: underline; }
 .sh-nav-subitem:hover { background: var(--sh-sunk); color: var(--sh-ink); text-decoration: none; }
 .sh-nav-subitem.is-here { color: var(--sh-ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--sh-lichen); }
 .sh-nav-subitem:focus-visible { outline-offset: -2px; }
+/* The sidebar's section labels (Work, Watch) and Settings' Policy heading are GroupHeaders (.sh-group-h), set tighter here. */
+.sh-nav-group > .sh-group-h { margin: 14px 8px 2px; font-size: var(--sh-t-meta); }
+.sh-nav-subgroup { list-style: none; }
+.sh-nav-subgroup > .sh-group-h { margin: 6px 8px 1px; font-size: var(--sh-t-meta); }
+.sh-nav-sub.is-nested { margin: 0; padding-left: 10px; }
 /* The keys a tenant's settings set, on Settings, Tenant. */
 .sh-setting-keys { list-style: none; margin: var(--sh-s2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sh-s2) var(--sh-s4); font-size: var(--sh-t-small); }
 .sh-side-nav { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
@@ -797,6 +802,9 @@ a.sh-hl-n:hover { color: var(--sh-lichen); text-decoration: underline; }
 
 /* Review bots page (web/src/reviewbots): a tab per bot, a table of counts per project. */
 .sh-bots-page { max-width: 72rem; }
+/* On Settings' Review bots and merging page: the heading and its Refresh on one line. */
+.sh-bots-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sh-s2) var(--sh-s4); }
+.sh-bots-head .page-actions { margin-left: auto; }
 .sh-bots-summary { color: var(--sh-muted); font-size: var(--sh-t-small); }
 .sh-bots-meta { margin: var(--sh-s5) 0; color: var(--sh-muted); font-size: var(--sh-t-small); }
 .sh-bots-scroll { overflow-x: auto; }

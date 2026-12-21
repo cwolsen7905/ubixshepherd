@@ -1,5 +1,5 @@
 import { href } from '../router'
-import { NAV, type NavKey } from '../shell/nav'
+import { NAV, subPages, type NavKey } from '../shell/nav'
 import type { IconName } from '../ui/icons'
 import type { Snapshot } from '../state/live'
 import type { TopicView } from '../model/topic'
@@ -79,6 +79,19 @@ export function buildItems(
       icon: v.icon,
       target: { to: v.to() },
     })
+    // Sub-pages with an icon were views of their own (the policy pages under Settings), and are still pages here.
+    for (const c of subPages(v)) {
+      if (!c.icon) continue
+      items.push({
+        id: `page:${v.key}-${c.key}`,
+        group: 'Pages',
+        label: `Go to ${c.label.toLowerCase()}`,
+        hint: v.label,
+        keywords: `${c.label} ${v.label} policy`,
+        icon: c.icon,
+        target: { to: c.to() },
+      })
+    }
   }
   for (const l of snap.lanes) {
     if (l.state === 'closed') continue

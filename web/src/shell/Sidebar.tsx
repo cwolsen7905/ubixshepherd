@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { href, type Route } from '../router'
 import type { Status, Waiting } from '../api/types'
 import { KeepGoing } from '../components/KeepGoing'
-import { Count, Icon, Kbd, cx, type BadgeTone } from '../ui'
-import { COUNT_LABEL, NAV, navCounts, type NavItem, type NavKey } from './nav'
+import { Count, GroupHeader, Icon, Kbd, cx, type BadgeTone } from '../ui'
+import { COUNT_LABEL, isSubGroup, NAV, navCounts, type NavItem, type NavKey, type SubItem } from './nav'
 import { RailFoot } from './RailFoot'
 
 /** Only Inbox is a call to act; Next up is a plain count and Board is broken work (the design's three tones). */
@@ -63,6 +63,18 @@ export function revealTop(scrollTop: number, height: number, block: Span, cur: S
   return scrollTop
 }
 
+/** One sub-page's link; `here` takes the current one's ref, to scroll it into view. */
+function SubLink({ parent, item, route, here }: { parent: NavKey; item: SubItem; route: Route; here: Ref<HTMLAnchorElement> }) {
+  const on = item.current(route)
+  return (
+    <li>
+      <a ref={on ? here : undefined} className={cx('sh-nav-subitem', on && 'is-here')} data-nav={`${parent}-${item.key}`} href={item.to()} aria-current={on ? 'page' : undefined}>
+        {item.label}
+      </a>
+    </li>
+  )
+}
+
 /** Detect platform for the search shortcut hint: Cmd on Apple platforms, Ctrl elsewhere. */
 function isMacOS(): boolean {
   return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -70,7 +82,8 @@ function isMacOS(): boolean {
 
 /**
  * The left sidebar (`.sh-side`): the workspace as the brand, the search trigger that opens the
- * palette, the views in three groups with their counts and unseen dots, then the footer in the
+ * palette, the views in their sections (Inbox and Conversation, then Work, Watch and Settings, each
+ * labelled but the first) with their counts and unseen dots, then the footer in the
  * design's order: Keep going, then what the caller puts in `footer` (spend, restarting, the
  * Online line with the keys button, the four status counts, the update notice).
  * Counts come from the attention list; the board count shows broken lanes, in red with a cross.
@@ -136,6 +149,7 @@ export function Sidebar({
       window.removeEventListener('resize', reveal)
     }
   }, [subHash])
+  const ids = useId()
   const counts = navCounts(waiting)
   const keys = isMac ? '⌘K' : 'Ctrl K'
   return (
@@ -168,8 +182,14 @@ export function Sidebar({
       )}
       <nav ref={nav} className="sh-side-nav" aria-label="Views">
         {NAV.map((g, i) => (
-          <div key={g.name} role="group" aria-label={g.name} className="sh-nav-group">
-            {i > 0 && <div className="sh-nav-sep" aria-hidden="true" />}
+          <div
+            key={g.name}
+            role="group"
+            {...(g.label && !rail ? { 'aria-labelledby': `${ids}-${i}` } : { 'aria-label': g.name })}
+            className="sh-nav-group"
+            data-section={g.name.toLowerCase()}
+          >
+            {g.label && !rail ? <GroupHeader id={`${ids}-${i}`} label={g.label} /> : i > 0 && <div className="sh-nav-sep" aria-hidden="true" />}
             {g.items.map((it) => {
               const n = (it.key === 'board' ? boardBroken : counts[it.key]) ?? 0
               const here = it.current(route)
@@ -217,16 +237,18 @@ export function Sidebar({
                 </a>
                 {here && it.children && (
                   <ul ref={group} className="sh-nav-sub" data-component="NavSub" aria-label={`${it.label} pages`}>
-                    {it.children.map((c) => {
-                      const on = c.current(route)
-                      return (
-                        <li key={c.key}>
-                          <a ref={on ? sub : undefined} className={cx('sh-nav-subitem', on && 'is-here')} data-nav={`${it.key}-${c.key}`} href={c.to()} aria-current={on ? 'page' : undefined}>
-                            {c.label}
-                          </a>
+                    {it.children.map((c, j) =>
+                      isSubGroup(c) ? (
+                        <li key={c.heading} className="sh-nav-subgroup" data-component="NavSubGroup">
+                          <GroupHeader id={`${ids}-${i}-${j}`} label={c.heading} />
+                          <ul className="sh-nav-sub is-nested" aria-labelledby={`${ids}-${i}-${j}`}>
+                            {c.items.map((s) => <SubLink key={s.key} parent={it.key} item={s} route={route} here={sub} />)}
+                          </ul>
                         </li>
-                      )
-                    })}
+                      ) : (
+                        <SubLink key={c.key} parent={it.key} item={c} route={route} here={sub} />
+                      ),
+                    )}
                   </ul>
                 )}
                 </Fragment>

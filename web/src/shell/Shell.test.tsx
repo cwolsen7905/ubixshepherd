@@ -151,7 +151,7 @@ describe('Shell', () => {
     const order = labels.map((l) => at(new RegExp(`^${l}\\d*$`)))
     expect(order.every((n) => n > 0)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
-    for (const l of ['Files', 'History', 'Rules', 'Status']) expect(seen.includes(l)).toBe(true)
+    for (const l of ['Files', 'History', 'Usage', 'Status']) expect(seen.includes(l)).toBe(true)
     expect(Math.max(...order)).toBeLessThan(at(/^help$/))
   })
 

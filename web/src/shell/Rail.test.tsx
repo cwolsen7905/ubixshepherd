@@ -4,7 +4,7 @@ import type { Waiting } from '../api/types'
 import { parse } from '../router'
 import { Icon, ICON_NAMES, OfflineContext } from '../ui'
 import { inboxCount } from '../state/attention'
-import { NAV } from './nav'
+import { isSubGroup, NAV, subPages } from './nav'
 import { KeepGoingIcon, railStatus } from './RailFoot'
 import { Shell } from './Shell'
 import { railName } from './Sidebar'
@@ -283,18 +283,19 @@ describe('railName and storage', () => {
   })
 })
 
-describe('the stub entries', () => {
-  it('lists Classifiers and Guardrails in Setup, each reaching its own page', () => {
-    const setup = NAV.find((g) => g.name === 'Setup')?.items ?? []
-    const labels = setup.map((i) => i.label)
-    expect(labels).toContain('Classifiers')
-    expect(labels).toContain('Guardrails')
-    for (const key of ['classifiers', 'guardrails'] as const) {
-      const it = setup.find((i) => i.key === key)
+describe('the policy pages', () => {
+  it('lists Rules, Classifiers, Guardrails and Review bots under Settings, each reaching its own sub-page', () => {
+    const settings = NAV.flatMap((g) => g.items).find((i) => i.key === 'settings')
+    const policy = settings?.children?.find(isSubGroup)
+    expect(policy?.heading).toBe('Policy')
+    expect(policy?.items.map((i) => i.label)).toEqual(['Rules', 'Classifiers', 'Guardrails', 'Review bots and merging'])
+    for (const key of ['rules', 'classifiers', 'guardrails'] as const) {
+      const it = policy?.items.find((i) => i.key === key)
       expect(it?.icon).toBe(key)
       const r = parse(it?.to() ?? '')
-      expect(r).toEqual({ page: 'rules', view: key })
-      expect(NAV.flatMap((g) => g.items).filter((o) => o.current(r)).map((o) => o.key)).toEqual([key])
+      expect(r).toEqual({ page: 'settings', section: key })
+      expect(NAV.flatMap((g) => g.items).filter((o) => o.current(r)).map((o) => o.key)).toEqual(['settings'])
+      expect(subPages(settings ?? { children: [] }).filter((o) => o.current(r)).map((o) => o.key)).toEqual([key])
     }
   })
 })
