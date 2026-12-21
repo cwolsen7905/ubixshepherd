@@ -467,8 +467,8 @@ const (
 	RepoFound = "found"
 	// RepoProfileOnly: named in config.yaml's repos, not managed.
 	RepoProfileOnly = "profile only"
-	// RepoProjectOnly: named by a project's repos, with no profile, not managed.
-	RepoProjectOnly = "project only"
+	// RepoGroupOnly: named by a group's repos, with no profile, not managed.
+	RepoGroupOnly = "group only"
 )
 
 // RepoView is one repo as GET /v1/repos shows it: managed or not, with what the config

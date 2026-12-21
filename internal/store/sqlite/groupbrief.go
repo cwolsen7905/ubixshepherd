@@ -10,12 +10,12 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
-const briefCols = `id, project, text, state, drafted_by, COALESCE(approved_by, ''), created, COALESCE(approved_at, '')`
+const briefCols = `id, group_name, text, state, drafted_by, COALESCE(approved_by, ''), created, COALESCE(approved_at, '')`
 
-func scanBrief(sc interface{ Scan(...any) error }) (store.ProjectBrief, error) {
-	var b store.ProjectBrief
+func scanBrief(sc interface{ Scan(...any) error }) (store.GroupBrief, error) {
+	var b store.GroupBrief
 	var created, approved string
-	err := sc.Scan(&b.ID, &b.Project, &b.Text, &b.State, &b.DraftedBy, &b.ApprovedBy, &created, &approved)
+	err := sc.Scan(&b.ID, &b.Group, &b.Text, &b.State, &b.DraftedBy, &b.ApprovedBy, &created, &approved)
 	b.Created = parseTime(created)
 	if approved != "" {
 		t := parseTime(approved)
@@ -24,44 +24,44 @@ func scanBrief(sc interface{ Scan(...any) error }) (store.ProjectBrief, error) {
 	return b, err
 }
 
-func (s *DB) SaveBriefDraft(ctx context.Context, project, text, draftedBy string) (store.ProjectBrief, error) {
-	if project == "" || strings.TrimSpace(text) == "" || draftedBy == "" {
-		return store.ProjectBrief{}, errors.New("a brief needs a project, text and a drafter")
+func (s *DB) SaveBriefDraft(ctx context.Context, group, text, draftedBy string) (store.GroupBrief, error) {
+	if group == "" || strings.TrimSpace(text) == "" || draftedBy == "" {
+		return store.GroupBrief{}, errors.New("a brief needs a group, text and a drafter")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return store.ProjectBrief{}, err
+		return store.GroupBrief{}, err
 	}
 	defer tx.Rollback()
-	cond, args := s.in("project_briefs")
-	if _, err := tx.ExecContext(ctx, `UPDATE project_briefs SET state = ? WHERE project = ? AND state = ?`+cond,
-		append([]any{store.BriefSuperseded, project, store.BriefDraft}, args...)...); err != nil {
-		return store.ProjectBrief{}, err
+	cond, args := s.in("group_briefs")
+	if _, err := tx.ExecContext(ctx, `UPDATE group_briefs SET state = ? WHERE group_name = ? AND state = ?`+cond,
+		append([]any{store.BriefSuperseded, group, store.BriefDraft}, args...)...); err != nil {
+		return store.GroupBrief{}, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO project_briefs (project, text, state, drafted_by, created, tenant_id) VALUES (?, ?, ?, ?, ?, ?)`,
-		project, text, store.BriefDraft, draftedBy, now(), s.newRowTenant())
+	res, err := tx.ExecContext(ctx, `INSERT INTO group_briefs (group_name, text, state, drafted_by, created, tenant_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		group, text, store.BriefDraft, draftedBy, now(), s.newRowTenant())
 	if err != nil {
-		// One draft per project is still across tenants (a shared key, see tableTenancy).
+		// One draft per group is still across tenants (a shared key, see tableTenancy).
 		if s.tenant != 0 && strings.Contains(err.Error(), "UNIQUE") {
-			return store.ProjectBrief{}, fmt.Errorf("%w: project %q has a draft brief in another team", store.ErrConflict, project)
+			return store.GroupBrief{}, fmt.Errorf("%w: group %q has a draft brief in another team", store.ErrConflict, group)
 		}
-		return store.ProjectBrief{}, err
+		return store.GroupBrief{}, err
 	}
 	id, _ := res.LastInsertId()
 	if err := tx.Commit(); err != nil {
-		return store.ProjectBrief{}, err
+		return store.GroupBrief{}, err
 	}
-	return s.ProjectBrief(ctx, id)
+	return s.GroupBrief(ctx, id)
 }
 
-func (s *DB) ApproveBrief(ctx context.Context, id int64, approvedBy string) (store.ProjectBrief, error) {
+func (s *DB) ApproveBrief(ctx context.Context, id int64, approvedBy string) (store.GroupBrief, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return store.ProjectBrief{}, err
+		return store.GroupBrief{}, err
 	}
 	defer tx.Rollback()
-	cond, cargs := s.in("project_briefs")
-	b, err := scanBrief(tx.QueryRowContext(ctx, `SELECT `+briefCols+` FROM project_briefs WHERE id = ?`+cond, append([]any{id}, cargs...)...))
+	cond, cargs := s.in("group_briefs")
+	b, err := scanBrief(tx.QueryRowContext(ctx, `SELECT `+briefCols+` FROM group_briefs WHERE id = ?`+cond, append([]any{id}, cargs...)...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, store.ErrNotFound
 	}
@@ -75,53 +75,53 @@ func (s *DB) ApproveBrief(ctx context.Context, id int64, approvedBy string) (sto
 		return b, store.ErrSelfApproval
 	}
 	t := now()
-	if _, err := tx.ExecContext(ctx, `UPDATE project_briefs SET state = ? WHERE project = ? AND state = ?`+cond,
-		append([]any{store.BriefSuperseded, b.Project, store.BriefApproved}, cargs...)...); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE group_briefs SET state = ? WHERE group_name = ? AND state = ?`+cond,
+		append([]any{store.BriefSuperseded, b.Group, store.BriefApproved}, cargs...)...); err != nil {
 		return b, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE project_briefs SET state = ?, approved_by = ?, approved_at = ? WHERE id = ?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE group_briefs SET state = ?, approved_by = ?, approved_at = ? WHERE id = ?`,
 		store.BriefApproved, approvedBy, t, id); err != nil {
-		// One approved brief per project is still across tenants (a shared key).
+		// One approved brief per group is still across tenants (a shared key).
 		if s.tenant != 0 && strings.Contains(err.Error(), "UNIQUE") {
-			return b, fmt.Errorf("%w: project %q has an approved brief in another team", store.ErrConflict, b.Project)
+			return b, fmt.Errorf("%w: group %q has an approved brief in another team", store.ErrConflict, b.Group)
 		}
 		return b, err
 	}
 	if err := tx.Commit(); err != nil {
 		return b, err
 	}
-	return s.ProjectBrief(ctx, id)
+	return s.GroupBrief(ctx, id)
 }
 
-func (s *DB) oneBrief(ctx context.Context, where string, args ...any) (store.ProjectBrief, error) {
-	cond, cargs := s.in("project_briefs")
-	b, err := scanBrief(s.db.QueryRowContext(ctx, `SELECT `+briefCols+` FROM project_briefs WHERE `+where+cond+` ORDER BY id DESC LIMIT 1`, append(args, cargs...)...))
+func (s *DB) oneBrief(ctx context.Context, where string, args ...any) (store.GroupBrief, error) {
+	cond, cargs := s.in("group_briefs")
+	b, err := scanBrief(s.db.QueryRowContext(ctx, `SELECT `+briefCols+` FROM group_briefs WHERE `+where+cond+` ORDER BY id DESC LIMIT 1`, append(args, cargs...)...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, store.ErrNotFound
 	}
 	return b, err
 }
 
-func (s *DB) ProjectBrief(ctx context.Context, id int64) (store.ProjectBrief, error) {
+func (s *DB) GroupBrief(ctx context.Context, id int64) (store.GroupBrief, error) {
 	return s.oneBrief(ctx, `id = ?`, id)
 }
 
-func (s *DB) ApprovedBrief(ctx context.Context, project string) (store.ProjectBrief, error) {
-	return s.oneBrief(ctx, `project = ? AND state = ?`, project, store.BriefApproved)
+func (s *DB) ApprovedBrief(ctx context.Context, group string) (store.GroupBrief, error) {
+	return s.oneBrief(ctx, `group_name = ? AND state = ?`, group, store.BriefApproved)
 }
 
-func (s *DB) PendingBrief(ctx context.Context, project string) (store.ProjectBrief, error) {
-	return s.oneBrief(ctx, `project = ? AND state = ?`, project, store.BriefDraft)
+func (s *DB) PendingBrief(ctx context.Context, group string) (store.GroupBrief, error) {
+	return s.oneBrief(ctx, `group_name = ? AND state = ?`, group, store.BriefDraft)
 }
 
-func (s *DB) BriefHistory(ctx context.Context, project string) ([]store.ProjectBrief, error) {
-	cond, args := s.in("project_briefs")
-	rows, err := s.db.QueryContext(ctx, `SELECT `+briefCols+` FROM project_briefs WHERE project = ?`+cond+` ORDER BY id DESC`, append([]any{project}, args...)...)
+func (s *DB) BriefHistory(ctx context.Context, group string) ([]store.GroupBrief, error) {
+	cond, args := s.in("group_briefs")
+	rows, err := s.db.QueryContext(ctx, `SELECT `+briefCols+` FROM group_briefs WHERE group_name = ?`+cond+` ORDER BY id DESC`, append([]any{group}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []store.ProjectBrief
+	var out []store.GroupBrief
 	for rows.Next() {
 		b, err := scanBrief(rows)
 		if err != nil {

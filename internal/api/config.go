@@ -98,16 +98,19 @@ type ConfigDoc struct {
 	Raw       map[string]any `json:"raw"`
 	Effective map[string]any `json:"effective"`
 	Defaults  ConfigProfile  `json:"defaults"`
-	// Repos are the profiles the file names, by repo; Projects are as written, with
+	// Repos are the profiles the file names, by repo; Groups are as written, with
 	// their budget resolved against the daemon's in Effective.
-	Repos    map[string]ConfigProfile `json:"repos"`
-	Projects map[string]any           `json:"projects"`
+	Repos  map[string]ConfigProfile `json:"repos"`
+	Groups map[string]any           `json:"groups"`
+	// LegacyProjects is Groups under its old name, kept for one release. Deprecated: read
+	// Groups.
+	LegacyProjects map[string]any `json:"projects"`
 	// Sections describe the form: which fields exist, their kind, choices and help.
 	Sections []ConfigSection `json:"sections"`
 }
 
 // ConfigSection is a group of fields that sit together in the file. A profile section
-// applies at defaults and at repos.<name>; a project section at projects.<name>.
+// applies at defaults and at repos.<name>; a group section at groups.<name>.
 type ConfigSection struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`

@@ -60,7 +60,7 @@ func TestProjectMigrationKeepsOldRows(t *testing.T) {
 	if q.Kind != "question" || q.Message != "which port?" || q.State != store.RequestReplied || q.Depth != 2 || q.Lane != "other" {
 		t.Errorf("old request changed: %+v", q)
 	}
-	if q.Project != "" || q.FromProject != "" || q.Evidence != nil || q.Touches != nil || q.Version != "" {
+	if q.Group != "" || q.FromGroup != "" || q.Evidence != nil || q.Touches != nil || q.Version != "" {
 		t.Errorf("old request has project fields: %+v", q)
 	}
 	all, err := db.Requests(ctx)
@@ -93,16 +93,16 @@ func TestRequestTypedFields(t *testing.T) {
 	}
 	typed, err := db.CreateRequest(ctx, store.Request{
 		FromRun: run.ID, Kind: store.RequestBug, Message: "m", State: store.RequestPending, Depth: 1,
-		Project: "framework", FromProject: "shop", Evidence: []string{"failing_test", "log"},
+		Group: "framework", FromGroup: "shop", Evidence: []string{"failing_test", "log"},
 		Touches: []string{"internal", "tests"}, Version: "v1.4.0",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plain.Project != "" || plain.Evidence != nil {
+	if plain.Group != "" || plain.Evidence != nil {
 		t.Errorf("plain request = %+v", plain)
 	}
-	if typed.Project != "framework" || typed.FromProject != "shop" || typed.Version != "v1.4.0" ||
+	if typed.Group != "framework" || typed.FromGroup != "shop" || typed.Version != "v1.4.0" ||
 		!reflect.DeepEqual(typed.Evidence, []string{"failing_test", "log"}) || !reflect.DeepEqual(typed.Touches, []string{"internal", "tests"}) {
 		t.Errorf("typed request = %+v", typed)
 	}
@@ -112,7 +112,7 @@ func TestRequestTypedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := db.Request(ctx, typed.ID)
-	if got.State != store.RequestReplied || got.Project != "framework" || got.Version != "v1.4.0" {
+	if got.State != store.RequestReplied || got.Group != "framework" || got.Version != "v1.4.0" {
 		t.Errorf("after update = %+v", got)
 	}
 }
@@ -147,12 +147,12 @@ func TestBriefApprovalSupersedes(t *testing.T) {
 	if err != nil || cur.ID != a2.ID || cur.Text != "now the exporter" {
 		t.Errorf("current = %+v, %v", cur, err)
 	}
-	old, _ := db.ProjectBrief(ctx, a1.ID)
+	old, _ := db.GroupBrief(ctx, a1.ID)
 	if old.State != store.BriefSuperseded || old.ApprovedBy != "person" {
 		t.Errorf("first brief = %+v", old)
 	}
 	// Another project's draft is untouched.
-	if o, _ := db.ProjectBrief(ctx, other.ID); o.State != store.BriefDraft {
+	if o, _ := db.GroupBrief(ctx, other.ID); o.State != store.BriefDraft {
 		t.Errorf("other project = %+v", o)
 	}
 	hist, _ := db.BriefHistory(ctx, "p")
@@ -169,7 +169,7 @@ func TestBriefApprovalSupersedes(t *testing.T) {
 		t.Errorf("unknown brief: %v", err)
 	}
 	// One approved row per project, whatever the code does.
-	if _, err := db.db.ExecContext(ctx, `UPDATE project_briefs SET state = 'approved' WHERE id = ?`, d1.ID); err == nil {
+	if _, err := db.db.ExecContext(ctx, `UPDATE group_briefs SET state = 'approved' WHERE id = ?`, d1.ID); err == nil {
 		t.Error("the schema allows two approved briefs for a project")
 	}
 }
@@ -184,7 +184,7 @@ func TestBriefDraftCannotBeApprovedByItsDrafter(t *testing.T) {
 			t.Errorf("approve as %q: %v", who, err)
 		}
 	}
-	got, _ := db.ProjectBrief(ctx, d.ID)
+	got, _ := db.GroupBrief(ctx, d.ID)
 	if got.State != store.BriefDraft || got.ApprovedBy != "" {
 		t.Errorf("draft changed: %+v", got)
 	}
@@ -201,7 +201,7 @@ func TestNewDraftSupersedesTheOpenOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := db.ProjectBrief(ctx, d1.ID); got.State != store.BriefSuperseded {
+	if got, _ := db.GroupBrief(ctx, d1.ID); got.State != store.BriefSuperseded {
 		t.Errorf("first draft = %+v", got)
 	}
 	if p, err := db.PendingBrief(ctx, "p"); err != nil || p.ID != d2.ID {
@@ -335,5 +335,62 @@ func TestBriefAgeAndStaleBoundary(t *testing.T) {
 	}
 	if b.Age(at.Add(-time.Hour)) != 0 {
 		t.Error("a clock behind approval gives a negative age")
+	}
+}
+
+// The migration that renamed projects to groups keeps every brief and a request's
+// receiving and asking group, and the one-approved rule still holds.
+func TestGroupRenameKeepsBriefsAndRequests(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "shepherd.db")
+	raw, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := len(migrations) - 1
+	if !strings.Contains(migrations[old], "RENAME TO group_briefs") {
+		t.Fatal("the rename is not the last migration; find it by name")
+	}
+	for i := 0; i < old; i++ {
+		if _, err := raw.ExecContext(ctx, migrations[i]); err != nil {
+			t.Fatalf("migration %d: %v", i+1, err)
+		}
+	}
+	for _, q := range []string{
+		fmt.Sprintf(`PRAGMA user_version = %d`, old),
+		`INSERT INTO workspaces (name, path, created) VALUES ('w', '/w', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO repos (workspace_id, name, path, created) VALUES (1, 'a', '/w/a', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO lanes (repo_id, name, branch, worktree, state, created) VALUES (1, 'l', 'l', '/w/a-wt/l', 'open', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO runs (lane_id, agent, prompt, state, log, started, cost_usd) VALUES (1, 'claude', 'p', 'done', '', '2026-01-01T00:00:00Z', 1.25)`,
+		`INSERT INTO project_briefs (project, text, state, drafted_by, approved_by, created, approved_at) VALUES ('core', 'ship it', 'approved', 'desk', 'person', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')`,
+		`INSERT INTO project_briefs (project, text, state, drafted_by, created) VALUES ('core', 'ship more', 'draft', 'desk', '2026-01-03T00:00:00Z')`,
+		`INSERT INTO requests (from_run, kind, lane, message, state, depth, created, updated, project, from_project)
+			VALUES (1, 'bug', '', 'broken', 'open', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'core', 'web')`,
+	} {
+		if _, err := raw.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	raw.Close()
+
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.ApprovedBrief(ctx, "core")
+	if err != nil || a.Text != "ship it" || a.Group != "core" || a.ApprovedBy != "person" {
+		t.Errorf("approved = %+v, %v", a, err)
+	}
+	d, err := db.PendingBrief(ctx, "core")
+	if err != nil || d.Text != "ship more" {
+		t.Errorf("draft = %+v, %v", d, err)
+	}
+	if _, err := db.db.ExecContext(ctx, `UPDATE group_briefs SET state = 'approved' WHERE id = ?`, d.ID); err == nil {
+		t.Error("two approved briefs for a group after the rename")
+	}
+	q, err := db.Request(ctx, 1)
+	if err != nil || q.Group != "core" || q.FromGroup != "web" {
+		t.Errorf("request = %+v, %v", q, err)
 	}
 }

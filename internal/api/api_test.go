@@ -72,9 +72,9 @@ func TestFeedEventFallback(t *testing.T) {
 func TestBriefViewRoundTrip(t *testing.T) {
 	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	in := BriefView{
-		Project: "shop", Approved: &store.ProjectBrief{ID: 3, Project: "shop", Text: "focus", State: store.BriefApproved, Approved: &at},
+		Group: "shop", Approved: &store.GroupBrief{ID: 3, Group: "shop", Text: "focus", State: store.BriefApproved, Approved: &at},
 		Age: 41 * 24 * time.Hour, AgeText: "approved 41 days ago", Stale: true, MaxAge: 30 * 24 * time.Hour,
-		Pending: &store.ProjectBrief{ID: 4, Project: "shop", Text: "next", State: store.BriefDraft},
+		Pending: &store.GroupBrief{ID: 4, Group: "shop", Text: "next", State: store.BriefDraft},
 		Caches:  []BriefCache{{Path: "/b", Repo: "r", Recipe: "x.sh"}},
 	}
 	b, err := json.Marshal(in)
@@ -88,7 +88,7 @@ func TestBriefViewRoundTrip(t *testing.T) {
 	if out.Age != in.Age || !out.Stale || out.Approved.ID != 3 || out.Pending.State != store.BriefDraft || out.Caches[0].Recipe != "x.sh" || !out.Approved.Approved.Equal(at) {
 		t.Errorf("round trip = %+v", out)
 	}
-	if got := PathProjectBriefApprove("a b"); got != "/v1/projects/a%20b/brief/approve" {
+	if got := PathGroupBriefApprove("a b"); got != "/v1/groups/a%20b/brief/approve" {
 		t.Errorf("path = %q", got)
 	}
 }

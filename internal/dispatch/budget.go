@@ -161,12 +161,12 @@ func budget(cfg config.Config) float64 {
 const (
 	LineWorkspace = "workspace"
 	LineDesk      = "desk"
-	LineProject   = "project"
+	LineGroup     = "group"
 )
 
 // BudgetLine is one budget and what has been spent against it in its period.
 type BudgetLine struct {
-	// Kind is LineWorkspace, LineDesk or LineProject; Name is the project's name.
+	// Kind is LineWorkspace, LineDesk or LineGroup; Name is the group's name.
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
 	// Key is the configuration key the amount comes from ("daemon.budget").
@@ -204,8 +204,8 @@ func (l BudgetLine) who() string {
 	switch l.Kind {
 	case LineDesk:
 		return "the front desk's"
-	case LineProject:
-		return "project " + l.Name + "'s"
+	case LineGroup:
+		return "group " + l.Name + "'s"
 	}
 	return "the workspace's"
 }
@@ -220,9 +220,9 @@ func (l BudgetLine) lifts() string {
 }
 
 // BudgetLines is every budget's spend in its period: the workspace ceiling (daily), the
-// front desk's own line, and each project's. A repo outside any project is in the
-// workspace line only, and the desk is in no project's. Lines come in that order, the
-// projects by name.
+// front desk's own line, and each group's. A repo outside any group is in the
+// workspace line only, and the desk is in no group's. Lines come in that order, the
+// groups by name.
 func BudgetLines(ctx context.Context, st store.Store, cfg config.Config) ([]BudgetLine, error) {
 	today := Today()
 	cu := creditUSD(cfg)
@@ -233,8 +233,8 @@ func BudgetLines(ctx context.Context, st store.Store, cfg config.Config) ([]Budg
 	}
 	var month *store.SpendRollup
 	since := clock().Format("2006-01") + "-01"
-	names := make([]string, 0, len(cfg.Projects))
-	for name := range cfg.Projects {
+	names := make([]string, 0, len(cfg.Groups))
+	for name := range cfg.Groups {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -249,8 +249,8 @@ func BudgetLines(ctx context.Context, st store.Store, cfg config.Config) ([]Budg
 	}
 	lines = append(lines, desk)
 	for _, name := range names {
-		p := cfg.Project(name)
-		l := BudgetLine{Kind: LineProject, Name: name, Key: "projects." + name + ".budget", Cap: p.Budget.Cap, Period: p.Budget.Period, Since: today}
+		p := cfg.Group(name)
+		l := BudgetLine{Kind: LineGroup, Name: name, Key: "groups." + name + ".budget", Cap: p.Budget.Cap, Period: p.Budget.Period, Since: today}
 		if p.Budget.Amount != nil {
 			l.Amount = *p.Budget.Amount
 		}
@@ -276,15 +276,15 @@ func BudgetLines(ctx context.Context, st store.Store, cfg config.Config) ([]Budg
 }
 
 // overBudget says why an automatic run must wait, or "". It looks at the workspace
-// ceiling only: use overBudgetIn for a run in a repo that may be in a project.
+// ceiling only: use overBudgetIn for a run in a repo that may be in a group.
 func (r *Runner) overBudget(ctx context.Context, cfg config.Config) string {
 	return r.overBudgetIn(ctx, cfg, "")
 }
 
 // overBudgetIn says why a run Shepherd would start on its own in repo (a name in
 // Config.Repos; "" for none) must wait, or "". The workspace ceiling holds first, then
-// the repo's project. Only a hard cap holds, and the desk's line never holds a run: a
-// talkative desk cannot starve a project. The caller never asks for a run the person
+// the repo's group. Only a hard cap holds, and the desk's line never holds a run: a
+// talkative desk cannot starve a group. The caller never asks for a run the person
 // started.
 func (r *Runner) overBudgetIn(ctx context.Context, cfg config.Config, repo string) string {
 	why, _ := r.budgetHold(ctx, cfg, repo)
@@ -300,9 +300,9 @@ func (r *Runner) budgetHold(ctx context.Context, cfg config.Config, repo string)
 	if err != nil {
 		return "", false
 	}
-	project, _ := cfg.ProjectOf(repo)
+	group, _ := cfg.GroupOf(repo)
 	for _, l := range lines {
-		if !l.Holds() || l.Kind == LineDesk || (l.Kind == LineProject && l.Name != project) {
+		if !l.Holds() || l.Kind == LineDesk || (l.Kind == LineGroup && l.Name != group) {
 			continue
 		}
 		if l.Kind == LineWorkspace && l.Period == config.PeriodDay {
@@ -330,7 +330,7 @@ func DeskHeld(ctx context.Context, st store.Store, cfg config.Config) string {
 }
 
 // Spend records money spent and warns, once per period each, at 80% and 100% of every
-// budget the spend counts toward: the workspace's, the desk's and the project's, over the
+// budget the spend counts toward: the workspace's, the desk's and the group's, over the
 // spend of its tenant alone, telling the warning there. It is recorded in the tenant of the run it names (sp.Ref), else the tenant the request in
 // ctx acts in (ActingOf), else the default tenant. Spend naming another tenant's run
 // than the request's is ErrOtherTenant.
@@ -363,7 +363,7 @@ func (r *Runner) Spend(ctx context.Context, sp store.Spend) error {
 // warn says it once per period when l has passed 80% or 100%: the higher mark only.
 func (r *Runner) warn(ctx context.Context, l BudgetLine) {
 	scope := l.Kind
-	if l.Kind == LineProject {
+	if l.Kind == LineGroup {
 		scope += "." + l.Name
 	}
 	reached := l.title() + " reached: $%.2f of $%.2f."
@@ -416,7 +416,7 @@ func (l BudgetLine) period() string {
 	return "daily"
 }
 
-// title starts the 100% message: "Daily budget", "Project x's monthly budget".
+// title starts the 100% message: "Daily budget", "Group x's monthly budget".
 func (l BudgetLine) title() string {
 	if l.Kind == LineWorkspace {
 		return "Daily budget"

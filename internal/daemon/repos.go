@@ -86,8 +86,8 @@ func (s *Server) repoViews(ctx context.Context) ([]api.RepoView, error) {
 			switch {
 			case v.Profile:
 				v.State = api.RepoProfileOnly
-			case projectOf(cfg.Projects, f.Name):
-				v.State = api.RepoProjectOnly
+			case inGroup(cfg.Groups, f.Name):
+				v.State = api.RepoGroupOnly
 			}
 			named[f.Name] = true
 			out = append(out, v)
@@ -101,11 +101,11 @@ func (s *Server) repoViews(ctx context.Context) ([]api.RepoView, error) {
 			rest = append(rest, api.RepoView{Repo: store.Repo{Name: name}, State: api.RepoProfileOnly, Profile: true})
 		}
 	}
-	for _, p := range cfg.Projects {
+	for _, p := range cfg.Groups {
 		for _, name := range p.Repos {
 			if !named[name] {
 				named[name] = true
-				rest = append(rest, api.RepoView{Repo: store.Repo{Name: name}, State: api.RepoProjectOnly})
+				rest = append(rest, api.RepoView{Repo: store.Repo{Name: name}, State: api.RepoGroupOnly})
 			}
 		}
 	}
@@ -117,9 +117,9 @@ func (s *Server) repoViews(ctx context.Context) ([]api.RepoView, error) {
 	return out, nil
 }
 
-// projectOf says whether a project names the repo.
-func projectOf(projects map[string]config.Project, name string) bool {
-	for _, p := range projects {
+// inGroup says whether a group names the repo.
+func inGroup(groups map[string]config.Group, name string) bool {
+	for _, p := range groups {
 		if slices.Contains(p.Repos, name) {
 			return true
 		}

@@ -41,7 +41,7 @@ var tableTenancy = map[string]tableTenure{
 	"feed":            {kind: rootTable},
 	"spend":           {kind: rootTable, refs: refs("ref", "runs")},
 	"conversations":   {kind: rootTable, refs: refs("repo_id", "repos")},
-	"project_briefs":  {kind: rootTable, sharedKeys: []string{"one approved and one draft per project"}},
+	"group_briefs":    {kind: rootTable, sharedKeys: []string{"one approved and one draft per group"}},
 	"usage":           {kind: rootTable, refs: refs("run_id", "runs", "workspace_id", "workspaces")},
 	"next_items":      {kind: rootTable, refs: refs("lane_id", "lanes")},
 	"held_starts":     {kind: rootTable},

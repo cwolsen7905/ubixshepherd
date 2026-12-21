@@ -19,7 +19,7 @@ models:
     catalogue:
       "qwen3-coder:30b": {use: "small edits"}
       "local/other": {use: "other"}
-projects:
+groups:
   shop:
     repos: [api, web]
     models:
@@ -55,9 +55,9 @@ func TestModelPolicyPrecedenceAndMessages(t *testing.T) {
 		want               string // "" permitted, else a substring of the refusal
 	}{
 		{"api", "claude", "sonnet", ""},
-		{"api", "claude", "opus", `denied by projects.shop.models.deny.claude ("opus*")`},
+		{"api", "claude", "opus", `denied by groups.shop.models.deny.claude ("opus*")`},
 		{"api", "claude", "mystery", "not in models.claude.catalogue"},
-		{"tool", "claude", "opus", ""}, // not in the project
+		{"tool", "claude", "opus", ""}, // not in the group
 		{"api", "opencode", "qwen3-coder:30b", ""},
 		{"api", "opencode", "local/other", `repos.api.agent.models.deny.opencode ("*other")`},
 		{"api", "opencode", "bench/qwen", "not in models.opencode.catalogue"},
@@ -83,7 +83,7 @@ func TestModelPolicyAllowNarrowsAndCannotWiden(t *testing.T) {
 models:
   claude:
     catalogue: {a: {}, b: {}, c: {}}
-projects:
+groups:
   p:
     repos: [r]
     models: {allow: {claude: [a, b]}}
@@ -102,8 +102,8 @@ repos:
 	if got := strings.Join(p.Permitted(), ","); got != "b" {
 		t.Errorf("permitted = %q: each level narrows, the repo cannot re-allow c", got)
 	}
-	if why := p.Removed()["c"]; !strings.Contains(why, "not in projects.p.models.allow.claude") {
-		t.Errorf("c is removed by the project's allow: %q", why)
+	if why := p.Removed()["c"]; !strings.Contains(why, "not in groups.p.models.allow.claude") {
+		t.Errorf("c is removed by the group's allow: %q", why)
 	}
 	if got := c.Profile("r").Agent.Models.Allow["claude"]; len(got) != 1 || got[0] != "b" {
 		t.Errorf("a merged profile's allow is the intersection: %v", got)
@@ -116,8 +116,8 @@ func TestResolveFallsBackFromRemovedDefault(t *testing.T) {
 	if m, note, err := c.ModelPolicy("tool", "claude").Resolve("", ""); err != nil || m != "opus" || note != "" {
 		t.Errorf("tool = %q %q %v", m, note, err)
 	}
-	// Deny the repo's default at the project: the workspace default takes over, with a note.
-	c.Projects["shop"] = Project{Repos: []string{"api", "web", "tool"}, Models: ModelRules{Deny: map[string][]string{"claude": {"opus"}}}}
+	// Deny the repo's default at the group: the workspace default takes over, with a note.
+	c.Groups["shop"] = Group{Repos: []string{"api", "web", "tool"}, Models: ModelRules{Deny: map[string][]string{"claude": {"opus"}}}}
 	m, note, err := c.ModelPolicy("tool", "claude").Resolve("", "")
 	if err != nil || m != "sonnet" || !strings.Contains(note, "denied") {
 		t.Errorf("fallback = %q %q %v", m, note, err)

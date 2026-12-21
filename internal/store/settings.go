@@ -6,7 +6,7 @@ import (
 )
 
 // TenantSettings is one tenant's own settings: the parts of config.yaml (repo profiles,
-// projects, models, keep-going and desk settings) the tenant keeps in the store, as a YAML
+// groups, models, keep-going and desk settings) the tenant keeps in the store, as a YAML
 // document over the file (docs/tenant-settings.md). Version counts its saves, from 1; the
 // zero value is a tenant that keeps none.
 type TenantSettings struct {

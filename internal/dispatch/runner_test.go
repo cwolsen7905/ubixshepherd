@@ -943,12 +943,12 @@ func TestPromptOnStdinNotArgv(t *testing.T) {
 	}
 }
 
-// approveBrief stores an approved project brief the way the person would: drafted by the
+// approveBrief stores an approved group brief the way the person would: drafted by the
 // desk, approved by them.
-func approveBrief(t *testing.T, st store.Store, project, text string) {
+func approveBrief(t *testing.T, st store.Store, group, text string) {
 	t.Helper()
 	ctx := context.Background()
-	d, err := st.SaveBriefDraft(ctx, project, text, "desk")
+	d, err := st.SaveBriefDraft(ctx, group, text, "desk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -957,18 +957,18 @@ func approveBrief(t *testing.T, st store.Store, project, text string) {
 	}
 }
 
-func TestRunInProjectGetsApprovedBriefLayered(t *testing.T) {
+func TestRunInGroupGetsApprovedBriefLayered(t *testing.T) {
 	f := newFixture(t, "quick")
 	ctx := context.Background()
 	cfg := config.Default()
 	cfg.Defaults.Brief = "WORKSPACE-RULE"
 	cfg.Repos = map[string]config.Profile{"app": {Brief: "REPO-RULE"}}
-	cfg.Projects = map[string]config.Project{"shop": {
+	cfg.Groups = map[string]config.Group{"shop": {
 		Repos:  []string{"app"},
 		Caches: []config.Cache{{Path: "/build/objs", MadeBy: "app:tools/objs.sh", Note: "Slow to make."}},
 	}}
 	f.runner.Config = cfg
-	approveBrief(t, f.st, "shop", "PROJECT-FOCUS token glpat-AbCdEfGhIjKlMnOpQrStUv")
+	approveBrief(t, f.st, "shop", "GROUP-FOCUS token glpat-AbCdEfGhIjKlMnOpQrStUv")
 	// A newer draft is the person's to approve; the agent never sees it.
 	if _, err := f.st.SaveBriefDraft(ctx, "shop", "DRAFT-FOCUS", "desk"); err != nil {
 		t.Fatal(err)
@@ -980,7 +980,7 @@ func TestRunInProjectGetsApprovedBriefLayered(t *testing.T) {
 	}
 	in := stdinOf(t, f.wait(t, run.ID))
 	at := -1
-	for _, want := range []string{"WORKSPACE-RULE", "PROJECT-FOCUS", "/build/objs", "REPO-RULE"} {
+	for _, want := range []string{"WORKSPACE-RULE", "GROUP-FOCUS", "/build/objs", "REPO-RULE"} {
 		i := strings.Index(in, want)
 		if i < 0 || i < at {
 			t.Fatalf("%q missing or out of order in:\n%s", want, in)
@@ -997,15 +997,15 @@ func TestRunInProjectGetsApprovedBriefLayered(t *testing.T) {
 	}
 }
 
-func TestRunWithoutProjectBriefIsUnchanged(t *testing.T) {
+func TestRunWithoutGroupBriefIsUnchanged(t *testing.T) {
 	ctx := context.Background()
 	for name, mutate := range map[string]func(*config.Config){
-		"no project": func(c *config.Config) {},
-		"project with nothing approved or declared": func(c *config.Config) {
-			c.Projects = map[string]config.Project{"shop": {Repos: []string{"app"}}}
+		"no group": func(c *config.Config) {},
+		"group with nothing approved or declared": func(c *config.Config) {
+			c.Groups = map[string]config.Group{"shop": {Repos: []string{"app"}}}
 		},
 		"a draft only": func(c *config.Config) {
-			c.Projects = map[string]config.Project{"shop": {Repos: []string{"app"}}}
+			c.Groups = map[string]config.Group{"shop": {Repos: []string{"app"}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1024,7 +1024,7 @@ func TestRunWithoutProjectBriefIsUnchanged(t *testing.T) {
 				t.Fatal(err)
 			}
 			in := stdinOf(t, f.wait(t, run.ID))
-			if !strings.Contains(in, "This repo's rules: INHERITED-RULE") || strings.Contains(in, "Project ") || strings.Contains(in, "DRAFT-FOCUS") || strings.Contains(in, "workspace's rules") {
+			if !strings.Contains(in, "This repo's rules: INHERITED-RULE") || strings.Contains(in, "Group ") || strings.Contains(in, "DRAFT-FOCUS") || strings.Contains(in, "workspace's rules") {
 				t.Errorf("prompt changed:\n%s", in)
 			}
 		})

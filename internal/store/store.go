@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -494,7 +495,7 @@ const (
 )
 
 // Request kinds. The first three are between lanes; the last three are the typed kinds
-// of a request addressed to a project (see docs/projects.md).
+// of a request addressed to a group (see docs/groups.md).
 const (
 	RequestQuestion = "question"
 	RequestHandoff  = "handoff"
@@ -505,20 +506,20 @@ const (
 )
 
 // Request is one agent asking, through Shepherd, for something from another lane, or
-// from another project.
+// from another group.
 type Request struct {
 	ID      int64  `json:"id"`
 	FromRun int64  `json:"from_run"`
-	Kind    string `json:"kind"` // question, handoff, review; bug, feature, notice to a project
-	// Project is the receiving project of a request addressed to a project, and
-	// FromProject the asker's; Evidence, Touches and Version are its typed fields, which
+	Kind    string `json:"kind"` // question, handoff, review; bug, feature, notice to a group
+	// Group is the receiving group of a request addressed to a group, and
+	// FromGroup the asker's; Evidence, Touches and Version are its typed fields, which
 	// intake rules match on. All are empty on a request between lanes, and on every
-	// request recorded before projects existed.
-	Project     string   `json:"project,omitempty"`
-	FromProject string   `json:"from_project,omitempty"`
-	Evidence    []string `json:"evidence,omitempty"`
-	Touches     []string `json:"touches,omitempty"`
-	Version     string   `json:"version,omitempty"`
+	// request recorded before groups existed.
+	Group     string   `json:"group,omitempty"`
+	FromGroup string   `json:"from_group,omitempty"`
+	Evidence  []string `json:"evidence,omitempty"`
+	Touches   []string `json:"touches,omitempty"`
+	Version   string   `json:"version,omitempty"`
 	// Lane is the target lane's name, once known.
 	Lane    string `json:"lane,omitempty"`
 	Message string `json:"message"`
@@ -800,19 +801,19 @@ type RunHistory struct {
 const (
 	// BriefDraft: written, waiting for the person. Never given to an agent.
 	BriefDraft = "draft"
-	// BriefApproved: the project's current brief. At most one per project.
+	// BriefApproved: the group's current brief. At most one per group.
 	BriefApproved = "approved"
 	// BriefSuperseded: replaced by a later approval, or by a newer draft before it was
 	// approved. Kept as history.
 	BriefSuperseded = "superseded"
 )
 
-// ProjectBrief is a project's goal and current focus: text with an author and an approval.
-type ProjectBrief struct {
-	ID      int64  `json:"id"`
-	Project string `json:"project"`
-	Text    string `json:"text"`
-	State   string `json:"state"`
+// GroupBrief is a group's goal and current focus: text with an author and an approval.
+type GroupBrief struct {
+	ID    int64  `json:"id"`
+	Group string `json:"group"`
+	Text  string `json:"text"`
+	State string `json:"state"`
 	// DraftedBy and ApprovedBy name who did it, as the caller identifies them (the desk,
 	// a run as "run:<id>", the person). The two must differ.
 	DraftedBy  string     `json:"drafted_by"`
@@ -821,9 +822,19 @@ type ProjectBrief struct {
 	Approved   *time.Time `json:"approved,omitempty"`
 }
 
+// MarshalJSON adds project, the old name of group, kept for one release so a client
+// that reads it still works. Deprecated: read group.
+func (b GroupBrief) MarshalJSON() ([]byte, error) {
+	type plain GroupBrief
+	return json.Marshal(struct {
+		plain
+		Project string `json:"project"`
+	}{plain(b), b.Group})
+}
+
 // Age is the wall-clock time since the brief was approved; zero for a brief that is not
 // approved.
-func (b ProjectBrief) Age(now time.Time) time.Duration {
+func (b GroupBrief) Age(now time.Time) time.Duration {
 	if b.Approved == nil || now.Before(*b.Approved) {
 		return 0
 	}
@@ -832,7 +843,7 @@ func (b ProjectBrief) Age(now time.Time) time.Duration {
 
 // Stale reports whether an approved brief is older than max. A brief exactly max old is
 // not stale yet; a draft or a zero max is never stale.
-func (b ProjectBrief) Stale(now time.Time, max time.Duration) bool {
+func (b GroupBrief) Stale(now time.Time, max time.Duration) bool {
 	return b.Approved != nil && max > 0 && b.Age(now) > max
 }
 
@@ -846,9 +857,9 @@ type RepoSpend struct {
 }
 
 // SpendRollup is a range of days' spend split into what a budget needs: each repo (the
-// caller sums a project's members), the front desk as its own line, and what belongs to
+// caller sums a group's members), the front desk as its own line, and what belongs to
 // neither. Every entry of the range is in exactly one part, so the parts sum to the
-// workspace total. The store knows no projects; membership is configuration.
+// workspace total. The store knows no groups; membership is configuration.
 type SpendRollup struct {
 	From string `json:"from"`
 	To   string `json:"to"`
@@ -996,20 +1007,20 @@ type Store interface {
 	// event with its sequence number and time. A user or system message with no Turn
 	// starts one: its Turn is its own Seq.
 	AddDeskEvent(ctx context.Context, e DeskEvent) (DeskEvent, error)
-	// SaveBriefDraft records a draft brief for a project. An earlier draft that was never
-	// approved becomes superseded, so a project has at most one open draft.
-	SaveBriefDraft(ctx context.Context, project, text, draftedBy string) (ProjectBrief, error)
-	// ApproveBrief approves a draft and supersedes the project's previous approved brief,
+	// SaveBriefDraft records a draft brief for a group. An earlier draft that was never
+	// approved becomes superseded, so a group has at most one open draft.
+	SaveBriefDraft(ctx context.Context, group, text, draftedBy string) (GroupBrief, error)
+	// ApproveBrief approves a draft and supersedes the group's previous approved brief,
 	// in one step. ErrNotFound for an unknown id; ErrConflict if it is not a draft;
 	// ErrSelfApproval if approvedBy is empty or is who drafted it.
-	ApproveBrief(ctx context.Context, id int64, approvedBy string) (ProjectBrief, error)
-	ProjectBrief(ctx context.Context, id int64) (ProjectBrief, error)
-	// ApprovedBrief returns a project's approved brief; ErrNotFound if it has none.
-	ApprovedBrief(ctx context.Context, project string) (ProjectBrief, error)
-	// PendingBrief returns a project's open draft; ErrNotFound if it has none.
-	PendingBrief(ctx context.Context, project string) (ProjectBrief, error)
-	// BriefHistory returns a project's briefs of every state, newest first.
-	BriefHistory(ctx context.Context, project string) ([]ProjectBrief, error)
+	ApproveBrief(ctx context.Context, id int64, approvedBy string) (GroupBrief, error)
+	GroupBrief(ctx context.Context, id int64) (GroupBrief, error)
+	// ApprovedBrief returns a group's approved brief; ErrNotFound if it has none.
+	ApprovedBrief(ctx context.Context, group string) (GroupBrief, error)
+	// PendingBrief returns a group's open draft; ErrNotFound if it has none.
+	PendingBrief(ctx context.Context, group string) (GroupBrief, error)
+	// BriefHistory returns a group's briefs of every state, newest first.
+	BriefHistory(ctx context.Context, group string) ([]GroupBrief, error)
 
 	// AddNextItem puts an item on the next-up list at the bottom of its state. Title is
 	// required; State defaults to planned and Source to person.

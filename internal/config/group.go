@@ -42,13 +42,13 @@ const (
 	PeriodMonth = "month"
 )
 
-// Periods are the values a project budget's period takes.
+// Periods are the values a group budget's period takes.
 var Periods = []string{PeriodDay, PeriodMonth}
 
-// DefaultBriefMaxAge is how old a project's approved brief may be before it is stale.
+// DefaultBriefMaxAge is how old a group's approved brief may be before it is stale.
 const DefaultBriefMaxAge = 30 * 24 * time.Hour
 
-// How a project's intake rule decides a request from another project.
+// How a group's intake rule decides a request from another group.
 const (
 	// DecideAuto opens a lane and starts an agent.
 	DecideAuto = "auto"
@@ -61,7 +61,7 @@ const (
 // Decisions are the values an intake rule's decide takes.
 var Decisions = []string{DecideAuto, DecideHold, DecideRefuse}
 
-// The typed fields of a cross-project request that intake rules match on.
+// The typed fields of a cross-group request that intake rules match on.
 var (
 	// IntakeKinds are the request kinds a rule's kind names.
 	IntakeKinds = []string{"bug", "feature", "notice"}
@@ -71,14 +71,14 @@ var (
 	IntakeTouches = []string{"internal", "tests", "docs", "public_api"}
 )
 
-// AnySender is the intake rule's from that matches every project.
+// AnySender is the intake rule's from that matches every group.
 const AnySender = "*"
 
-// Project is a named group of repos in one workspace: a budget, caches and intake
-// rules. Its brief is not here; it has an author and an approval, so it lives in the store.
-// Use Config.Project for the effective values.
-type Project struct {
-	// Repos are the project's members, by repo name, each in no other project. A member
+// Group is a named set of repos in one workspace that follow shared rules: a budget,
+// caches and intake rules. It need not match a forge's group. Its brief is not here; it has an author and an approval, so it lives in the store.
+// Use Config.Group for the effective values.
+type Group struct {
+	// Repos are the group's members, by repo name, each in no other group. A member
 	// needs no entry in Config.Repos: it uses the defaults profile.
 	Repos []string `yaml:"repos" json:"repos"`
 	// BriefMaxAge is how old the approved brief may be before it shows as stale: "30d",
@@ -87,22 +87,27 @@ type Project struct {
 	// BriefSource reads the approved brief from a file in a workspace repo instead of
 	// the store; the store's brief is the fallback. Nil keeps the store alone.
 	BriefSource *BriefSource `yaml:"brief_source,omitempty" json:"brief_source,omitempty"`
-	// Budget is the project's own spend limit; its zero value takes the daemon's.
-	Budget ProjectBudget `yaml:"budget,omitempty" json:"budget"`
-	// Caches are local build caches that are not repos, shared by the project's repos.
+	// Budget is the group's own spend limit; its zero value takes the daemon's.
+	Budget GroupBudget `yaml:"budget,omitempty" json:"budget"`
+	// Caches are local build caches that are not repos, shared by the group's repos.
 	Caches []Cache `yaml:"caches,omitempty" json:"caches,omitempty"`
-	// Intake is checked in order for a request from another project; first match wins,
+	// Intake is checked in order for a request from another group; first match wins,
 	// and no match holds.
 	Intake []IntakeRule `yaml:"intake,omitempty" json:"intake,omitempty"`
-	// Models narrows the models the project's repos may run, by agent (see ModelRules).
+	// Models narrows the models the group's repos may run, by agent (see ModelRules).
 	Models ModelRules `yaml:"models,omitempty" json:"models,omitempty"`
 }
 
-// DefaultBriefPath is where a project's brief is in its source repo; {name} is the
-// project's name.
-const DefaultBriefPath = "projects/{name}/brief.md"
+// DefaultBriefPath is where a group's brief is in its source repo; {name} is the
+// group's name.
+const DefaultBriefPath = "groups/{name}/brief.md"
 
-// BriefSource says where a project's approved brief is kept as a file: a repo of the
+// LegacyBriefPath is the default path before groups were named groups. While a
+// brief_source has no path of its own, a file there is read when DefaultBriefPath has
+// none. Deprecated: kept for one release.
+const LegacyBriefPath = "projects/{name}/brief.md"
+
+// BriefSource says where a group's approved brief is kept as a file: a repo of the
 // workspace, read at the tip of its default branch, so a change counts as approved once
 // it has landed there.
 type BriefSource struct {
@@ -114,17 +119,26 @@ type BriefSource struct {
 	Ref string `yaml:"ref,omitempty" json:"ref,omitempty"`
 }
 
-// FilePath is Path with {name} replaced by the project's name.
-func (b BriefSource) FilePath(project string) string {
+// FilePath is Path with {name} replaced by the group's name.
+func (b BriefSource) FilePath(group string) string {
 	p := b.Path
 	if p == "" {
 		p = DefaultBriefPath
 	}
-	return strings.ReplaceAll(p, "{name}", project)
+	return strings.ReplaceAll(p, "{name}", group)
 }
 
-// ProjectBudget is a project's spend limit.
-type ProjectBudget struct {
+// LegacyFilePath is LegacyBriefPath for the group, or "" when Path is set: the path
+// to fall back to when FilePath has no file.
+func (b BriefSource) LegacyFilePath(group string) string {
+	if b.Path != "" {
+		return ""
+	}
+	return strings.ReplaceAll(LegacyBriefPath, "{name}", group)
+}
+
+// GroupBudget is a group's spend limit.
+type GroupBudget struct {
 	// Amount is dollars per period; nil is daemon.budget, 0 is no cap.
 	Amount *float64 `yaml:"amount,omitempty" json:"amount,omitempty"`
 	// Period is day (the default) or month.
@@ -152,10 +166,10 @@ func (c Cache) Recipe() (repo, path string, ok bool) {
 	return repo, path, true
 }
 
-// IntakeRule decides requests from other projects by the sender and typed fields only,
+// IntakeRule decides requests from other groups by the sender and typed fields only,
 // never by their prose. A field left out matches anything.
 type IntakeRule struct {
-	// From is the sending project, or "*" for any.
+	// From is the sending group, or "*" for any.
 	From string `yaml:"from" json:"from"`
 	// Kind is one kind or a list: bug, feature or notice.
 	Kind StringList `yaml:"kind,omitempty" json:"kind,omitempty"`
@@ -190,10 +204,10 @@ func (l *StringList) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Project returns the effective project: its entry in Projects with the budget taken
+// Group returns the effective group: its entry in Groups with the budget taken
 // from daemon.budget, the period day, the cap hard and the brief age 30d when unset.
-func (c Config) Project(name string) Project {
-	p := c.Projects[name]
+func (c Config) Group(name string) Group {
+	p := c.Groups[name]
 	if p.Budget.Amount == nil && c.Daemon.Budget != nil {
 		p.Budget.Amount = ptr(*c.Daemon.Budget)
 	}
@@ -207,10 +221,10 @@ func (c Config) Project(name string) Project {
 	return p
 }
 
-// ProjectOf names the project a repo is in; false when it is in none.
-func (c Config) ProjectOf(repo string) (string, bool) {
-	for _, name := range c.projectNames() {
-		if slices.Contains(c.Projects[name].Repos, repo) {
+// GroupOf names the group a repo is in; false when it is in none.
+func (c Config) GroupOf(repo string) (string, bool) {
+	for _, name := range c.groupNames() {
+		if slices.Contains(c.Groups[name].Repos, repo) {
 			return name, true
 		}
 	}
@@ -219,7 +233,7 @@ func (c Config) ProjectOf(repo string) (string, bool) {
 
 // MaxAge is BriefMaxAge as a duration, DefaultBriefMaxAge when unset or unparseable
 // (Validate rejects the latter).
-func (p Project) MaxAge() time.Duration {
+func (p Group) MaxAge() time.Duration {
 	if d, err := parseAge(p.BriefMaxAge); err == nil && p.BriefMaxAge != "" {
 		return d
 	}
@@ -247,23 +261,23 @@ func parseAge(s string) (time.Duration, error) {
 	return d, nil
 }
 
-func (c Config) projectNames() []string {
-	names := make([]string, 0, len(c.Projects))
-	for n := range c.Projects {
+func (c Config) groupNames() []string {
+	names := make([]string, 0, len(c.Groups))
+	for n := range c.Groups {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	return names
 }
 
-func (c Config) validateProjects() []error {
+func (c Config) validateGroups() []error {
 	var errs []error
 	owner := map[string]string{}
-	for _, name := range c.projectNames() {
-		at := "projects." + name
-		p := c.Projects[name]
+	for _, name := range c.groupNames() {
+		at := "groups." + name
+		p := c.Groups[name]
 		if strings.TrimSpace(name) != name || name == "" || name == AnySender || strings.ContainsAny(name, " \t\n") {
-			errs = append(errs, fmt.Errorf("projects: %q is not a project name", name))
+			errs = append(errs, fmt.Errorf("groups: %q is not a group name", name))
 		}
 		for _, r := range p.Repos {
 			// A member need not have a repos: entry: without one it uses the defaults
@@ -277,7 +291,7 @@ func (c Config) validateProjects() []error {
 				if first == name {
 					errs = append(errs, fmt.Errorf("%s.repos: %q is listed twice", at, r))
 				} else {
-					errs = append(errs, fmt.Errorf("%s.repos: %q is already in project %q; a repo is in at most one project", at, r, first))
+					errs = append(errs, fmt.Errorf("%s.repos: %q is already in group %q; a repo is in at most one group", at, r, first))
 				}
 				continue
 			}
@@ -325,8 +339,8 @@ func (c Config) validateProjects() []error {
 
 func (c Config) validateIntake(at string, r IntakeRule) []error {
 	var errs []error
-	if _, known := c.Projects[r.From]; r.From != AnySender && !known {
-		errs = append(errs, fmt.Errorf("%s.from: %q is not a project or %q", at, r.From, AnySender))
+	if _, known := c.Groups[r.From]; r.From != AnySender && !known {
+		errs = append(errs, fmt.Errorf("%s.from: %q is not a group or %q", at, r.From, AnySender))
 	}
 	if !slices.Contains(Decisions, r.Decide) {
 		errs = append(errs, fmt.Errorf("%s.decide: %q is not %s", at, r.Decide, strings.Join(Decisions, ", ")))

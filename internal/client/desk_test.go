@@ -227,16 +227,28 @@ func TestLaneConversationCalls(t *testing.T) {
 	}
 }
 
-func TestProjects(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != api.PathProjects {
-			t.Errorf("path = %q", r.URL.Path)
+// Groups reads the list under groups, and under projects, its old name, from a daemon
+// one release old.
+func TestGroups(t *testing.T) {
+	for _, body := range []string{
+		`{"groups":[{"name":"shop","repos":["app"],"lanes":3,"spend_today":1.2}],"projects":[]}`,
+		`{"projects":[{"name":"shop","repos":["app"],"lanes":3,"spend_today":1.2}]}`,
+	} {
+		old := strings.HasPrefix(body, `{"projects"`)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if old && r.URL.Path == api.PathGroups {
+				http.NotFound(w, r)
+				return
+			}
+			if want := map[bool]string{true: api.PathLegacyProjects, false: api.PathGroups}[old]; r.URL.Path != want {
+				t.Errorf("path = %q, want %q", r.URL.Path, want)
+			}
+			w.Write([]byte(body))
+		}))
+		list, err := New(srv.URL, "tok").Groups(context.Background())
+		srv.Close()
+		if err != nil || len(list.Groups) != 1 || list.Groups[0].Name != "shop" || list.Groups[0].Lanes != 3 {
+			t.Fatalf("%s: %+v %v", body, list, err)
 		}
-		w.Write([]byte(`{"projects":[{"name":"shop","repos":["app"],"lanes":3,"spend_today":1.2}]}`))
-	}))
-	defer srv.Close()
-	list, err := New(srv.URL, "tok").Projects(context.Background())
-	if err != nil || len(list.Projects) != 1 || list.Projects[0].Name != "shop" || list.Projects[0].Lanes != 3 {
-		t.Fatalf("projects: %+v %v", list, err)
 	}
 }

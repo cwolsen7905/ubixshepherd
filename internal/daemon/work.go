@@ -74,9 +74,9 @@ func prURL(remote string, n int) string {
 // doing row's closed lane from one that never existed.
 const closedLanesRead = 500
 
-// getProjectWork answers GET /v1/projects/{name}/work.
-func (s *Server) getProjectWork(w http.ResponseWriter, r *http.Request) {
-	name, _, ok := s.pathProject(w, r)
+// getGroupWork answers GET /v1/groups/{name}/work.
+func (s *Server) getGroupWork(w http.ResponseWriter, r *http.Request) {
+	name, _, ok := s.pathGroup(w, r)
 	if !ok {
 		return
 	}
@@ -88,8 +88,8 @@ func (s *Server) getUnassignedWork(w http.ResponseWriter, r *http.Request) {
 	s.writeWork(w, r, "")
 }
 
-func (s *Server) writeWork(w http.ResponseWriter, r *http.Request, project string) {
-	out, err := s.projectWork(r.Context(), project)
+func (s *Server) writeWork(w http.ResponseWriter, r *http.Request, group string) {
+	out, err := s.groupWork(r.Context(), group)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -97,11 +97,11 @@ func (s *Server) writeWork(w http.ResponseWriter, r *http.Request, project strin
 	writeJSON(w, http.StatusOK, out)
 }
 
-// projectWork reads the matrix of each of a project's repos (project "" is the repos in
-// no project) and compares it with the repos' lanes.
-func (s *Server) projectWork(ctx context.Context, project string) (api.ProjectWork, error) {
+// groupWork reads the matrix of each of a group's repos (group "" is the repos in
+// no group) and compares it with the repos' lanes.
+func (s *Server) groupWork(ctx context.Context, group string) (api.GroupWork, error) {
 	cfg := s.cfgFor(ctx)
-	out := api.ProjectWork{Project: project, Repos: []api.RepoWork{}, Drift: []api.WorkDrift{}}
+	out := api.GroupWork{Group: group, Repos: []api.RepoWork{}, Drift: []api.WorkDrift{}}
 	byName := map[string]store.Repo{}
 	var all []string
 	wss, err := s.db(ctx).Workspaces(ctx)
@@ -119,11 +119,11 @@ func (s *Server) projectWork(ctx context.Context, project string) (api.ProjectWo
 		}
 	}
 	var members []string
-	if project != "" {
-		members = append(members, cfg.Projects[project].Repos...)
+	if group != "" {
+		members = append(members, cfg.Groups[group].Repos...)
 	} else {
 		for _, n := range all {
-			if _, in := cfg.ProjectOf(n); !in {
+			if _, in := cfg.GroupOf(n); !in {
 				members = append(members, n)
 			}
 		}

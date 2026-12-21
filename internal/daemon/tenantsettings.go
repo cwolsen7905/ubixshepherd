@@ -147,10 +147,11 @@ func (s *Server) tenantSettingsDoc(w http.ResponseWriter, r *http.Request) {
 	for name := range cfg.Repos {
 		out.Repos[name] = api.ConfigProfile{Raw: subMap(subMap(out.Raw, "repos"), name), Effective: toMap(cfg.Profile(name)), Overridden: set("repos." + name + ".")}
 	}
-	out.Projects = map[string]any{}
-	for name := range cfg.Projects {
-		out.Projects[name] = map[string]any{"raw": subMap(subMap(out.Raw, "projects"), name), "effective": toMap(cfg.Project(name))}
+	out.Groups = map[string]any{}
+	for name := range cfg.Groups {
+		out.Groups[name] = map[string]any{"raw": subMap(groupsRaw(out.Raw), name), "effective": toMap(cfg.Group(name))}
 	}
+	out.LegacyProjects = out.Groups
 	for _, sec := range configSections() {
 		if len(sec.Root) > 0 && slices.Contains(tenantconf.Sections, sec.Root[0]) {
 			if sec.Root[0] == "daemon" {
@@ -398,7 +399,7 @@ func (s *Server) tenantSettingsImport(w http.ResponseWriter, r *http.Request) {
 // cfgFor is the config as the request's tenant sees it: the config in force for the
 // default tenant (and background work), and for any other tenant the daemon's own settings
 // with that tenant's sections from its settings over the defaults. A read that lists repo
-// profiles or projects uses it, so one tenant never sees another's.
+// profiles or groups uses it, so one tenant never sees another's.
 func (s *Server) cfgFor(ctx context.Context) config.Config {
 	live := s.LiveConfig()
 	t := tenantOrDefault(principalOf(ctx).tenant)
@@ -458,5 +459,47 @@ func (s *Server) startTenantSettings(ctx context.Context) {
 		s.postFeed(ctx, FeedConfig, 0, fmt.Sprintf("the default tenant's settings were not applied, running on the config file alone: %v", err))
 	case has:
 		s.applyConfig(cfg)
+	}
+}
+
+// SettingsMigratedBy is who a migration of stored settings is saved as.
+const SettingsMigratedBy = "shepherd"
+
+// migrateTenantSettings renames the keys each tenant's stored settings still have under
+// an old name (projects, now groups), as a save of its own, so a person reads and edits
+// them under the new name. Settings that cannot be migrated are left as they are: they
+// still load, read under the new name.
+func (s *Server) migrateTenantSettings(ctx context.Context) {
+	if s.Store == nil {
+		return
+	}
+	tenants, err := s.Store.Tenants(ctx)
+	if err != nil {
+		s.Log.Error("tenant settings not migrated", "err", err)
+		return
+	}
+	for _, t := range tenants {
+		ss, ok := s.Store.ForTenant(t.ID).(store.SettingsStore)
+		if !ok {
+			return
+		}
+		cur, err := ss.TenantSettings(ctx)
+		if err != nil || cur.Version == 0 {
+			continue
+		}
+		next, changed, err := tenantconf.Migrate([]byte(cur.Doc))
+		if err != nil {
+			s.Log.Error("tenant settings not migrated", "tenant", t.Slug, "err", err)
+			continue
+		}
+		if !changed {
+			continue
+		}
+		saved, err := ss.PutTenantSettings(ctx, string(next), cur.Version, SettingsMigratedBy)
+		if err != nil {
+			s.Log.Error("tenant settings not migrated", "tenant", t.Slug, "err", err)
+			continue
+		}
+		s.Log.Info("tenant settings migrated: projects renamed to groups", "tenant", t.Slug, "version", saved.Version)
 	}
 }

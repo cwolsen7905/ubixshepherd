@@ -91,7 +91,7 @@ func runModels(ctx context.Context, env Env, args []string) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(views)
 	}
-	fmt.Fprintf(env.Stdout, "Models in repo %s (rules: workspace catalogue, then project, defaults and repo deny and allow):\n", name)
+	fmt.Fprintf(env.Stdout, "Models in repo %s (rules: workspace catalogue, then group, defaults and repo deny and allow):\n", name)
 	for _, v := range views {
 		fmt.Fprintf(env.Stdout, "\n%s\n", v.Agent)
 		switch {

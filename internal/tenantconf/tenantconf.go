@@ -2,7 +2,7 @@
 // config.yaml's own shape, and how they combine with the file (docs/tenant-settings.md).
 //
 // The document holds only the sections a tenant owns: repo profiles (defaults and repos),
-// projects, the model policy, keep-going's limits, the desk's settings, and the daily
+// groups, the model policy, keep-going's limits, the desk's settings, and the daily
 // budget. The rest of the file (where the daemon listens, its cluster, the web UI, update
 // checks) is the machine's and stays in the file.
 //
@@ -33,10 +33,11 @@ import (
 )
 
 // Sections are the top-level keys of config.yaml a tenant's settings may set. Named are
-// those whose entries are keyed by name (one per repo, project or agent).
+// those whose entries are keyed by name (one per repo, group or agent). A document that
+// still says projects, the old name of groups, is read as groups (configedit.Renamed).
 var (
-	Sections = []string{"defaults", "repos", "projects", "models", "keep_going", "desk", "daemon"}
-	Named    = []string{"repos", "projects", "models"}
+	Sections = []string{"defaults", "repos", "groups", "models", "keep_going", "desk", "daemon"}
+	Named    = []string{"repos", "groups", "models"}
 	// DaemonKeys are the keys under daemon a tenant may set: its daily spend. Where the
 	// daemon listens and how it runs are the machine's.
 	DaemonKeys = []string{"budget", "budget_cap"}
@@ -49,7 +50,8 @@ const (
 )
 
 // tree parses a YAML document into its top-level mapping; an empty document is an empty
-// map.
+// map. A key under its old name (configedit.Renamed) is read under the new one; both
+// set is an error.
 func tree(doc []byte) (map[string]any, error) {
 	var m map[string]any
 	if err := yaml.Unmarshal(doc, &m); err != nil {
@@ -58,7 +60,33 @@ func tree(doc []byte) (map[string]any, error) {
 	if m == nil {
 		m = map[string]any{}
 	}
+	for _, old := range slices.Sorted(maps.Keys(configedit.Renamed)) {
+		v, ok := m[old]
+		if !ok {
+			continue
+		}
+		now := configedit.Renamed[old]
+		if _, both := m[now]; both {
+			return nil, fmt.Errorf("%s and %s are both set: %s is the old name of %s; move its entries under %s", now, old, old, now, now)
+		}
+		delete(m, old)
+		m[now] = v
+	}
 	return m, nil
+}
+
+// Migrate renames the keys a settings document still has under an old name
+// (configedit.Renamed), keeping their entries and comments. changed is false, and out is
+// doc, when it has none.
+func Migrate(doc []byte) (out []byte, changed bool, err error) {
+	if !configedit.HasRenamed(doc) {
+		return doc, false, nil
+	}
+	out, err = configedit.Edit(doc, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	return out, true, nil
 }
 
 // Check says what is wrong with a settings document on its own: it must be a mapping
@@ -191,7 +219,7 @@ func leaves(prefix string, m map[string]any) []string {
 }
 
 // Import is what a config.yaml would write into a tenant's settings: one change per
-// entry, so a repo, project or model policy the file names replaces the tenant's entry of
+// entry, so a repo, group or model policy the file names replaces the tenant's entry of
 // the same name whole and leaves the others; and one per other section, replacing it
 // whole. Doing it again changes nothing. Skipped names the file's top-level sections
 // that are the machine's and are not imported. The file must load as a config.
@@ -238,7 +266,7 @@ func Import(file []byte) (ops []configedit.Op, skipped []string, err error) {
 // when the result would not load.
 func Edit(base, doc []byte, ops []configedit.Op) ([]byte, config.Config, error) {
 	for _, op := range ops {
-		if len(op.Path) > 0 && !slices.Contains(Sections, op.Path[0]) {
+		if len(op.Path) > 0 && !slices.Contains(Sections, op.Path[0]) && configedit.Renamed[op.Path[0]] == "" {
 			return nil, config.Config{}, &configedit.ValidationError{Problems: []string{
 				fmt.Sprintf("%s is the machine's setting, not a tenant's: a tenant sets %s", strings.Join(op.Path, "."), strings.Join(Sections, ", "))}}
 		}
@@ -275,14 +303,14 @@ func Edit(base, doc []byte, ops []configedit.Op) ([]byte, config.Config, error) 
 // (where it listens, its cluster) stay, and everything a tenant sets is the tenant's.
 func Graft(machine, tenant config.Config) config.Config {
 	out := machine
-	out.Defaults, out.Repos, out.Projects, out.Models = tenant.Defaults, tenant.Repos, tenant.Projects, tenant.Models
+	out.Defaults, out.Repos, out.Groups, out.Models = tenant.Defaults, tenant.Repos, tenant.Groups, tenant.Models
 	out.KeepGoing, out.Desk = tenant.KeepGoing, tenant.Desk
 	out.Daemon.Budget, out.Daemon.BudgetCap = tenant.Daemon.Budget, tenant.Daemon.BudgetCap
 	return out
 }
 
 // Entries names what a settings document sets, one line per entry: defaults, each repo
-// (repos.api), each project, and so on, sorted.
+// (repos.api), each group, and so on, sorted.
 func Entries(doc []byte) []string {
 	m, err := tree(doc)
 	if err != nil {
