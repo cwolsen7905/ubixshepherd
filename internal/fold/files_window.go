@@ -117,8 +117,14 @@ const (
 	// bytes of one line it shows.
 	MaxSearchHits = 200
 	MaxSearchLine = 300
-	// maxSearchOut caps what git grep may write before the search stops reading it.
-	maxSearchOut = 1 << 20
+)
+
+// maxSearchOut caps what git grep may write before the search stops reading it, and
+// searchTimeout how long it may run: a regular expression can be slow however little it
+// matches. Variables, so tests can make them small.
+var (
+	maxSearchOut  int64 = 1 << 20
+	searchTimeout       = 10 * time.Second
 )
 
 // SearchQuery is a search of a repo's text files at one commit: Pattern, a fixed string
@@ -180,17 +186,18 @@ func SearchFiles(ctx context.Context, src FileSource, q SearchQuery) (FileSearch
 	if p != "" {
 		args = append(args, ":(literal)"+p)
 	}
-	searchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	searchCtx, cancel := context.WithTimeout(ctx, searchTimeout)
 	defer cancel()
 	b, over, err := git.OutputExit(searchCtx, src.Dir, maxSearchOut, 1, args...)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(searchCtx.Err(), context.DeadlineExceeded) {
-			return FileSearch{}, refuse("search timed out")
+			return FileSearch{}, refuse("the search took over %s: narrow it with a path or a simpler pattern", searchTimeout)
 		}
 		return FileSearch{}, refuse("search failed: %v", err)
 	}
 	out := FileSearch{FileSource: src, Pattern: q.Pattern, Path: p, Hits: []SearchHit{}, More: over}
 	if over {
+		// The cap cut the output mid-line: the last line is not whole, so it is no hit.
 		if i := bytes.LastIndexByte(b, '\n'); i >= 0 {
 			b = b[:i+1]
 		} else {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A part of a file: lines from an offset, at most a limit of them and a byte cap, with
@@ -109,5 +110,40 @@ func TestSearchFiles(t *testing.T) {
 	}
 	if got, err := SearchFiles(ctx, src, SearchQuery{Pattern: "--help"}); err != nil || len(got.Hits) != 0 {
 		t.Fatalf("a pattern like an option: %+v %v", got, err)
+	}
+}
+
+// A search cut off by the output cap returns only whole lines, and says more match; one
+// that runs too long is refused with why.
+func TestSearchFilesCapAndTimeout(t *testing.T) {
+	f := newFixture(t)
+	app := f.repo.Path
+	os.WriteFile(filepath.Join(app, "many.txt"), []byte(strings.Repeat("hit hit hit hit hit\n", 50)), 0o644)
+	gitT(t, app, "add", ".")
+	gitT(t, app, "commit", "-q", "-m", "s")
+	gitT(t, app, "push", "-q", "origin", "HEAD:main")
+	ctx := context.Background()
+	src, err := FilesAt(ctx, f.repo, nil, "", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOut, oldTime := maxSearchOut, searchTimeout
+	t.Cleanup(func() { maxSearchOut, searchTimeout = oldOut, oldTime })
+	// Each line of output is the commit, the path, the number and the text: cut inside the
+	// fourth line's text.
+	line := int64(len(src.Commit) + len(":many.txt") + 2 + len("1") + len("hit hit hit hit hit") + 1)
+	maxSearchOut = 3*line + 10
+	got, err := SearchFiles(ctx, src, SearchQuery{Pattern: "hit"})
+	if err != nil || !got.More || len(got.Hits) != 3 {
+		t.Fatalf("a capped search: %d hits, more %v, %v", len(got.Hits), got.More, err)
+	}
+	for _, h := range got.Hits {
+		if h.Text != "hit hit hit hit hit" {
+			t.Fatalf("a partial line was returned as a hit: %+v", h)
+		}
+	}
+	maxSearchOut, searchTimeout = oldOut, time.Nanosecond
+	if _, err := SearchFiles(ctx, src, SearchQuery{Pattern: "hit"}); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "took over") {
+		t.Fatalf("a search past its time: %v", err)
 	}
 }
