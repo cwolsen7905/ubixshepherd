@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -387,6 +388,39 @@ func checkScope(scope []string) error {
 func (f *Fold) Rescope(ctx context.Context, laneID int64, add, remove []string) (store.Lane, error) {
 	lane, _, err := f.RescopeExcluding(ctx, laneID, add, remove)
 	return lane, err
+}
+
+// Narrow shrinks an open lane's own scope (scope.Narrow: drop globs it holds, hold globs
+// inside the scope as it was in their place) and returns the lane and whether the scope
+// changed. The narrowing is judged against the scope read under the repo's lock, so a
+// rescope that finished meanwhile cannot let a narrowing take ground the lane no longer
+// holds. It never takes new ground, so no other lane is consulted.
+func (f *Fold) Narrow(ctx context.Context, laneID int64, drop, to []string) (store.Lane, bool, error) {
+	lane, err := f.Store.Lane(ctx, laneID)
+	if err != nil {
+		return lane, false, err
+	}
+	lock := f.repoLock(lane.RepoID)
+	lock.Lock()
+	defer lock.Unlock()
+	if lane, err = f.Store.Lane(ctx, laneID); err != nil {
+		return lane, false, err
+	}
+	if lane.State != store.LaneOpen {
+		return lane, false, refuse("lane %s is %s", lane.Name, lane.State)
+	}
+	next, err := scope.Narrow(lane.Scope, drop, to)
+	if err != nil {
+		return lane, false, refuse("lane %s: %v", lane.Name, err)
+	}
+	if slices.Equal(next, lane.Scope) {
+		return lane, false, nil
+	}
+	if err := f.Store.SetLaneScope(ctx, lane.ID, next); err != nil {
+		return lane, false, err
+	}
+	lane, err = f.Store.Lane(ctx, lane.ID)
+	return lane, true, err
 }
 
 // RescopeExcluding is Rescope that also returns the approved check files the lane's new

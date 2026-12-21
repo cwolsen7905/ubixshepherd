@@ -426,3 +426,31 @@ func TestWidenRefusedNamesALandedLane(t *testing.T) {
 		t.Fatalf("a lane whose merge request is merged: %v", err)
 	}
 }
+
+// A narrowing is judged against the scope as it is when it runs, under the repo's lock: a
+// glob dropped since the caller read the scope is no ground to narrow into.
+func TestNarrowJudgesTheCurrentScope(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a, err := f.fold.Open(ctx, OpenRequest{RepoID: f.repo.ID, Name: "a", Scope: []string{"src/**", "docs/**"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Another rescope drops docs/** after a caller read the old scope.
+	if _, err := f.fold.Rescope(ctx, a.ID, nil, []string{"docs/**"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.fold.Narrow(ctx, a.ID, []string{"src/**"}, []string{"docs/x/**"}); !errors.Is(err, ErrRefused) {
+		t.Fatalf("a narrowing into a dropped glob: %v", err)
+	}
+	if l, _ := f.fold.Store.Lane(ctx, a.ID); strings.Join(l.Scope, ",") != "src/**" {
+		t.Fatalf("a refused narrowing changed the scope: %v", l.Scope)
+	}
+	l, changed, err := f.fold.Narrow(ctx, a.ID, []string{"src/**"}, []string{"src/a/**"})
+	if err != nil || !changed || strings.Join(l.Scope, ",") != "src/a/**" {
+		t.Fatalf("narrow: %+v %v %v", l.Scope, changed, err)
+	}
+	if _, changed, err := f.fold.Narrow(ctx, a.ID, nil, []string{"src/a/**"}); err != nil || changed {
+		t.Fatalf("a narrowing to the same scope: %v %v", changed, err)
+	}
+}

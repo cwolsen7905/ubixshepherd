@@ -412,7 +412,7 @@ func TestLaneScopeThroughTheLink(t *testing.T) {
 	if code != 200 || strings.Join(l.Scope, ",") != "src/a/**,src/b/**" || scope() != "src/a/**,src/b/**" {
 		t.Fatalf("narrow through the link: %d %s (worker has %s)", code, raw, scope())
 	}
-	if code, got, raw := h.act(system, "", "work", api.PathLaneNarrow(lane), api.NarrowLane{To: []string{"lib/**"}}, ""); code != http.StatusBadRequest || !strings.Contains(got.Error, "feat-s") {
+	if code, got, raw := h.act(system, "", "work", api.PathLaneNarrow(lane), api.NarrowLane{To: []string{"lib/**"}}, ""); code != http.StatusConflict || !strings.Contains(got.Error, "feat-s") {
 		t.Fatalf("a narrow that takes new ground: %d %s", code, raw)
 	}
 

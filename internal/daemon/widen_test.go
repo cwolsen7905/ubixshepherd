@@ -290,9 +290,9 @@ func TestNarrowLane(t *testing.T) {
 		code int
 	}{
 		{api.NarrowLane{}, http.StatusBadRequest},
-		{api.NarrowLane{To: []string{"b/**"}}, http.StatusBadRequest},
-		{api.NarrowLane{Drop: []string{"nope/**"}}, http.StatusBadRequest},
-		{api.NarrowLane{Drop: []string{"a/**", "docs/x.md"}}, http.StatusBadRequest},
+		{api.NarrowLane{To: []string{"b/**"}}, http.StatusConflict},
+		{api.NarrowLane{Drop: []string{"nope/**"}}, http.StatusConflict},
+		{api.NarrowLane{Drop: []string{"a/**", "docs/x.md"}}, http.StatusConflict},
 	} {
 		if code := call(t, ts, system, "POST", path, c.body, nil); code != c.code {
 			t.Errorf("narrow %+v: %d, want %d", c.body, code, c.code)
