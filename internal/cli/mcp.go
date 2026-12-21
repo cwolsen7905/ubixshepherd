@@ -495,6 +495,40 @@ func mcpTools() []mcpTool {
 			more: "Read one file's patch with file=<path>; the stat lists the paths.",
 		},
 		{
+			Name: "repo_files",
+			Description: "A directory of a managed repo, read-only, from git at one commit: its entries, directories first, with each file's size. " +
+				"Default: the repo's base branch as of its last fetch (no fetch is made). lane=<name> reads that open lane's worktree at its HEAD (committed work only); ref=<branch|tag|commit> reads that instead. " +
+				"Symlinks and submodules are listed, never followed. Read a file with repo_cat.",
+			InputSchema: obj(map[string]any{
+				"repo": propRepo,
+				"path": map[string]any{"type": "string", "description": "A directory relative to the repo's root; default the root."},
+				"ref":  map[string]any{"type": "string", "description": "A branch, tag or commit to read at."},
+				"lane": map[string]any{"type": "string", "description": "An open lane's name: read its worktree's HEAD."},
+			}, "repo"),
+			args: func(a map[string]any) ([]string, error) {
+				out := []string{"repo", "files", str(a, "repo")}
+				if p := str(a, "path"); p != "" {
+					out = append(out, p)
+				}
+				return append(out, filesFlags(a)...), nil
+			},
+		},
+		{
+			Name: "repo_cat",
+			Description: "One file of a managed repo, read-only, as committed: its text, up to 160 KiB. A binary or larger file is named with its size, not shown. " +
+				"Default: the repo's base branch as of its last fetch. lane=<name> reads that open lane's HEAD; ref=<branch|tag|commit> reads that instead. A symlink is not followed.",
+			InputSchema: obj(map[string]any{
+				"repo": propRepo,
+				"path": map[string]any{"type": "string", "description": "The file, relative to the repo's root."},
+				"ref":  map[string]any{"type": "string", "description": "A branch, tag or commit to read at."},
+				"lane": map[string]any{"type": "string", "description": "An open lane's name: read its worktree's HEAD."},
+			}, "repo", "path"),
+			args: func(a map[string]any) ([]string, error) {
+				return append([]string{"repo", "cat", str(a, "repo"), str(a, "path")}, filesFlags(a)...), nil
+			},
+			more: "Files over the cap are not shown; read a smaller one, or ask the person to open it.",
+		},
+		{
 			Name: "next_list",
 			Description: "The next-up list: work that is planned but not being acted on, in the person's order (approved, then planned, then deferred), each with its plan doc and, once a lane is open for it, the lane and MR. " +
 				"The item marked next is the first approved one with no lane. Use it to say what is next up; items marked proposed are not approved. The matrix list is each repo's docs/WORK.md rows with status todo or blocked, read-only (no id), edited in the file.",

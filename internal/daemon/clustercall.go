@@ -38,13 +38,15 @@ const RoleLinkCall = "link-call"
 
 // linkCallPaths are the requests a worker serves over its link, by the capability that
 // allows them. Only these are served: a call for anything else is refused by the worker,
-// whatever the controller sends. Reads include resolving a path and a run's log, so the
-// CLI's own commands work through a worker (--worker); actions are the eight a person takes
-// on a lane and its work (clusteract.go).
+// whatever the controller sends. Reads include resolving a path, a run's log and a repo's
+// files (repofiles.go), so the CLI's own commands work through a worker (--worker);
+// actions are the eight a person takes on a lane and its work (clusteract.go).
 var linkCallPaths = map[string][]string{
 	api.CapRead: {
 		"GET " + api.PathWorkspaces,
 		"GET " + api.PathRepos,
+		"GET " + api.PathRepos + "/{id}" + api.RepoFilesSuffix,
+		"GET " + api.PathRepos + "/{id}" + api.RepoFileSuffix,
 		"GET " + api.PathResolve,
 		"GET " + api.PathLanes,
 		"GET " + api.PathRuns,
