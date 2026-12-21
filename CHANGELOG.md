@@ -26,6 +26,19 @@ protocol) is listed under **Interface changes** in the release that makes it.
   the next waiting item opens. Under the desk's message, a question with options shows them
   as chips with a send button. History's Answers lists desk questions asked and answered,
   by their `Q` ids. See [docs/desk-questions.md](docs/desk-questions.md#web).
+- **The Files pages, laid out as a forge shows a repo.** Files is a table of every repo to
+  read, with its group, where it is read from (this daemon, or each worker online or not),
+  the last commit on its default branch and its open lanes, and a filter. A repo's page has a
+  header with where and at what it is read, a ref picker (default branch, open lanes,
+  branches, tags, or a typed ref, found by typing), and Files, History and Search views. A
+  directory lists its entries in a table with each one's last commit and age and a file's
+  size, under the commit that last changed the path; a file has a bar with its line count,
+  size and language, Rendered and Source for markdown, Wrap, Raw, Copy path and Copy
+  permalink (pinned to the commit), line numbers that link (`?L=12`, shift-click for
+  `?L=12-20`), and an outline beside a long document. History lists the commits that changed
+  a path by day; Search shows the repo search's hits by file with the match marked. A worker
+  of an older version reads as before, the page saying what its version does not report. See
+  [docs/repo-files.md](docs/repo-files.md#web-ui).
 - **A repo's history and refs for its file reads.** Three new read-only routes, served
   through a worker's link like the other file reads: `GET /v1/repos/{id}/commits` (the
   commits that touched a path), `GET /v1/repos/{id}/last-commits` (the last commit of each

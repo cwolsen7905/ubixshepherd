@@ -89,6 +89,12 @@ export interface RepoFilesTarget {
   lane?: string
   workspace?: string
   worker?: string
+  /** `L`: the lines a file view marks, "12" or "12-20". */
+  line?: string
+  /** `view`: the path's history, or a search of the repo under it, instead of its contents. */
+  view?: 'history' | 'search'
+  /** `q`: what the search looks for. */
+  q?: string
 }
 
 /** Every route can carry an open inspector item. */
@@ -279,7 +285,14 @@ function parsePage(hash: string): Page {
       const repo = decodeURIComponent(m[2] as string)
       const p = (m[3] ?? '').split('/').map(decodeURIComponent).join('/')
       const opt = (k: string) => (q.get(k) ? { [k]: q.get(k) as string } : {})
-      return { page: 'repo-files', repo, path: p, ...opt('ref'), ...opt('lane'), ...opt('workspace'), ...(m[1] ? { worker: m[1] } : {}) }
+      const view = q.get('view')
+      const line = q.get('L') ?? ''
+      return {
+        page: 'repo-files', repo, path: p, ...opt('ref'), ...opt('lane'), ...opt('workspace'), ...opt('q'),
+        ...(view === 'history' || view === 'search' ? { view } : {}),
+        ...(/^\d{1,7}(-\d{1,7})?$/.test(line) ? { line } : {}),
+        ...(m[1] ? { worker: m[1] } : {}),
+      }
     } catch {
       return { page: 'missing', path }
     }
@@ -357,7 +370,8 @@ export const href = {
   /** A repo's files: `#/repos/<repo>/files/<path>`, or under `#/workers/<name>` for a worker's repo. */
   repoFiles: (t: Omit<RepoFilesTarget, 'path'> & { path?: string }) => {
     const q = new URLSearchParams()
-    for (const k of ['ref', 'lane', 'workspace'] as const) if (t[k]) q.set(k, t[k] as string)
+    for (const k of ['ref', 'lane', 'workspace', 'view', 'q'] as const) if (t[k]) q.set(k, t[k] as string)
+    if (t.line) q.set('L', t.line)
     const p = (t.path ?? '').split('/').map(encodeURIComponent).join('/')
     return `#${t.worker ? `/workers/${t.worker}` : ''}/repos/${encodeURIComponent(t.repo)}/files/${p}${q.size ? `?${q}` : ''}`
   },

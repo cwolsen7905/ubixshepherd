@@ -58,12 +58,20 @@ const ALL_PAGES = [
   ['artifact-image', '#/artifacts?open=artifact%3A2/full'],
   ['artifact-code', '#/artifacts?open=artifact%3A3/full'],
   ['artifact-undecided', '#/artifacts?open=artifact%3A4'],
+  // The Files page itself: every repo to read.
+  ['files-index', '#/files'],
   ['files', '#/files?lane=4', { click: [['README.md', '.sh-file-tree-item']] }],
   ['files-tree', '#/files?lane=1', { click: [['internal', '.sh-file-tree-item'], ['auth', '.sh-file-tree-item'], ['session.go', '.sh-file-tree-item']] }],
   // A repo's files: the top with its readme rendered, a markdown file, and a code file.
   ['repo-files', '#/repos/acme-web/files/'],
   ['repo-file-md', '#/repos/acme-web/files/docs/plans/export-csv.md'],
   ['repo-file-code', '#/repos/acme-web/files/internal/auth/session.go?lane=feat%2Fexport-csv'],
+  // A directory with each entry's last commit; lines marked by the address; the history, a search and the ref picker.
+  ['repo-dir', '#/repos/acme-web/files/internal/auth/'],
+  ['repo-file-lines', '#/repos/acme-web/files/internal/auth/session.go?L=10-14'],
+  ['repo-history', '#/repos/acme-web/files/internal/?view=history'],
+  ['repo-search', '#/repos/acme-web/files/?view=search&q=session'],
+  ['repo-refs', '#/repos/acme-web/files/', { click: [['origin/main', '.sh-repo-ref']] }],
   ['runs', '#/runs'],
   ['run-panel', '#/runs?open=run%3A17'],
   ['run-page', '#/runs?open=run%3A17/full'],
