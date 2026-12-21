@@ -61,8 +61,8 @@ agents login claude < token` keeps the tenant's for `default`.
 
 The web UI's side panel for an agent's sign-in (`open=signin:1/claude`), reached from the
 desk's `signin` event (its **Sign in** button), from the run failure's **Sign Claude in**
-fix, and from the agent's row in Settings. Its **Open as page** is Settings with the panel
-across the width.
+fix, and from the agent's row in Settings, Agents. Its **Open as page** is Settings, Agents
+with the panel across the width.
 
 | Part | What it does |
 |---|---|

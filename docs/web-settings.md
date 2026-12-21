@@ -5,6 +5,28 @@ The **Settings** tab of the web UI (`shepherd web`) reads and edits Shepherd's
 and each group's budget. It is the same file the CLI and a text editor use. It can also
 edit the tenant's own settings in the store (see [This tenant](#this-tenant)).
 
+## The pages
+
+Settings is a set of sub-pages, each with its own address. In the sidebar, **Settings**
+opens General and lists the others under it while one is open.
+
+| Page | Address | What it holds |
+|---|---|---|
+| General | `#/settings/general` | Daily cap, Keep going's cap, parallel lanes, the forge watcher's poll status, the theme, the keys, and the daemon's and chat's fields under **Daemon and chat** |
+| Tenant | `#/settings/tenant` | **Editing**: the config file or this tenant's settings, and the keys the tenant's settings set |
+| Groups | `#/settings/groups` | Each group's fields and repos; add and delete a group ([Groups](#groups)) |
+| Repos | `#/settings/repos` | The defaults and each repo's profile, with how many keys each repo sets over the defaults; add a repo |
+| Agents | `#/settings/agents` | Each agent CLI with its model and today's lanes and spend, its sign-in ([Agent sign-ins](#agent-sign-ins)), and the agent defaults (model, permission mode and the rest), the desk and OpenCode |
+| Workers | `#/settings/workers` | Enrolment on a controller: add, revoke and remove a worker ([Workers](#workers)) |
+| Users | `#/settings/users` | Signed-in devices on a hosted daemon. Users, roles and second factors are managed with `shepherd user`; this page says so, as listing them here is not built yet |
+| Review bots and merging | `#/settings/merging` | Who merges each repo, and links to Review bots and Rules |
+
+Every page edits the same draft: a change staged on one page stays while you move to
+another, and the bar at the foot shows one diff of all of them, with one Save. The old
+address `#/settings` opens General, and `#/settings?scope=<scope>` opens the page that
+scope is on (a repo or the defaults on Repos, a group on Groups, the desk or OpenCode on
+Agents, the daemon or chat on General).
+
 ## What it does
 
 - Shows each repo's profile with its own values and the ones it inherits from the
@@ -28,13 +50,15 @@ appended.
 
 ## This tenant
 
-**Editing** at the top of the page switches between **Config file** (the default) and
-**This tenant**: the tenant's own settings in the store, which lie over `config.yaml` key
-by key ([tenant-settings.md](tenant-settings.md)). The form, the diff and the confirm for
+**Editing**, on the Tenant page, switches between **Config file** (the default) and
+**This tenant**; every other page names the one being edited in its header, with a link
+back to Tenant. This tenant is the tenant's own settings in the store, which lie over `config.yaml` key
+by key ([tenant-settings.md](tenant-settings.md)). The Tenant page lists the keys the
+tenant's settings set. The form, the diff and the confirm for
 risky lines work the same way against `/v1/tenant-settings`. An unset field shows the value
 in force with where it comes from: `from the file`, `inherited` or `default`; setting it
 makes it the tenant's, and unsetting it gives the file's value back. The rows that belong
-to the machine (parallel lanes, the forge watcher, devices and workers) are left out. A
+to the machine (parallel lanes and the forge watcher) are left out. A
 save of the default tenant's settings applies at once; another tenant's is used where its
 work runs. Switching is refused while changes are staged, so nothing is lost.
 
@@ -45,7 +69,7 @@ file's value back.
 
 ## Agent sign-ins
 
-Under **Agents**, a row per agent CLI Shepherd can sign in on the daemon's machine (Claude
+On **Agents**, a row per agent CLI Shepherd can sign in on the daemon's machine (Claude
 Code today) says which sign-in its work uses: yours, the tenant's, or none, with the kind
 and how long ago it was set, never the value. **Sign in** (or **Change**) opens the Sign in
 panel beside the page; it is not a staged setting and saves on its own confirm. See
@@ -53,12 +77,13 @@ panel beside the page; it is not a staged setting and saves on its own confirm. 
 
 ## Workers
 
-On a controller (`cluster.role: controller`), Settings lists its workers: whether each is
+On a controller (`cluster.role: controller`), Settings, Workers lists its workers: whether each is
 online, its version, tenant, owner and daemon id, and an online worker's agents and repos.
 **Add worker** takes a name and an optional owner (empty is you) and shows the enrolment
 code once, with the whole `shepherd cluster join <address> <code>` command to run on that
 machine and buttons to copy either. The address is `daemon.public.url`. Revoke and Remove
-ask first. See [cluster.md](cluster.md).
+ask first; Remove and Revoke are destructive buttons. On a daemon that is not a controller
+the page says so. See [cluster.md](cluster.md).
 
 ## Groups
 
@@ -67,11 +92,11 @@ one release, and the first save from Settings renames it). Settings edits them i
 same preview, save and etag flow as everything else; nothing is written until the diff
 is reviewed and saved.
 
-- **Add a group.** The *add a group* box in the sidebar, beside *add a repo*, takes a
+- **Add a group.** The *add a group* box on Settings, Groups, under the list of groups, takes a
   name (letters, digits, dots, dashes and underscores) and starts the group with an
   empty `repos` list, so it is written even before it has a repo. Its other fields
   (budget, brief age, caches, intake rules) are the group's page of the form.
-  The **New group** button on the Groups page opens Settings with that box ready.
+  The **New group** button on the Groups page opens Settings, Groups with that box ready.
 - **Repos.** A group's repos are a checklist over every configured repo. Each repo says
   which group it is in now. A repo is in at most one group, so ticking one that
   another group holds moves it: the draft changes both groups' `repos` lists, and the
@@ -82,7 +107,8 @@ is reviewed and saved.
   Confirming only adds the removal to the draft; the review and save make it real. A rule
   in another group that names the deleted one as `from` fails validation, so the save
   is refused with that message until the rule is changed.
-- **Edit** on a group's page (`#/groups/<name>`) opens `?scope=group:<name>`.
+- **Edit** on a group's page (`#/groups/<name>`) opens
+  `#/settings/groups?scope=group:<name>`.
 
 A session that cannot save sees none of the add or delete controls, as for repos, but the
 repo checklist still previews.

@@ -247,7 +247,7 @@ credentials, forge tokens and git push keys.
 | Where | What |
 |---|---|
 | The sidebar's footer, "Signed in as" | Names the user this browser signed in as, and Sign out ends this browser's session only: your other sessions and device tokens keep working, and the sign-in page shows, ready for you or another user. No confirm, as nothing else ends. Shown only on a hosted daemon |
-| Settings, "Signed-in devices" | Lists your own device tokens by name and times, revokes one, or signs you out everywhere. Shown only on a hosted daemon |
+| Settings, Users, "Signed-in devices" | Lists your own device tokens by name and times, revokes one, or signs you out everywhere. Shown only on a hosted daemon |
 | `shepherd account sign-out-all` | The owner's sign-out, from the daemon's machine |
 | `shepherd user signout <name>` | Another user's, from the daemon's machine |
 | `GET /v1/devices`, `POST /v1/devices/{id}/revoke`, `POST /v1/web/signout-all` | The routes behind them, for a session or a device token |

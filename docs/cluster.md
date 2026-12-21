@@ -48,8 +48,7 @@ This code enrols one machine as "work", once, until 14:05.
 ```
 
 The code is eight words from the EFF short wordlist, lowercase, joined by `-`: about 81 bits.
-It works once and ends after five minutes. Settings in the web UI does the same under
-Workers.
+It works once and ends after five minutes. Settings, Workers in the web UI does the same.
 
 On the worker:
 
@@ -83,7 +82,7 @@ online, `repos` (each an `origin` and the worker's `name` for it) and `agents`. 
 the command shows the link: its state (`connected`, `connecting`, `waiting to retry`,
 `refused`), its tenant, since when, why the last try failed and when the next one is. The
 desk answers "is my work laptop connected" and "which machine has this repo" with the
-`cluster_status` MCP tool. In the web UI, Settings lists the workers on a controller, with
+`cluster_status` MCP tool. In the web UI, Settings, Workers lists the workers on a controller, with
 each one's owner and each online worker's agents and repos, and the Board, Groups, Runs
 and Inbox show the work on them ([In the web UI](#in-the-web-ui)).
 

@@ -139,7 +139,7 @@ describe('GroupsPage', () => {
   it('has a New group button that goes to Settings', async () => {
     daemon({ groups: [group(), unassigned()] })
     await show(<GroupsPage />)
-    expect(screen.getByRole('link', { name: 'New group' })).toHaveAttribute('href', '#/settings?scope=new-group')
+    expect(screen.getByRole('link', { name: 'New group' })).toHaveAttribute('href', '#/settings/groups?scope=new-group')
   })
 
   it('makes New group the one primary action and says when there are no groups', async () => {
@@ -308,7 +308,7 @@ describe('GroupPage', () => {
   it('links a group to its settings, and Ungrouped to none', async () => {
     daemon({ groups: [] })
     await show(<GroupPage name="shop" />)
-    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute('href', '#/settings?scope=group%3Ashop')
+    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute('href', '#/settings/groups?scope=group%3Ashop')
   })
 
   it('shows the Ungrouped group without a brief or budget', async () => {

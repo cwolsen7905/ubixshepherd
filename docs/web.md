@@ -4,6 +4,14 @@ Status: **implemented** for approving a lane's merge request and for attaching f
 described in [web-chat.md](web-chat.md), [web-groups.md](web-groups.md),
 [web-settings.md](web-settings.md) and [web-daemon-status.md](web-daemon-status.md).
 
+## Settings
+
+Settings is a set of sub-pages, each with its own address under `#/settings/`: General,
+Tenant, Groups, Repos, Agents, Workers, Users, and Review bots and merging. The sidebar's
+**Settings** entry lists them while one is open. They share one draft, so changes staged on
+several pages are reviewed as one diff and saved together. What each holds is in
+[web-settings.md](web-settings.md#the-pages).
+
 ## Approving a lane's merge request
 
 The person can approve a lane's merge request from the Lane page's **Changes** tab, while

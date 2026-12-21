@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { href, type Route } from '../router'
 import type { Status, Waiting } from '../api/types'
 import { KeepGoing } from '../components/KeepGoing'
@@ -89,6 +89,15 @@ export function Sidebar({
   status?: { running: number; broken: number }
 }) {
   const [isMac] = useState(isMacOS)
+  // An open sub-page is scrolled into the sidebar's view: the list under Settings is long.
+  const sub = useRef<HTMLAnchorElement>(null)
+  const subHash = route.page === 'settings' ? route.section : ''
+  useEffect(() => {
+    if (!subHash) return
+    // After the layout settles, so the sidebar has its height.
+    const t = window.setTimeout(() => sub.current?.scrollIntoView?.({ block: 'nearest' }), 50)
+    return () => window.clearTimeout(t)
+  }, [subHash])
   const counts = navCounts(waiting)
   const keys = isMac ? '⌘K' : 'Ctrl K'
   return (
@@ -152,8 +161,8 @@ export function Sidebar({
                 )
               }
               return (
+                <Fragment key={it.key}>
                 <a
-                  key={it.key}
                   className={cx('sh-nav-item', here && 'is-here')}
                   data-component="NavItem"
                   data-nav={it.key}
@@ -168,6 +177,21 @@ export function Sidebar({
                   </span>
                   <Count count={n} tone={COUNT_TONE[it.key] ?? it.countTone ?? 'attention'} label={COUNT_LABEL[it.key]} />
                 </a>
+                {here && it.children && (
+                  <ul className="sh-nav-sub" data-component="NavSub" aria-label={`${it.label} pages`}>
+                    {it.children.map((c) => {
+                      const on = c.current(route)
+                      return (
+                        <li key={c.key}>
+                          <a ref={on ? sub : undefined} className={cx('sh-nav-subitem', on && 'is-here')} data-nav={`${it.key}-${c.key}`} href={c.to()} aria-current={on ? 'page' : undefined}>
+                            {c.label}
+                          </a>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+                </Fragment>
               )
             })}
           </div>

@@ -19,7 +19,7 @@ in the main body), the Board, a lane (panel and page, with its Changes, Files, A
 Runs tabs, and a closed lane), Next up (with an item blocked by another), Artifacts (a plan kept
 local, an image, a committed code file, an undecided one), Files, Runs (the run panel, a run
 page, a failed run and the run log), the Timeline, History, Groups and one group, Rules,
-Usage, Settings and Status. `SHOTS_PAGES` lists the names. The stub holds the next-up list in
+Usage, each Settings page and Status. `SHOTS_PAGES` lists the names. The stub holds the next-up list in
 memory, so its actions work. Every shot emulates `prefers-reduced-motion: reduce`, so the
 timeline's pulse and breathing are frozen and a shot repeats; its static markers are drawn for that.
 

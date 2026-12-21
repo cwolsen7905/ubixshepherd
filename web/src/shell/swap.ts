@@ -31,7 +31,7 @@ export function pageFor(open: Open): string | undefined {
   if (open.kind === 'request') return href.inbox('request')
   if (open.kind === 'artifact') return `#/artifacts?view=${open.id}`
   // The Sign in panel's page is Settings, with the panel across the width.
-  if (open.kind === 'signin') return withOpen(href.settings(), { ...open, full: true })
+  if (open.kind === 'signin') return withOpen(href.settingsPage('agents'), { ...open, full: true })
   return undefined
 }
 
