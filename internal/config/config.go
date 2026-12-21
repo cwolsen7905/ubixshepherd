@@ -618,6 +618,10 @@ type Profile struct {
 	// WidenProtected are globs added to autowiden.DefaultProtected: files no auto-widen
 	// may reach.
 	WidenProtected []string `yaml:"widen_protected,omitempty" json:"widen_protected,omitempty"`
+	// PrimaryWorker, on a controller, is the worker the repo's new lanes and base reads go
+	// to when more than one worker holds it, over cluster.primary_worker. It is read under
+	// repos.<name> only (Config.PrimaryWorker), never from defaults.
+	PrimaryWorker string `yaml:"primary_worker,omitempty" json:"primary_worker,omitempty"`
 }
 
 // Widen modes.

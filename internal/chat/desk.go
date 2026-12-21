@@ -80,6 +80,9 @@ type ClaudeDesk struct {
 	// Projects is where Claude Code keeps its sessions, to read history from; empty
 	// means its usual place.
 	Projects string
+	// Controller says the daemon is a controller, whose repos live on its workers: the
+	// brief then carries desk.ControllerBrief.
+	Controller bool
 }
 
 // Args builds one turn's command line. The message is not on it: Turn writes it to
@@ -91,7 +94,11 @@ func (d ClaudeDesk) Args(session string, newSession bool) []string {
 	}})
 	a := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
 	if newSession {
-		a = append(a, "--session-id", session, "--append-system-prompt", DeskBrief)
+		brief := DeskBrief
+		if d.Controller {
+			brief += "\n" + desk.ControllerBrief
+		}
+		a = append(a, "--session-id", session, "--append-system-prompt", brief)
 	} else {
 		a = append(a, "--resume", session)
 	}

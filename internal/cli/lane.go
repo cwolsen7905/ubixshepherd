@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -153,6 +154,23 @@ func locate(ctx context.Context, env Env, c *client.Client, repoFlag string) (he
 		h.Workspace = all[0].Workspace
 	case len(all) == 0:
 		return h, errors.New("no workspace yet; register one with: shepherd init ~/git")
+	case env.Cwd == client.RemoteCwd && repoFlag != "":
+		// No current directory to go by (a worker, a remote host): the one workspace
+		// that manages a repo of that name.
+		var in []string
+		for _, w := range all {
+			if slices.ContainsFunc(w.Repos, func(r store.Repo) bool { return r.Name == repoFlag }) {
+				in = append(in, w.Name)
+				h.Workspace = w.Workspace
+			}
+		}
+		switch len(in) {
+		case 0:
+			return h, fmt.Errorf("no repo %q in any workspace", repoFlag)
+		case 1:
+		default:
+			return h, fmt.Errorf("repo %q is in more than one workspace (%s): pass --workspace", repoFlag, strings.Join(in, ", "))
+		}
 	default:
 		return h, errors.New("not inside a workspace; cd into one")
 	}

@@ -26,9 +26,26 @@ type Cluster struct {
 	// Hub is the old name of Controller, still read with a warning. normalize moves it to
 	// Controller; it stays set only when the two disagree, which validate refuses.
 	Hub string `yaml:"hub,omitempty" json:"-"`
+	// PrimaryWorker, on a controller, is the tenant's worker for a repo more than one of
+	// its workers holds: new lanes and reads of a base branch or tag go to it while it is
+	// online (Config.PrimaryWorker). A tenant sets it in its own settings.
+	PrimaryWorker string `yaml:"primary_worker,omitempty" json:"primary_worker,omitempty"`
 
 	// roleAlias and hubAlias say the file used an old name, for Warnings.
 	roleAlias, hubAlias bool
+}
+
+// PrimaryWorker is the primary worker for a repo held by more than one worker: the first
+// of names (the repo's names, as a worker or the controller's repos section may call it,
+// and its origin) whose repos entry sets primary_worker, else cluster.primary_worker. ""
+// names none. It is the one place the setting is read.
+func (c Config) PrimaryWorker(names ...string) string {
+	for _, n := range names {
+		if p, ok := c.Repos[n]; ok && p.PrimaryWorker != "" {
+			return p.PrimaryWorker
+		}
+	}
+	return c.Cluster.PrimaryWorker
 }
 
 // IsController says this daemon is a controller.

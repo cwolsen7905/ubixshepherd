@@ -231,6 +231,7 @@ cluster:
 |---|---|
 | `role` | `controller` on the daemon workers link to, or empty. It needs `daemon.public` |
 | `controller` | On a worker, the `https://` address of its controller. Optional: `shepherd cluster join` keeps the credential, which names the controller, in the Shepherd home. Not with `role: controller` |
+| `primary_worker` | On a controller, the worker new lanes and base reads of a repo go to when more than one worker holds it, while it is online ([cluster.md](cluster.md#which-worker)). A tenant setting; `repos.<name>.primary_worker` overrides it for one repo |
 
 The old names are still read for one release, each with a warning that names its
 replacement: `role: hub` as `role: controller`, and `cluster.hub` as `cluster.controller`.

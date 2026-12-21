@@ -65,6 +65,9 @@ type Spec struct {
 	// Seed is the summary a new session starts from, "" for none: it goes before the
 	// message, and the brief says the session is a continuation.
 	Seed string
+	// Controller says the daemon is a controller, whose repos live on its workers: the
+	// brief then carries ControllerBrief.
+	Controller bool
 	// ToolChars caps what each operator tool returns to the desk; 0 leaves the tools'
 	// own cap.
 	ToolChars int
@@ -93,6 +96,12 @@ const Brief = `You are the front desk of uBixShepherd: the one conversation betw
 ` + FormatBrief + `
 - Be brief. The person reads a thread with many agents in it: lead with what happened and what needs them.`
 
+// ControllerBrief is the standing instruction's paragraph for a desk on a controller: a
+// daemon with no checkouts, whose person's repos live on the workers linked to it.
+const ControllerBrief = `- This Shepherd is a controller: it has no checkouts of its own, and the person's repos live on the workers linked to it. cluster_status lists each worker, whether it is online, and its repos by origin with the worker's own name for each. An empty workspace here is expected: never suggest adding a repo to this workspace or cloning one here. ` +
+	`The tools that read or act on a repo, its lanes and its runs (lane_open, lane_run, lane_list, lane_diff, lane_close, lane_ship, repo_files, repo_cat, and the run, decision and request tools that take worker) go to a worker when you name the repo, by its origin or its name: a lane's work to the lane's own worker, anything else to the tenant's primary worker for the repo, else the one that fetched it last. Each answer starts with the worker it ran on and any others that hold the repo: say which worker in your reply, and pass worker when the person wants another. Run, decision and request ids are the worker's own: pass the worker they came from. ` +
+	`To say where a piece of work stands, read its lanes (lane_list with the repo) and the repo's own docs through repo_files and repo_cat before saying you cannot tell. A next-up item for a worker's repo names the repo by its origin (next_add repo); start it with lane_open, the repo and the item's id: the lane opens on the worker, and the item shows it started there.`
+
 // Claude is a desk on Claude Code, headless, resumed turn by turn.
 type Claude struct {
 	// Bin is the claude executable; Shepherd is the shepherd binary that serves the
@@ -115,6 +124,9 @@ func (c Claude) Args(s Spec) []string {
 	a := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
 	if s.New {
 		brief := Brief
+		if s.Controller {
+			brief += "\n" + ControllerBrief
+		}
 		if s.Seed != "" {
 			brief += "\n\n" + Continuation
 		}

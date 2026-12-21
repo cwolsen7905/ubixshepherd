@@ -727,7 +727,7 @@ func (d *Desk) run(t turn) {
 	set, unset := d.signIn(bg, t.user)
 	err = o.Agent.Turn(ctx, Spec{Session: session, New: fresh, Message: message, Dir: d.ws.Path, Model: model,
 		Env:  append([]string{dispatch.EnvToken + "=" + tok, dispatch.EnvURL + "=" + o.Tokens.URL()}, set...),
-		Seed: seed, ToolChars: cfg.ToolOutputCap(), Unset: unset}, emit)
+		Seed: seed, ToolChars: cfg.ToolOutputCap(), Unset: unset, Controller: o.Config().Cluster.IsController()}, emit)
 	if rest := strings.TrimSpace(partial.String()); rest != "" && !signedOut {
 		// The stream ended without the whole reply: keep what came.
 		add(store.DeskAssistant, redact.String(rest))

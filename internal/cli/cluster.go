@@ -9,17 +9,21 @@ import (
 	"time"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
+	"github.com/ubixsys/ubixshepherd/internal/client"
 )
 
-// runCluster is `shepherd cluster status | join`: what this daemon is in a cluster, and
-// enrolling it with a controller (docs/cluster.md).
+// runCluster is `shepherd cluster status | route | join`: what this daemon is in a
+// cluster, which worker serves a repo, and enrolling it with a controller
+// (docs/cluster.md).
 func runCluster(ctx context.Context, env Env, args []string) error {
 	sub := "status"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		sub, args = args[0], args[1:]
 	}
 	fs := flags("cluster "+sub, env)
-	asJSON := fs.Bool("json", false, "status: print JSON")
+	asJSON := fs.Bool("json", false, "status, route: print JSON")
+	lane := fs.String("lane", "", "route: the lane of the repo the work is for, to go to the worker that has it")
+	agent := fs.String("agent", "", "route: the agent a run needs")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -41,6 +45,22 @@ func runCluster(ctx context.Context, env Env, args []string) error {
 			return printJSON(env, cl)
 		}
 		writeCluster(env.Stdout, cl, time.Now())
+		return nil
+	case "route":
+		if len(pos) != 1 {
+			return errUsage
+		}
+		rt, err := c.Route(ctx, client.RouteQuery{Repo: pos[0], Lane: *lane, Agent: *agent, Worker: env.Worker})
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return printJSON(env, rt)
+		}
+		fmt.Fprintf(env.Stdout, "%s on worker %s, as %s (%s)\n", rt.Origin, rt.Worker, rt.Repo, rt.Why)
+		if len(rt.Others) > 0 {
+			fmt.Fprintf(env.Stdout, "also on %s: name one with --worker\n", strings.Join(rt.Others, ", "))
+		}
 		return nil
 	case "join":
 		if len(pos) != 2 {

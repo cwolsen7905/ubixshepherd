@@ -129,10 +129,12 @@ whatever the controller asks:
 | Workspaces, to find a repo's ids | `GET /v1/workspaces` |
 | Repos of a workspace | `GET /v1/repos?workspace_id=` |
 | Lanes, of a repo with `repo_id` | `GET /v1/lanes?workspace_id=&repo_id=` |
+| A lane's diff against its base, secrets masked | `GET /v1/lanes/{id}/diff` |
 | A path's workspace, repo and lane | `GET /v1/resolve?path=` |
 | Runs, of a lane with `lane_id` | `GET /v1/runs` |
 | One run | `GET /v1/runs/{id}` |
 | A run's log, redacted as always | `GET /v1/runs/{id}/log` |
+| A run's events (its report) and why it failed | `GET /v1/runs/{id}/events`, `GET /v1/runs/{id}/diagnoses` |
 | Decisions, each naming its repo | `GET /v1/decisions` |
 | Requests, each naming its repo | `GET /v1/requests` |
 | Which agent CLIs Shepherd keeps a sign-in for, by kind and when, never a value | `GET /v1/agents/signin` |
@@ -232,18 +234,28 @@ refuses anything else with 403, whatever the controller asks:
 
 ### Which worker
 
-`GET /v1/cluster/route?origin=<a repo's remote>&agent=<agent>&worker=<a lane's worker>`
-says which worker serves a repo for the caller, by its origin (any form of the remote: the
-SSH and HTTPS forms are one repo), with why, and the other workers that could:
+`GET /v1/cluster/route?origin=<a repo>&agent=<agent>&worker=<a worker>&lane=<a lane>`
+says which worker serves a repo for the caller, with why, the worker's own name for the
+repo (`repo`), its normalised origin, and the other workers that could. `origin` is the
+repo's remote in any form (the SSH and HTTPS forms are one repo), or its name on a worker
+(`app`, or the origin's last segment) when that names one repo in the tenant. A lane's work
+goes to the lane's worker; anything else (a new lane, a read of a base branch or tag) goes
+to one chosen in this order:
 
-0. With `lane=<name>` (and `origin`), the worker the controller has stored that lane on:
-   404 when no worker in the tenant has it, 409 when more than one does or its worker is
-   offline.
-1. With `worker`, the lane's own worker: a lane stays on the worker that opened it, so if
-   that worker is offline or no longer has the repo, the answer is `409`, not another
-   worker.
-2. Else the caller's own worker, when it is online with the repo and the agent.
-3. Else the first online worker in the tenant, by name, with the repo and the agent.
+0. With `lane=<name>`, the worker the controller has stored that lane on: 404 when no
+   worker in the tenant has it, 409 when more than one does or its worker is offline.
+1. With `worker`, that worker: a lane stays on the worker that opened it, so if that
+   worker is offline or no longer has the repo, the answer is `409`, not another worker.
+2. Else the tenant's **primary worker** for the repo, while it is online with the repo
+   and the agent: `repos.<name>.primary_worker`, where the name is the worker's name for
+   the repo or its origin, else `cluster.primary_worker`. Both are tenant settings
+   ([tenant-settings.md](tenant-settings.md)).
+3. Else the online worker that fetched the repo last: each worker reports when it last
+   fetched each repo (its `FETCH_HEAD`) with its repos.
+4. Else the caller's own worker, when it is online with the repo and the agent.
+5. Else the first online worker in the tenant, by name, with the repo and the agent.
+
+The front desk's tools use the same route: see [desk.md](desk.md#on-a-controller).
 
 A worker is someone's own by its **owner**: the user who added it, or the one named with
 `shepherd worker add <name> --owner USER` (`"owner"` in the HTTP body). A worker added with

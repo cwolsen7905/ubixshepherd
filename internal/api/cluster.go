@@ -29,7 +29,8 @@ const (
 	// WorkerActSuffix is the same for an action: POST /v1/cluster/workers/{name}/act/runs
 	// is the worker's own POST /v1/runs, done as the person who asked.
 	WorkerActSuffix = "/act/"
-	// PathClusterRoute answers which worker serves a repo (GET, ?origin=&agent=&worker=).
+	// PathClusterRoute answers which worker serves a repo (GET,
+	// ?origin=&agent=&worker=&lane=&strict=).
 	PathClusterRoute = "/v1/cluster/route"
 )
 
@@ -376,9 +377,13 @@ const (
 
 // LinkRepo is one repo a worker has: its origin, normalised so the SSH and HTTPS forms
 // of one repo are equal (host/path, lowercase), and the worker's own name for it.
+// Fetched is when the worker last fetched it (its FETCH_HEAD), to the second, zero when
+// unknown: of the workers holding one repo, the freshest is chosen when the tenant names
+// no primary worker for it.
 type LinkRepo struct {
-	Origin string `json:"origin"`
-	Name   string `json:"name"`
+	Origin  string    `json:"origin"`
+	Name    string    `json:"name"`
+	Fetched time.Time `json:"fetched,omitzero"`
 }
 
 // Link frame types.
@@ -425,6 +430,10 @@ type WorkerRoute struct {
 	Why    string `json:"why"`
 	// Others are the other online workers in the tenant that could serve it.
 	Others []string `json:"others,omitempty"`
+	// Origin is the repo's normalised origin, and Repo the chosen worker's own name for
+	// it, which its commands take as --repo.
+	Origin string `json:"origin,omitempty"`
+	Repo   string `json:"repo,omitempty"`
 }
 
 // WorkerRead is a read through a worker's link, and the answer to an action through it
