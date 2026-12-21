@@ -30,7 +30,7 @@ main.go  1.2 KiB
 ```
 
 **`repo cat`** prints one file's text exactly as committed. A binary file, or one over
-512 KiB, is not printed: the command names its size and exits 1. `--json` gives the
+160 KiB, is not printed: the command names its size and exits 1. `--json` gives the
 answer as the API does, with `binary` or `too_large` set instead of the text.
 
 Both work against a daemon on another machine (`--host`), and through a controller to
@@ -59,9 +59,9 @@ compared.
 - A path is looked up by git in the commit's tree, which follows no symlink. A symlink is
   listed as one and never read through, whether it points inside the repo or out of it,
   and nothing below one is found. A submodule is listed, not entered.
-- Text is returned for a file of at most 512 KiB that is valid UTF-8 with no NUL byte.
-  The cap is half of what one answer through a worker's link may carry, so a file's
-  text still fits once it is escaped as JSON.
+- Text is returned for a file of at most 160 KiB that is valid UTF-8 with no NUL byte.
+  The cap leaves room under what one answer through a worker's link may carry even with
+  worst-case Go JSON escaping and response metadata.
 - File contents are never written to the daemon's log.
 
 ## API

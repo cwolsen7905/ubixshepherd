@@ -23,9 +23,9 @@ import (
 // repo's tree can be named.
 
 // MaxFileText is the largest file read returns the text of. A bigger one is answered
-// too_large with its size. It is half a link reply (api.MaxReplyBody), so a file's text
-// still fits once it is escaped as JSON and read through a controller.
-const MaxFileText = 512 << 10
+// too_large with its size. It leaves room under a link reply (api.MaxReplyBody) for
+// worst-case Go JSON escaping and response metadata when read through a controller.
+const MaxFileText = 160 << 10
 
 // ErrNoFile is a path or ref that is not there.
 var ErrNoFile = errors.New("not found")
