@@ -84,6 +84,9 @@ type clusterState struct {
 	// the actions a worker has taken by idempotency key (clusteract.go).
 	reads readCache
 	acts  actKeys
+	// history is each worker's recent links and drops, newest first, under mu: in memory
+	// only, so a controller restart starts it again.
+	history map[string][]api.LinkEvent
 	// worker side (clusterlink.go)
 	link linkState
 }
@@ -100,6 +103,11 @@ type liveLink struct {
 	truncated int
 	daemonID  string
 	closeWith string
+	// replaced is set when another link from the worker took this one's place: the new
+	// link records the drop, in order, so this one's closing does not (noteUp).
+	replaced bool
+	// listed is set once the worker accepted the hello and the link was listed.
+	listed bool
 	// caps are the capabilities the worker's hello named; conn is the link, done ends with
 	// it, and pending are the calls sent down it waiting for their replies, by id
 	// (clustercall.go).
@@ -261,6 +269,7 @@ func (s *Server) workerView(m store.Worker) api.ClusterWorker {
 		v.CodeExpires = time.Time{}
 	}
 	s.cluster.mu.Lock()
+	v.History = slices.Clone(s.cluster.history[m.Name])
 	if l := s.cluster.links[m.Name]; l != nil {
 		v.Online, v.Since, v.RunsGoing, v.Waiting = true, l.since, l.runs, l.waiting
 		v.DaemonID = l.daemonID
@@ -319,6 +328,7 @@ func (s *Server) workerAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.forgetLinks(req.Name)
 	if err := ms.SetOwner(r.Context(), req.Name, owner); err != nil {
 		if rmErr := ms.RemoveWorker(context.Background(), req.Name); rmErr != nil {
 			s.Log.Error("remove worker after owner assignment failed", "worker", req.Name, "err", rmErr)
@@ -367,6 +377,9 @@ func (s *Server) workerAct(act string) http.HandlerFunc {
 		if act != "confirm" {
 			s.dropLink(name, "the controller ended this link: "+act)
 			s.cluster.reads.forget(name)
+		}
+		if act == "remove" {
+			s.forgetLinks(name)
 		}
 		s.Log.Info("worker "+act, "worker", name)
 		writeJSON(w, http.StatusOK, struct{}{})
@@ -488,6 +501,7 @@ func (s *Server) clusterLink(w http.ResponseWriter, r *http.Request) {
 		delete(s.cluster.links, m.Name)
 	}
 	why := l.closeWith
+	replaced := l.replaced
 	s.cluster.mu.Unlock()
 	if why != "" {
 		reason = why
@@ -495,6 +509,7 @@ func (s *Server) clusterLink(w http.ResponseWriter, r *http.Request) {
 	if len(reason) > 100 {
 		reason = reason[:100]
 	}
+	s.noteClosed(m.Name, l.listed, replaced, reason)
 	conn.Close(websocket.StatusNormalClosure, reason)
 	ms.Seen(context.Background(), m.Name, time.Now())
 	s.Log.Info("worker link closed", "worker", m.Name, "why", reason)
@@ -539,6 +554,7 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	}
 	s.cluster.mu.Lock()
 	l.apply(first)
+	l.listed = true
 	l.caps = slices.Clone(hello.Capabilities)
 	if s.cluster.links == nil {
 		s.cluster.links = map[string]*liveLink{}
@@ -546,12 +562,13 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 	old := s.cluster.links[m.Name]
 	s.cluster.links[m.Name] = l
 	if old != nil {
-		old.closeWith = "another link from this worker took over"
+		old.closeWith, old.replaced = linkTakenOver, true
 	}
 	s.cluster.mu.Unlock()
 	if old != nil {
 		old.cancel()
 	}
+	s.noteUp(m.Name, old != nil, hello.Version)
 	s.Log.Info("worker linked", "worker", m.Name, "version", hello.Version, "api_level", hello.APILevel)
 
 	frames := make(chan api.LinkFrame)
@@ -598,6 +615,52 @@ func (s *Server) runControllerLink(ctx context.Context, conn *websocket.Conn, ms
 			return "link closed"
 		}
 	}
+}
+
+// noteLink records a worker's link coming up or going down, newest first, keeping
+// api.MaxLinkHistory.
+func (s *Server) noteLink(name string, e api.LinkEvent) {
+	s.cluster.mu.Lock()
+	defer s.cluster.mu.Unlock()
+	if s.cluster.history == nil {
+		s.cluster.history = map[string][]api.LinkEvent{}
+	}
+	h := append([]api.LinkEvent{e}, s.cluster.history[name]...)
+	if len(h) > api.MaxLinkHistory {
+		h = h[:api.MaxLinkHistory]
+	}
+	s.cluster.history[name] = h
+}
+
+// linkTakenOver is why a link closes when another from the same worker replaces it.
+const linkTakenOver = "another link from this worker took over"
+
+// noteUp records a link coming up. One that replaced another records the old one's drop
+// first, here and in order: the old link's own closing runs on its goroutine and could
+// land after the new link's up, so it records nothing (noteClosed).
+func (s *Server) noteUp(name string, replaced bool, version string) {
+	now := time.Now().UTC()
+	if replaced {
+		s.noteLink(name, api.LinkEvent{At: now, Kind: api.LinkDown, Why: linkTakenOver})
+	}
+	s.noteLink(name, api.LinkEvent{At: now, Kind: api.LinkUp, Version: version})
+}
+
+// noteClosed records a link's drop as it closes: only for a link that was listed (it got
+// past the hello), and not for one replaced by another, whose drop noteUp recorded.
+func (s *Server) noteClosed(name string, listed, replaced bool, reason string) {
+	if listed && !replaced {
+		s.noteLink(name, api.LinkEvent{At: time.Now().UTC(), Kind: api.LinkDown, Why: reason})
+	}
+}
+
+// forgetLinks drops a worker's link history, when it is removed and when it is added
+// (again): a worker added under a name starts afresh. A drop recorded as a removed
+// worker's link closes is not listed, since the worker is not, and goes at the next add.
+func (s *Server) forgetLinks(name string) {
+	s.cluster.mu.Lock()
+	delete(s.cluster.history, name)
+	s.cluster.mu.Unlock()
 }
 
 func closeText(err error) string {

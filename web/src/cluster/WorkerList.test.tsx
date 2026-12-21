@@ -25,22 +25,11 @@ describe('WorkerList', () => {
     expect(screen.getByText(/offline, last seen 2d ago/)).toBeTruthy()
   })
 
-  it("lists an online worker's tenant, agents and repos, and says when a worker is too old to report them", async () => {
-    const rows = [
-      wk({ tenant: 'default', capabilities: ['status', 'repos'], agents: ['claude', 'copilot'], repos: [{ origin: 'gitlab.example.com/g/app', name: 'app' }], repos_truncated: 3 }),
-      wk({ name: 'old', capabilities: ['status'] }),
-      wk({ name: 'bare', capabilities: ['status', 'repos'] }),
-      wk({ name: 'away', online: false, capabilities: ['status', 'repos'] }),
-    ]
-    render(<WorkerList ops={ops(rows)} now={now} />)
+  it("lists a worker's tenant, and links to its page for its lanes, runs, repos and agents", async () => {
+    render(<WorkerList ops={ops([wk({ tenant: 'default', agents: ['claude'] })])} now={now} />)
     expect(await screen.findByText(/tenant default/)).toBeTruthy()
-    expect(screen.getByText('Agents: claude, copilot')).toBeTruthy()
-    expect(screen.getByText('gitlab.example.com/g/app')).toBeTruthy()
-    expect(screen.getByTitle('gitlab.example.com/g/app').textContent).toContain('app')
-    expect(screen.getAllByText(/not reported: this worker's version predates the report/)).toHaveLength(1)
-    expect(screen.getByText(/and 3 more left out of the report/)).toBeTruthy()
-    expect(screen.getByText('Agents: none found')).toBeTruthy()
-    expect(screen.getByText('Repos: none with an origin')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Its lanes, runs, repos and agents/ })).toHaveAttribute('href', '#/workers/work')
+    expect(screen.queryByText(/Agents:/)).toBeNull()
   })
 
   it('says so when no worker exists and when one waits to enrol or has a changed id', async () => {
@@ -82,12 +71,6 @@ describe('WorkerList', () => {
     expect(within(box).getByLabelText('Enrolment code').textContent).toBe('one-two-three-four-five-six-seven-eight')
     expect(within(box).getByLabelText('Join command').textContent).toBe('shepherd cluster join https://shepherd.example.com one-two-three-four-five-six-seven-eight')
     expect(within(box).getByText(/in 5 minutes/)).toBeTruthy()
-  })
-
-  it("lists a worker's lanes, kept while it is offline, and says when the link cut its lists", async () => {
-    render(<WorkerList ops={ops([wk({ online: false, lanes: [{ id: 4, name: 'fix-login', origin: 'gitlab.example.com/g/app' }], lanes_truncated: 3, waiting_truncated: 12 })])} now={now} />)
-    expect(await screen.findByText(/Lanes, as last known: fix-login, and 3 more not shown/)).toBeTruthy()
-    expect(screen.getByText(/12 more items waiting on you on work not shown/)).toBeTruthy()
   })
 
   it('reads the zero time as never linked and no live code', async () => {

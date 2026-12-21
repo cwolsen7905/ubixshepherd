@@ -628,3 +628,65 @@ func TestJoinAnOldController(t *testing.T) {
 		t.Fatalf("the link file is not one an older build reads: %s", b)
 	}
 }
+
+func TestControllerKeepsAWorkersLinksAndDrops(t *testing.T) {
+	fastLink(t)
+	h := newControllerRig(t)
+	m := h.worker(t, "")
+	m.join(h.addWorker("work"))
+	stop := m.s.StartCluster(context.Background())
+	defer stop()
+	eventually(t, "online", func() bool { mb, ok := workerOf(h.cluster(), "work"); return ok && mb.Online })
+	h.s.dropLink("work", "test")
+	var hist []api.LinkEvent
+	eventually(t, "linked, dropped and linked again", func() bool {
+		mb, _ := workerOf(h.cluster(), "work")
+		hist = mb.History
+		return mb.Online && len(hist) >= 3
+	})
+	// Newest first: the second link, the drop with its reason, the first link.
+	if hist[0].Kind != api.LinkUp || hist[1].Kind != api.LinkDown || hist[2].Kind != api.LinkUp {
+		t.Fatalf("history: %+v", hist)
+	}
+	if hist[1].Why != "test" || hist[0].Version == "" || hist[0].At.Before(hist[1].At) {
+		t.Fatalf("history entries: %+v", hist)
+	}
+
+	// The history is capped.
+	for i := 0; i < api.MaxLinkHistory+5; i++ {
+		h.s.noteLink("work", api.LinkEvent{At: time.Now(), Kind: api.LinkDown, Why: "x"})
+	}
+	if mb, _ := workerOf(h.cluster(), "work"); len(mb.History) != api.MaxLinkHistory {
+		t.Fatalf("history kept %d, want %d", len(mb.History), api.MaxLinkHistory)
+	}
+
+	// Removing the worker forgets it; adding the name again starts afresh.
+	if code := h.call("POST", api.PathClusterWorkers+"/work/remove", nil, nil); code != 200 {
+		t.Fatalf("remove: %d", code)
+	}
+	h.addWorker("work")
+	// Its old links are gone; at most the removed link's own drop, which may land late.
+	mb, ok := workerOf(h.cluster(), "work")
+	if !ok || len(mb.History) > 1 || (len(mb.History) == 1 && !strings.Contains(mb.History[0].Why, "remove")) {
+		t.Fatalf("history after remove and add: %+v", mb.History)
+	}
+}
+
+// A link that takes over from another records the old one's drop before its own up, and
+// the old link's closing, which runs later on its own goroutine, records nothing.
+func TestTakeoverRecordsTheDropBeforeTheLink(t *testing.T) {
+	s := &Server{}
+	s.noteUp("work", false, "0.9.0")
+	s.noteUp("work", true, "0.9.1")
+	s.noteClosed("work", true, true, linkTakenOver)
+	// A link that never got past the hello records nothing either.
+	s.noteClosed("work", false, false, "no hello")
+	h := s.cluster.history["work"]
+	if len(h) != 3 || h[0].Kind != api.LinkUp || h[0].Version != "0.9.1" || h[1].Kind != api.LinkDown || h[1].Why != linkTakenOver || h[2].Version != "0.9.0" {
+		t.Fatalf("history, newest first: %+v", h)
+	}
+	s.noteClosed("work", true, false, "dropped")
+	if h := s.cluster.history["work"]; h[0].Kind != api.LinkDown || h[0].Why != "dropped" {
+		t.Fatalf("a plain drop: %+v", h[0])
+	}
+}

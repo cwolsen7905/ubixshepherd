@@ -54,6 +54,8 @@ var linkCallPaths = map[string][]string{
 		"GET " + api.PathRuns + "/{id}/log",
 		"GET " + api.PathDecisions,
 		"GET " + api.PathRequests,
+		// Which agent CLIs are signed in on the worker, never a value: for its page.
+		"GET " + api.PathAgentSignIns,
 	},
 	api.CapAct: {
 		"POST " + api.PathLanes,

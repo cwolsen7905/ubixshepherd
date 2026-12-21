@@ -15,6 +15,8 @@ import { NextPage } from './pages/Next'
 import { LanePage } from './pages/Lane'
 import { LogPage } from './pages/Log'
 import { WorkerLanePage, WorkerLogPage } from './workers/panes'
+import { WorkersPage } from './workers/WorkersPage'
+import { WorkerPage } from './workers/WorkerPage'
 import { GroupPage } from './pages/Group'
 import { GroupsPage } from './pages/Groups'
 import { StatusPage } from './pages/Status'
@@ -175,6 +177,8 @@ export function App() {
         {route.page === 'settings' && <SettingsPage section={route.section} scope={route.scope} />}
         {route.page === 'lane' && <LanePage key={route.id} id={route.id} />}
         {route.page === 'log' && <LogPage key={route.run} run={route.run} />}
+        {route.page === 'workers' && <WorkersPage />}
+        {route.page === 'worker' && <WorkerPage key={route.name} name={route.name} />}
         {route.page === 'worker-lane' && <WorkerLanePage key={`${route.worker}#${route.id}`} worker={route.worker} id={route.id} />}
         {route.page === 'worker-log' && <WorkerLogPage key={`${route.worker}#${route.run}`} worker={route.worker} run={route.run} />}
         {route.page === 'repo-files' && (

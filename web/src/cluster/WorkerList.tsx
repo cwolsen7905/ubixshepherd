@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { since } from '../format'
+import { href } from '../router'
 import { Button, Confirm } from '../ui'
 import { StatusGlyph } from '../ui/StatusGlyph'
 import { cluster as api, type Worker, type WorkerCode } from './api'
@@ -28,7 +29,8 @@ type Pending = { worker: Worker; act: 'revoke' | 'remove' }
 /**
  * The machines linked to this controller: each with whether it is connected, since when,
  * its version and daemon id, and the runs going and items waiting there. Adding one shows
- * its one-time enrolment code, once. It belongs in Settings of a controller.
+ * its one-time enrolment code, once. It belongs in Settings, Workers of a controller; what
+ * a worker has and does is on its own page (`#/workers/<name>`).
  */
 export function WorkerList({ ops = live, now = () => Date.now(), controller = defaultController }: { ops?: Ops; now?: () => number; controller?: string }) {
   const [rows, setRows] = useState<Worker[] | null>(null)
@@ -93,18 +95,9 @@ export function WorkerList({ ops = live, now = () => Date.now(), controller = de
               <Button size="small" variant="danger" onClick={() => setPending({ worker: m, act: 'remove' })}>
                 Remove
               </Button>
-              {m.online && <WorkerReport m={m} />}
-              {((m.lanes?.length ?? 0) > 0 || (m.lanes_truncated ?? 0) > 0) && (
-                <div className="sh-row-sub">
-                  Lanes{m.online ? '' : ', as last known'}: {m.lanes?.map((l) => l.name).join(', ')}
-                  {(m.lanes_truncated ?? 0) > 0 && `, and ${m.lanes_truncated} more not shown: the list was cut to fit the link`}
-                </div>
-              )}
-              {(m.waiting_truncated ?? 0) > 0 && (
-                <div className="sh-row-sub">
-                  {m.waiting_truncated} more {m.waiting_truncated === 1 ? 'item' : 'items'} waiting on you on {m.name} not shown: the list was cut to fit the link. Open the worker&apos;s lanes to see them.
-                </div>
-              )}
+              <div className="sh-row-sub">
+                <a href={href.worker(m.name)}>Its lanes, runs, repos and agents →</a>
+              </div>
             </li>
           ))}
         </ul>
@@ -194,37 +187,6 @@ function EnrolmentCode({ code, controller, now, onHide }: { code: WorkerCode; co
         </Button>
       </p>
     </div>
-  )
-}
-
-/** What an online worker reported over its link: the agent CLIs it has, and its repos by
- * origin with its own name for each. */
-function WorkerReport({ m }: { m: Worker }) {
-  if (!m.capabilities?.includes('repos')) {
-    return <div className="sh-row-sub">Repos and agents not reported: this worker&apos;s version predates the report.</div>
-  }
-  const repos = m.repos ?? []
-  const more = m.repos_truncated ?? 0
-  return (
-    <>
-      <div className="sh-row-sub">Agents: {m.agents?.length ? m.agents.join(', ') : 'none found'}</div>
-      <div className="sh-row-sub">
-        {repos.length === 0 && more === 0 ? (
-          'Repos: none with an origin'
-        ) : (
-          <>
-            Repos:{' '}
-            {repos.map((r, i) => (
-              <span key={`${r.origin} ${r.name}`} title={r.origin}>
-                {i > 0 && ', '}
-                {r.name} <code>{r.origin}</code>
-              </span>
-            ))}
-            {more > 0 && `, and ${more} more left out of the report to keep it under the link's size limit`}
-          </>
-        )}
-      </div>
-    </>
   )
 }
 

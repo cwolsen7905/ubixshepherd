@@ -78,7 +78,8 @@ panel beside the page; it is not a staged setting and saves on its own confirm. 
 ## Workers
 
 On a controller (`cluster.role: controller`), Settings, Workers lists its workers: whether each is
-online, its version, tenant, owner and daemon id, and an online worker's agents and repos.
+online, its version, tenant, owner and daemon id, with a link to the worker's own page
+(`#/workers/<name>`), where its lanes, runs, repos and agents are.
 **Add worker** takes a name and an optional owner (empty is you) and shows the enrolment
 code once, with the whole `shepherd cluster join <address> <code>` command to run on that
 machine and buttons to copy either. The address is `daemon.public.url`. Revoke and Remove

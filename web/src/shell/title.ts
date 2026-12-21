@@ -14,6 +14,8 @@ export function pageTitle(route: Route, lanes: readonly { id: number; name: stri
       return `Run ${route.run} log on ${route.worker}`
     case 'repo-files':
       return `${route.repo}${route.path ? `/${route.path.replace(/\/+$/, '')}` : ''}${route.worker ? ` on ${route.worker}` : ''}`
+    case 'worker':
+      return route.name
     case 'group':
       return route.name
     case 'unassigned':
