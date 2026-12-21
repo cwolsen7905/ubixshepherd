@@ -220,10 +220,12 @@ func LastCommits(ctx context.Context, src FileSource, p string) (DirCommits, err
 		c.Unlock()
 		close(f.done)
 	}()
+	slotCtx, cancelSlot := context.WithTimeout(context.WithoutCancel(ctx), historyTimeout)
+	defer cancelSlot()
 	select {
 	case lastCommitsWalks <- struct{}{}:
-	case <-ctx.Done():
-		f.err = ctx.Err()
+	case <-slotCtx.Done():
+		f.err = slotCtx.Err()
 		return DirCommits{}, f.err
 	}
 	// The walk is for every read waiting on it, so one reader going away does not end it:
