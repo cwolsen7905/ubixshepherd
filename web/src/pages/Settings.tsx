@@ -1013,13 +1013,37 @@ export function SettingsPage({ section = 'general', scope: scopeId }: { section?
         </>
       )
       break
-    case 'workers':
+    case 'workers': {
+      const primary = ['cluster', 'primary_worker']
+      const primaryNow = String(staged(primary) ?? '')
       content = controllerOn ? (
-        <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />
+        <>
+          <WorkerList {...(typeof publicURL === 'string' && publicURL ? { controller: publicURL } : {})} />
+          <h2>Reading repos</h2>
+          <SettingRow
+            name="primary-worker"
+            label={<label htmlFor="primary-worker">Primary worker</label>}
+            desc="The worker a repo’s files are read from first when it is online with the repo. Unset, the worker with the most recent fetch is used. A repo can name its own under Repos; a lane’s files always come from its own worker."
+            was={was(primary, (v) => (v ? String(v) : 'none'))}
+          >
+            <input
+              id="primary-worker"
+              value={primaryNow}
+              placeholder="none"
+              spellCheck={false}
+              onChange={(e) => {
+                const v = e.target.value.trim()
+                if (v) stage(primary, v)
+                else onDraft(saved(primary) === undefined || saved(primary) === '' ? revert(draft, primary) : unsetValue(draft, primary))
+              }}
+            />
+          </SettingRow>
+        </>
       ) : (
         <p className="sh-setting-desc">This daemon is not a controller, so it has no workers. A hosted daemon with <code>cluster.role: controller</code> in its config file is one.</p>
       )
       break
+    }
     case 'users':
       content = (
         <>

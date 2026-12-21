@@ -404,7 +404,13 @@ export function WorkerPage({ name }: { name: string }) {
         <ul className="sh-worker-agents">
           {(info.repos ?? []).map((r) => (
             <li key={`${r.origin} ${r.name}`}>
-              <b>{r.name}</b> <span className="sh-row-sub">
+              <b>{r.name}</b>{' '}
+              {info.online && (
+                <>
+                  <a href={href.repoFiles({ repo: r.name, worker: name })}>Read its files</a>{' '}
+                </>
+              )}
+              <span className="sh-row-sub">
                 <code>{r.origin}</code> · {repoGroup.has(r.origin) ? `in ${repoGroup.get(r.origin)}` : 'in no group'}
               </span>
             </li>
