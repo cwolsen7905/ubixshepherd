@@ -192,6 +192,13 @@ func (c *Client) RescopeLane(ctx context.Context, id int64, add, remove []string
 	return out, c.do(ctx, http.MethodPost, api.PathLaneScope(id), api.Rescope{Add: add, Remove: remove}, &out)
 }
 
+// NarrowLane shrinks a lane's own scope: drop globs it holds, and hold globs inside the
+// scope as it was in their place.
+func (c *Client) NarrowLane(ctx context.Context, id int64, drop, to []string) (store.Lane, error) {
+	var out store.Lane
+	return out, c.do(ctx, http.MethodPost, api.PathLaneNarrow(id), api.NarrowLane{Drop: drop, To: to}, &out)
+}
+
 // WidenLane adds globs to a lane's scope on the strength of an answered decision. The
 // daemon refuses it from the front desk outside a turn the person started.
 func (c *Client) WidenLane(ctx context.Context, id int64, add []string, decision int64) (store.Lane, error) {

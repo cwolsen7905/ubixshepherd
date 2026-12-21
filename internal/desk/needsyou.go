@@ -3,9 +3,10 @@ package desk
 import (
 	"context"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/redact"
@@ -26,14 +27,20 @@ var tracked = regexp.MustCompile(`![0-9]+\b|(?i:\b(?:decision|question|request)s
 // names an item waiting now counts as tracked, so "S3" or "B2" in a question stays.
 var shortID = regexp.MustCompile(`\b[DQRNWBSF]\d+\b`)
 
+// asks matches an item that asks the person for an answer: a question mark, or an opening
+// such as "tell me", "choose" or "confirm". Other items are actions (approve, retry, open)
+// that Waiting on you tracks by their own records, or that need no answer.
+var asks = regexp.MustCompile(`\?|(?i:^(?:please\s+)?(?:tell me|let me know|choose|pick|decide|confirm|say whether|say which|answer)\b|\bor tell me\b)`)
+
 // listItem matches a numbered or bulleted list item and keeps its text.
 var listItem = regexp.MustCompile(`^(?:\d+[.)]|[-*+])\s+(.*)$`)
 
 // NeedsYouAsk is what a reply asks the person in its "Needs you:" section, as the text of
-// a desk question: its one item, or its items as a numbered list. Items naming something
-// already waiting are left out: a merge request or a numbered decision, question or request
-// (tracked), or an id for which waiting reports true. It is "" when the reply has no such
-// section, says "Nothing needs you.", or names only tracked items.
+// a desk question: its one item, or its items as a numbered list. Only items that ask for an
+// answer count (asks); of those, items naming something already waiting are left out: a
+// merge request or a numbered decision, question or request (tracked), or an id for which
+// waiting reports true. It is "" when the reply has no such section, says "Nothing needs
+// you.", or has no item left.
 func NeedsYouAsk(reply string, waiting func(id string) bool) string {
 	lines := strings.Split(strings.ReplaceAll(reply, "\r\n", "\n"), "\n")
 	start := -1
@@ -80,7 +87,7 @@ func NeedsYouAsk(reply string, waiting func(id string) bool) string {
 	var asked []string
 	for _, it := range items {
 		it = strings.TrimSpace(it)
-		if it == "" || tracked.MatchString(it) {
+		if it == "" || !asks.MatchString(it) || tracked.MatchString(it) {
 			continue
 		}
 		named := false
@@ -122,7 +129,7 @@ func cutFold(s, prefix string) (string, bool) {
 // Failures are logged; the reply stands.
 func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 	o := d.m.o
-	if !slices.ContainsFunc(replies, func(r string) bool { return NeedsYouAsk(r, nil) != "" }) {
+	if len(replies) == 0 || NeedsYouAsk(replies[len(replies)-1], nil) == "" {
 		return
 	}
 	ids := map[string]bool{}
@@ -131,12 +138,9 @@ func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 			ids[it.ID] = true
 		}
 	}
-	asked := ""
 	// The reply to the person is the turn's last message; earlier ones are the desk
 	// thinking aloud between tools.
-	for i := len(replies) - 1; i >= 0 && asked == ""; i-- {
-		asked = NeedsYouAsk(replies[i], func(id string) bool { return ids[id] })
-	}
+	asked := NeedsYouAsk(replies[len(replies)-1], func(id string) bool { return ids[id] })
 	if asked == "" {
 		return
 	}
@@ -145,9 +149,9 @@ func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 		o.Log.Warn("desk: read the questions of a turn", "workspace", d.ws.Name, "err", err)
 		return
 	}
-	same := oneSpace(redact.String(asked))
+	same := sameText(redact.String(asked))
 	for _, q := range qs {
-		if q.Turn == t.id || (q.State == store.QuestionOpen && oneSpace(q.Text) == same) {
+		if q.Turn == t.id || (sameText(q.Text) == same && (q.State == store.QuestionOpen || (q.Closed != nil && time.Since(*q.Closed) < askedAgainAfter))) {
 			return
 		}
 	}
@@ -166,5 +170,13 @@ func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 	}
 }
 
-// oneSpace is s with its runs of white space as one space, for comparing texts.
-func oneSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
+// askedAgainAfter is how long after a question was answered or skipped the same ask, as
+// the desk repeats it, is taken for the old one rather than recorded again.
+const askedAgainAfter = 7 * 24 * time.Hour
+
+// sameText is s for comparing asks: lower case, letters and digits only, one space
+// between words, so case, punctuation and line breaks do not make a new question.
+func sameText(s string) string {
+	f := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return strings.Join(f, " ")
+}

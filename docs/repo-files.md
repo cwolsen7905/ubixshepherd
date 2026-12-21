@@ -146,10 +146,21 @@ enough), and refused to an agent's worker token: an agent reads its own tree its
 | `GET /v1/repos/{id}/file?path=&ref=&lane=` | The file: `ref`, `commit`, `lane`, `path`, `size`, `executable`, and `text`, or `binary` or `too_large` |
 | `GET /v1/repos/{id}/file?path=&offset=&limit=&max=` | A part of the file, as above, with `from`, `to`, `lines` (the file's), `more` when lines follow, and `cut` when its one line was cut |
 | `GET /v1/repos/{id}/search?q=&path=&regex=1&icase=1&max=&ref=&lane=` | The matching lines: `ref`, `commit`, `pattern`, `path`, `hits` (`path`, `line`, `text`, `cut`), and `more` |
+| `GET /v1/repos/{id}/commits?path=&max=&ref=&lane=` | The commits that touched the path (the whole repo when none), newest first: `commits` (`commit`, `author`, `date`, `subject`), at most `max` (20 by default, at most 100), and `more` |
+| `GET /v1/repos/{id}/last-commits?path=&ref=&lane=` | The last commit that touched each entry of the directory: `entries`, by the entry's name, each a commit as above, and `partial` when the walk stopped first |
+| `GET /v1/repos/{id}/refs?ref=&lane=` | The branches and tags a read can name: `remote` (branches on origin, as `origin/<name>`), `branches` (local ones, a lane's among them) and `tags`, each with `name`, `kind`, `commit` and `date`, the newest first and at most 200 of each (`more` names a kind with more), and the `ref` and `commit` the read names |
 
 `lane_id=` names the lane by id instead of `lane=`; passing both is refused. A path, ref
 or lane that is not there is 404, and a read to change (a bad path or ref, a directory
 read as a file, a closed lane) is 400.
+
+The history reads walk git's history from the read's commit and follow no rename: a path's
+commits are those that changed what is at that path now. `last-commits` walks the history
+once for the whole directory and stops when every entry is found, or after 5000 commits or
+10 seconds, when it answers `partial` with the entries it found. At most two walks run at
+once on a daemon, and reads of one directory at one commit share a walk. A whole answer is
+kept in memory by commit and path, since a commit's history never changes; a partial one is
+kept for a minute.
 
 A repo or lane of another tenant answers as one that does not exist. Through a
 controller, `GET /v1/cluster/workers/{name}/read/repos/{id}/files?...` is the worker's own

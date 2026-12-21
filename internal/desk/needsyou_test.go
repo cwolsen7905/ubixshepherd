@@ -25,6 +25,8 @@ func TestNeedsYouAsk(t *testing.T) {
 		{"nothing", "Nothing needs you.\n\nStatus:\n- lane a done", ""},
 		{"no section", "Here is what I found: three lanes are open.", ""},
 		{"prose after list is not asked", "Needs you:\n- Push lane api by hand?\n\nI looked at the logs and they are clean.", "Push lane api by hand?"},
+		{"actions are not asks", "Needs you:\n1. Retry the failed job on [the pipeline](https://forge/p/9).\n2. Choose a name for the release.\n3. Approve the docs change.",
+			"Choose a name for the release."},
 		{"waiting line ends it", "Needs you:\n1. Retry the gate?\n[Waiting on you (2)] D4 decision 4", "Retry the gate?"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -121,18 +123,40 @@ func TestForgottenQuestionIsRecorded(t *testing.T) {
 		t.Errorf("a repeated ask was recorded again: %+v", again)
 	}
 
+	// Answered, then asked again in other case and punctuation: taken for the old one.
+	q0, _ := r.st.Questions(ctx, r.ws.ID, store.QuestionOpen)
+	if _, err := r.st.CloseQuestion(ctx, q0[0].ID, store.QuestionSkipped, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.Send(ctx, "and again?"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitEnded(t, 3)
+	if again, _ := r.st.Questions(ctx, r.ws.ID, ""); len(again) != 1 {
+		t.Errorf("a skipped ask was recorded again: %+v", again)
+	}
+
 	// The desk that remembers: its own question stands alone.
 	if _, _, err := d.Send(ctx, "remember to ask"); err != nil {
 		t.Fatal(err)
 	}
-	r.waitEnded(t, 3)
+	r.waitEnded(t, 4)
 	// Nothing asked: nothing recorded.
 	if _, _, err := d.Send(ctx, "quiet please"); err != nil {
 		t.Fatal(err)
 	}
-	r.waitEnded(t, 4)
+	r.waitEnded(t, 5)
 	all, _ := r.st.Questions(ctx, r.ws.ID, "")
 	if len(all) != 2 || all[1].Auto || all[1].Text != "Merge it now?" {
 		t.Errorf("questions after three turns: %+v", all)
+	}
+}
+
+func TestSameTextIgnoresCaseAndPunctuation(t *testing.T) {
+	if sameText("Close lane 841?\n(or keep it)") != sameText("close lane 841 or keep it.") {
+		t.Error("case, punctuation and line breaks made a new ask")
+	}
+	if sameText("Close lane 841?") == sameText("Close lane 842?") {
+		t.Error("different asks are the same")
 	}
 }

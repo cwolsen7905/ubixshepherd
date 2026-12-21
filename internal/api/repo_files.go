@@ -21,6 +21,15 @@ const (
 	// that match q (fold.FileSearch), under path, a fixed string unless regex=1, any case
 	// with icase=1, at most max of them.
 	RepoSearchSuffix = "/search"
+	// RepoCommitsSuffix is GET /v1/repos/{id}/commits: the commits that touched path
+	// (fold.FileHistory), newest first, at most max of them.
+	RepoCommitsSuffix = "/commits"
+	// RepoLastCommitsSuffix is GET /v1/repos/{id}/last-commits: the last commit that
+	// touched each entry of the directory path (fold.DirCommits).
+	RepoLastCommitsSuffix = "/last-commits"
+	// RepoRefsSuffix is GET /v1/repos/{id}/refs: the branches and tags a read can name
+	// (fold.RefList).
+	RepoRefsSuffix = "/refs"
 )
 
 // FilesQuery is what a files, file or search read asks for: Offset, Limit and Max are a
@@ -32,8 +41,8 @@ type FilesQuery struct {
 	Regex, IgnoreCase  bool
 }
 
-// PathRepoFiles is the path of a files read (suffix RepoFilesSuffix, RepoFileSuffix or
-// RepoSearchSuffix).
+// PathRepoFiles is the path of a files read (suffix RepoFilesSuffix, RepoFileSuffix,
+// RepoSearchSuffix, RepoCommitsSuffix, RepoLastCommitsSuffix or RepoRefsSuffix).
 func PathRepoFiles(repoID int64, suffix string, q FilesQuery) string {
 	v := url.Values{}
 	for k, s := range map[string]string{"path": q.Path, "ref": q.Ref, "lane": q.Lane, "q": q.Pattern} {
