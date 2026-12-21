@@ -12,7 +12,8 @@ import (
 )
 
 // runRepo is `shepherd repo`: see, add and remove the repos Shepherd manages, without
-// running init again. Adding takes effect at once, with no daemon restart.
+// running init again, and read their files (repo_files.go). Adding takes effect at once,
+// with no daemon restart.
 func runRepo(ctx context.Context, env Env, args []string) error {
 	if len(args) == 0 {
 		return errUsage
@@ -26,6 +27,10 @@ func runRepo(ctx context.Context, env Env, args []string) error {
 		return repoRemove(ctx, env, args[1:])
 	case "scan":
 		return repoScan(ctx, env, args[1:])
+	case "files":
+		return repoFiles(ctx, env, args[1:])
+	case "cat":
+		return repoCat(ctx, env, args[1:])
 	}
 	return errUsage
 }

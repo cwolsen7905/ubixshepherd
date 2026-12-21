@@ -11,6 +11,16 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
+  `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
+  repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,
+  or `--lane` for an open lane's HEAD. Text is shown up to 512 KiB; a binary or larger file
+  is named with its size. Paths are repo-relative with no `..`, refs are plain names,
+  and a symlink is listed but never followed. Both work with `--worker`: a controller reads
+  a worker's repos through its link, only in the caller's tenant. Interface changes:
+  `GET /v1/repos/{id}/files` and `GET /v1/repos/{id}/file`, both served over a worker's
+  link, and the MCP tools `repo_files` and `repo_cat`. See
+  [docs/repo-files.md](docs/repo-files.md).
 - **Edit a tenant's settings in the web UI.** Settings has **Editing: Config file | This
   tenant**. This tenant edits the tenant's settings in the store with the same form, diff
   and confirm for risky lines, shows where an unset value comes from (`from the file`,

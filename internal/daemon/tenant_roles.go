@@ -56,6 +56,10 @@ var routeRules = map[string]routeRule{
 	"POST " + api.PathClusterWorkers + "/{name}" + api.WorkerActSuffix + "{path...}": member,
 	"GET " + api.PathClusterRoute: viewer,
 
+	// A repo's files, read-only (repofiles.go).
+	"GET " + api.PathRepos + "/{id}" + api.RepoFilesSuffix: viewer,
+	"GET " + api.PathRepos + "/{id}" + api.RepoFileSuffix:  viewer,
+
 	// The binary and the daemon itself.
 	"GET " + api.PathUpdate:         deployViewer,
 	"POST " + api.PathUpdateDismiss: deployOwner,

@@ -133,6 +133,8 @@ whatever the controller asks:
 | A run's log, redacted as always | `GET /v1/runs/{id}/log` |
 | Decisions, each naming its repo | `GET /v1/decisions` |
 | Requests, each naming its repo | `GET /v1/requests` |
+| A directory of a repo, read-only ([repo-files.md](repo-files.md)) | `GET /v1/repos/{id}/files?path=&ref=&lane=` |
+| A file of a repo, read-only | `GET /v1/repos/{id}/file?path=&ref=&lane=` |
 
 The answer is the worker's, wrapped with how fresh it is:
 

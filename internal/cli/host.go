@@ -231,7 +231,7 @@ var remoteOK = map[string]bool{
 func remoteRefusal(rh *remoteHost, cmd string, args []string) string {
 	if rh.url != "" {
 		switch {
-		case remoteOK[cmd] && !(cmd == "run" && len(args) > 0 && args[0] == "attach") && !(cmd == "session" && len(args) > 0 && args[0] == "attach"):
+		case (remoteOK[cmd] || remoteRead(cmd, args)) && !(cmd == "run" && len(args) > 0 && args[0] == "attach") && !(cmd == "session" && len(args) > 0 && args[0] == "attach"):
 			return ""
 		case cmd == "chat":
 			return fmt.Sprintf("shepherd chat cannot run against %s yet: its front desk starts on this machine, in a directory that exists only on the daemon's. Run it on the daemon's machine; status and decision answer work here", rh.url)
@@ -242,7 +242,7 @@ func remoteRefusal(rh *remoteHost, cmd string, args []string) string {
 	if cmd == "run" && len(args) > 0 && args[0] == "attach" || cmd == "session" && len(args) > 0 && args[0] == "attach" {
 		return fmt.Sprintf("shepherd %s attach opens the agent's own terminal session on this machine, and the run is on %s; run it there: %s shepherd %s attach", cmd, rh.Label(), ssh, cmd)
 	}
-	if remoteOK[cmd] {
+	if remoteOK[cmd] || remoteRead(cmd, args) {
 		return ""
 	}
 	if cmd == "chat" {

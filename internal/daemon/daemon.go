@@ -246,6 +246,10 @@ func (s *Server) Handler() http.Handler {
 	handle("GET "+api.PathRepos, desk, s.listRepos)
 	handle("POST "+api.PathRepos, desk, s.acted(s.describeAddRepos, s.addRepos))
 	handle("POST "+api.PathRepos+"/{id}/unmanage", desk, s.acted(s.describeUnmanage, s.unmanageRepo))
+	// A repo's files at a ref or a lane's HEAD, read-only (repofiles.go); a controller
+	// reads its workers' through the link.
+	handle("GET "+api.PathRepos+"/{id}"+api.RepoFilesSuffix, desk|web, s.repoFiles)
+	handle("GET "+api.PathRepos+"/{id}"+api.RepoFileSuffix, desk|web, s.repoFile)
 	handle("GET "+api.PathResolve, desk|worker, s.resolve)
 	handle("POST "+api.PathShutdown, operatorOnly, s.shutdown)
 	handle("POST "+api.PathDrain, operatorOnly, s.drain)
