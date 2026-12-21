@@ -397,6 +397,21 @@ func TestWidenRefusedNamesALandedLane(t *testing.T) {
 	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "lane b") || strings.Contains(err.Error(), "merged") || strings.Contains(err.Error(), "close lane") {
 		t.Fatalf("a lane with no work of its own: %v", err)
 	}
+	// Only fast-forwarded to its base, which moved on from another clone: its tip is in
+	// origin/main and its reflog moved, but none of its own commits are there.
+	other := filepath.Join(t.TempDir(), "other")
+	gitT(t, f.repo.Path, "clone", "-q", f.origin, other)
+	os.MkdirAll(filepath.Join(other, "lib"), 0o755)
+	os.WriteFile(filepath.Join(other, "lib", "x.go"), []byte("package lib\n"), 0o644)
+	gitT(t, other, "add", ".")
+	gitT(t, other, "commit", "-q", "-m", "lib: x")
+	gitT(t, other, "push", "-q", "origin", "HEAD:main")
+	gitT(t, b.Worktree, "fetch", "-q", "origin")
+	gitT(t, b.Worktree, "merge", "-q", "--ff-only", "origin/main")
+	_, err = f.fold.Rescope(ctx, a.ID, []string{"docs/a.md"}, nil)
+	if !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), "merged") || strings.Contains(err.Error(), "close lane") {
+		t.Fatalf("a lane only fast-forwarded to its base: %v", err)
+	}
 	os.MkdirAll(filepath.Join(b.Worktree, "docs"), 0o755)
 	os.WriteFile(filepath.Join(b.Worktree, "docs", "b.md"), []byte("b\n"), 0o644)
 	gitT(t, b.Worktree, "add", ".")
@@ -408,7 +423,7 @@ func TestWidenRefusedNamesALandedLane(t *testing.T) {
 	gitT(t, b.Worktree, "push", "-q", "origin", "HEAD:main")
 	gitT(t, f.repo.Path, "fetch", "-q", "origin")
 	_, err = f.fold.Rescope(ctx, a.ID, []string{"docs/a.md"}, nil)
-	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "lane b's branch is already merged into origin/main") || !strings.Contains(err.Error(), "close lane b") {
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "lane b's own commits are already merged into origin/main") || !strings.Contains(err.Error(), "close lane b") {
 		t.Fatalf("a lane whose branch is merged: %v", err)
 	}
 

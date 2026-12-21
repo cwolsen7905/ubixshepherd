@@ -379,8 +379,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
   caller's tenant, with the same checks as on its own desk (widening still needs a turn the
   person started and their answered decision). `lane_narrow` now works from the desk at all:
   it calls a new narrow route instead of the operator's rescope. A widen refused by a lane
-  that looks finished (its merge request recorded as merged, or its branch already in its
-  base) says so and names the lane to close. The desk is told to read the files and lines a
+  that may be finished (its merge request recorded as merged, or a commit made on its
+  branch already in its base) says so and names the lane to close. The desk is told to read the files and lines a
   document cites before opening lanes from it, scope each lane to those files plus their
   tests, and say the scope it chose. See [docs/desk.md](docs/desk.md#scoping-a-lane-from-a-document).
 - An OpenCode lane can run a gate that chains commands. OpenCode judges each part of a

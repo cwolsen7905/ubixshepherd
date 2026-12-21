@@ -173,7 +173,7 @@ does not have to be closed and reopened. The tool maps onto `shepherd lane widen
 |---|---|
 | The desk's token is for a turn the person started (the rule `decision_answer` and `next_update` follow) | 403: the desk may not widen a scope in a turn Shepherd started; an agent's token never reaches the route |
 | `decision` is an answered decision raised by a run of this lane | 409: it is open, or belongs to another lane |
-| No other open lane's scope overlaps the globs (the Fold's lease rule, as for `lane_open`) | The reason names the lane that holds them; nothing changes. When that lane looks finished (its merge request is recorded as merged, or its branch has commits of its own that are all in its base as last fetched), the reason says so and names it to close |
+| No other open lane's scope overlaps the globs (the Fold's lease rule, as for `lane_open`) | The reason names the lane that holds them; nothing changes. When that lane may be finished (its merge request is recorded as merged, or a commit made on its branch is in its base as last fetched and so is its tip), the reason says so and names it to close after a check. A branch never committed to, or only fast-forwarded to its base, is not called finished; closing still refuses a lane with a running agent, uncommitted changes or an unmerged branch unless forced |
 
 The tool only adds globs. To shrink a lane's own scope, `lane_narrow` (`shepherd lane narrow
 <lane> --drop GLOB --to GLOB`, which calls `POST /v1/lanes/{id}/narrow`) drops globs or
