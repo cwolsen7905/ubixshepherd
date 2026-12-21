@@ -1,4 +1,4 @@
-// The cluster's calls: a controller's workers, listed and managed from Settings.
+// The cluster's calls: a controller's workers, listed on Workers and managed from Settings.
 import { get, post } from '../api/client'
 
 export interface Worker {
@@ -32,6 +32,16 @@ export interface Worker {
   pending_id?: string
   /** When an unspent enrolment code ends. */
   code_expires?: string
+  /** Its recent links and drops, newest first, as the controller saw them since it started. */
+  history?: LinkEvent[]
+}
+
+/** A worker's link coming up (`linked`) or going down (`dropped`), at the controller. */
+export interface LinkEvent {
+  at: string
+  kind: 'linked' | 'dropped'
+  version?: string
+  why?: string
 }
 
 /** One of a worker's open lanes: its id there, its name and its repo's normalised origin. */

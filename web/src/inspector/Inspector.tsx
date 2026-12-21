@@ -105,6 +105,7 @@ const section = (tab: string | undefined) => (tab ? tab.charAt(0).toUpperCase() 
 
 /** The title chip's words: "run 5", or the merge request as the forge numbers it. */
 function titleOf(open: Open, snap: ReturnType<typeof useSnapshot>): string {
+  if (open.kind === 'worker' && open.worker) return `Worker ${open.worker}`
   if (open.worker) return `${open.kind === 'repo' ? 'Open a lane' : `${open.kind} ${open.id}`} on ${open.worker}`
   if (open.kind === 'signin') return `Sign ${open.tab ? open.tab.charAt(0).toUpperCase() + open.tab.slice(1) : 'an agent'} in`
   if (open.kind !== 'mr') return `${open.kind} ${open.id}`

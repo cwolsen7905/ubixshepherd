@@ -77,6 +77,9 @@ const ALL_PAGES = [
   ['settings-merging', '#/settings/merging'],
   ['status', '#/status'],
   // Work on workers, read and acted on through the controller (the stub's WORKERS=1).
+  ['workers', '#/workers?open=worker%3A1%40laptop'],
+  ['workers-worker', '#/workers/laptop'],
+  ['workers-worker-offline', '#/workers/home'],
   ['workers-board', '#/board', { into: '[data-component=WorkerLanes]' }],
   ['workers-lane-panel', '#/board?open=lane%3A4%40laptop'],
   ['workers-lane', '#/workers/laptop/lanes/4'],

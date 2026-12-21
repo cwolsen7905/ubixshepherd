@@ -36,6 +36,12 @@ describe('router', () => {
     expect(parse(href.settings('group:shop'))).toEqual({ page: 'settings', section: 'groups', scope: 'group:shop' })
     expect(parse(href.settings())).toEqual({ page: 'settings', section: 'general' })
     expect(parse('#/settings/nope')).toEqual({ page: 'missing', path: '/settings/nope' })
+    expect(parse(href.workers())).toEqual({ page: 'workers' })
+    expect(parse(href.worker('laptop'))).toEqual({ page: 'worker', name: 'laptop' })
+    expect(parse('#/workers/Not_A_Name')).toEqual({ page: 'missing', path: '/workers/Not_A_Name' })
+    expect(parse('#/workers?open=worker%3A1%40laptop')).toEqual({ page: 'workers', open: { kind: 'worker', id: 1, worker: 'laptop' } })
+    // A worker is opened only by its name.
+    expect(parseOpen('worker:1')).toBeUndefined()
     expect(parse(href.chat())).toEqual({ page: 'chat' })
     expect(href.status()).toBe('#/status')
     expect(parse(href.status())).toEqual({ page: 'status' })
@@ -130,7 +136,7 @@ describe('open=', () => {
 })
 
 describe('the view table', () => {
-  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Timeline', 'History', 'Groups', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
+  const VIEWS = ['Inbox', 'Conversation', 'Board', 'Next up', 'Artifacts', 'Files', 'Runs', 'Workers', 'Timeline', 'History', 'Groups', 'Rules', 'Classifiers', 'Guardrails', 'Review bots', 'Usage', 'Settings', 'Status']
 
   it('lists every view in the nav, in the design order, each reaching its own route', () => {
     const items = NAV.flatMap((g) => g.items)

@@ -640,6 +640,14 @@ p.sh-bots-note { margin: var(--sh-s6) 0 0; max-width: var(--sh-measure); }
 .sh-worker-page { max-width: 60rem; }
 .sh-worker-runs { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; }
 .sh-worker-log { max-height: 60vh; overflow: auto; }
+/* The Workers page and a worker's page: the summary, link facts and history, agents and repos. */
+.sh-workers-summary { font-size: var(--sh-t-small); color: var(--sh-muted); }
+.sh-workers-waiting { font-size: var(--sh-t-meta); color: var(--sh-lantern-ink); }
+.sh-worker-facts { grid-template-columns: 6.5rem minmax(0, 1fr); margin: var(--sh-s3) 0; }
+.sh-worker-history { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; font-size: var(--sh-t-small); display: grid; gap: var(--sh-s2); }
+.sh-worker-history time { font-family: var(--sh-mono); font-size: var(--sh-t-meta); color: var(--sh-muted); }
+.sh-worker-agents { list-style: none; margin: var(--sh-s3) 0 0; padding: 0; display: grid; gap: var(--sh-s3); font-size: var(--sh-t-small); }
+.sh-worker-agents .sh-row-sub { display: inline; }
 /* The enrolment code: the one thing a person copies to their laptop, set apart in mono. */
 .sh-worker-code { display: grid; gap: var(--sh-s3); border: 1px solid var(--sh-control); background: var(--sh-sunk); border-radius: var(--sh-r); padding: var(--sh-s4) var(--sh-s5); margin: var(--sh-s4) 0; max-width: var(--sh-measure); }
 .sh-worker-code p { margin: 0; }

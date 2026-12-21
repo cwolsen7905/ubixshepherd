@@ -157,6 +157,11 @@ func TestReadsThroughTheLinkMatchTheWorker(t *testing.T) {
 			t.Fatalf("%s through the link:\n %v\nthe worker's own:\n %v", p, body, want)
 		}
 	}
+	// The agents' sign-ins are read as the link principal: what is kept for the worker's
+	// tenant, by kind, never a value.
+	if code, got, raw := h.read("", "work", api.PathAgentSignIns); code != 200 || !strings.Contains(string(got.Body), `"agent":"claude"`) {
+		t.Fatalf("sign-ins through the link: %d %s", code, raw)
+	}
 	// The lanes read names the worker's repo and lane, so the match is not two empty lists.
 	_, got, _ := h.read("", "work", paths[2])
 	if !strings.Contains(string(got.Body), `"feat-x"`) {

@@ -42,5 +42,14 @@ export function useAttention(): Waiting | null {
   return snap ? snap.waiting : null
 }
 
+/** This daemon's version, or undefined before its status loads or outside a provider. */
+export function useDaemonVersion(): string | undefined {
+  const live = useContext(LiveContext)
+  const subscribe = live ? live.subscribe : noSubscribe
+  const read: () => Snapshot | null = live ? live.getSnapshot : noSnapshot
+  const snap = useSyncExternalStore(subscribe, read)
+  return snap?.status?.version
+}
+
 const noSubscribe = () => () => {}
 const noSnapshot = () => null

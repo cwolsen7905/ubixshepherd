@@ -20,6 +20,7 @@ export function pageFor(open: Open): string | undefined {
     if (open.kind === 'lane' || open.kind === 'mr') return href.workerLane(open.worker, open.id)
     if (open.kind === 'run') return href.workerLog(open.worker, open.id)
     if (open.kind === 'repo') return withOpen(href.groups(), { ...open, full: true })
+    if (open.kind === 'worker') return href.worker(open.worker)
     if (open.kind === 'decision' || open.kind === 'request') return withOpen(href.inbox(), { ...open, full: true })
     return undefined
   }
