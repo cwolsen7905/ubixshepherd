@@ -250,7 +250,7 @@ func (m *Model) replyQuestion(id int64, words string) tea.Cmd {
 	var q store.Question
 	var rest []store.Question
 	for _, o := range m.questions {
-		if o.ID == id {
+		if o.ID == id && o.State == store.QuestionOpen {
 			q = o
 		} else {
 			rest = append(rest, o)
@@ -258,7 +258,8 @@ func (m *Model) replyQuestion(id int64, words string) tea.Cmd {
 	}
 	m.questions = rest
 	if q.ID == 0 {
-		q.ID = id
+		m.add(Line{Kind: KindError, Text: fmt.Sprintf("no open question %d", id)})
+		return nil
 	}
 	m.add(Line{Kind: KindYou, Text: fmt.Sprintf("answer to question Q%d: %s", id, words)})
 	ws := m.workspace.ID

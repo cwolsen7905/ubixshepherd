@@ -26,6 +26,10 @@ func (m *Model) labelTurn(calls []desk.ToolCall) tea.Cmd {
 		return nil
 	}
 	ws := m.workspace.ID
+	decisionRuns := make(map[int64]int64, len(m.decisions))
+	for _, d := range m.decisions {
+		decisionRuns[d.ID] = d.RunID
+	}
 	lookup := desk.LabelLookup{
 		Lanes: func(ctx context.Context) ([]store.LabelLane, error) {
 			ls, err := m.api.Lanes(ctx, ws, 0)
@@ -43,10 +47,8 @@ func (m *Model) labelTurn(calls []desk.ToolCall) tea.Cmd {
 			return store.LabelLane{ID: r.LaneID, Name: r.Lane, Repo: r.Repo}, err
 		},
 		DecisionRun: func(ctx context.Context, id int64) (int64, error) {
-			for _, d := range m.decisions {
-				if d.ID == id {
-					return d.RunID, nil
-				}
+			if runID, ok := decisionRuns[id]; ok {
+				return runID, nil
 			}
 			return 0, fmt.Errorf("decision %d is not open", id)
 		},

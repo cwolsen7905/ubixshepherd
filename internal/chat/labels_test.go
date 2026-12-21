@@ -128,3 +128,23 @@ func TestReplyCommandTakesAnOptionNumber(t *testing.T) {
 		t.Errorf("replies: %v", a.replies)
 	}
 }
+
+func TestReplyCommandRefusesUnknownQuestion(t *testing.T) {
+	m, d, a := questionModel()
+	typeLine(t, m, "/reply Q99 nope")
+	if len(a.replies) != 0 || len(a.qAnswers) != 0 {
+		t.Fatalf("answered unknown question: replies %v, qAnswers %v", a.replies, a.qAnswers)
+	}
+	d.mu.Lock()
+	gotDesk := len(d.got)
+	d.mu.Unlock()
+	if gotDesk != 0 {
+		t.Fatal("unknown question went through the desk")
+	}
+	if !has(m.Lines(), KindError, "no open question 99") {
+		t.Errorf("lines: %+v", m.Lines())
+	}
+	if len(m.questions) != 2 {
+		t.Errorf("questions changed: %+v", m.questions)
+	}
+}
