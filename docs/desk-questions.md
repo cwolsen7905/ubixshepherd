@@ -25,13 +25,17 @@ forget. Every reply opens with "Needs you:" when it asks the person anything, so
 desk turn ends with a reply that has that section and the turn recorded no question,
 Shepherd records one itself:
 
+- Only items that ask for an answer count: one with a question mark, or one that opens
+  with "tell me", "let me know", "choose", "pick", "decide", "confirm" or the like. An item
+  that is an action (approve, retry, open a link) is not a question.
 - The text is the section's items: its one item, or its items as a numbered list. An item
   that names something already waiting (the id of an item waiting now, such as `D410` or
   `N255`, a merge request such as `!287`, or "decision 12") is left out, since it is
   tracked already; a word that only looks like an id, such as `S3`, does not count. A
   section left with nothing records nothing, and so does "Nothing needs you."
-- A reply that asks what an open question already asks, word for word, records no copy:
-  the desk repeats what still waits at each wake-up.
+- A reply that asks what a question already asks records no copy, while that question is
+  open or for a day after it was answered or skipped: the desk repeats what still waits at
+  each wake-up. Case, punctuation and line breaks do not make a new ask.
 - It is filed under the turn and its topic, like one the desk opened, and is marked `auto`;
   it has no options, since the prose gave none. The daemon's log says it was recorded.
 - Only a turn that finished is checked; an interrupted or failed turn is not.
