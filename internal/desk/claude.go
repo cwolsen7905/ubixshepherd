@@ -301,6 +301,7 @@ func parse(r io.Reader, emit func(Line), fresh bool) bool {
 					// ToolSearch is Claude Code loading its own tool list: noise here.
 					if c.Name != "ToolSearch" {
 						emit(Line{Kind: store.DeskTool, Text: toolLine(c.Name, c.Input)})
+						emit(ToolCallLine(NewToolCall(c.Name, c.Input)))
 					}
 					got = true
 				}

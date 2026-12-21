@@ -18,6 +18,7 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/client"
 	"github.com/ubixsys/ubixshepherd/internal/convo"
+	"github.com/ubixsys/ubixshepherd/internal/desk"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
@@ -31,12 +32,17 @@ not json
 `
 	var got []Line
 	ok := Parse(strings.NewReader(stream), func(l Line) { got = append(got, l) })
-	if !ok || len(got) != 3 || got[2].Kind != KindCost || got[2].Text != "0.25" {
+	if !ok || len(got) != 4 || got[3].Kind != KindCost || got[3].Text != "0.25" {
 		t.Fatalf("lines = %+v", got)
 	}
 	if got[0].Kind != KindTool || got[0].Text != "lane_open app feat/x scope src/**" {
 		t.Errorf("tool line = %+v", got[0])
 	}
+	// The call itself follows, for the turn's labels.
+	if c, ok := desk.ParseToolCall(got[1].Text); got[1].Kind != KindToolCall || !ok || c.Name != "lane_open" || c.Input["repo"] != "app" {
+		t.Errorf("tool call = %+v", got[1])
+	}
+	got = append(got[:1], got[2:]...)
 	if got[1].Kind != KindDesk || got[1].Text != "Opened feat/x." {
 		t.Errorf("text line = %+v", got[1])
 	}
@@ -105,6 +111,10 @@ type fakeAPI struct {
 	groups     []api.GroupSummary
 	groupErr   error
 	keepSets   []api.KeepGoingSet
+	questions  []store.Question
+	qAnswers   map[int64]string
+	replies    []string
+	runByID    map[int64]api.RunView
 }
 
 func (f *fakeAPI) Feed(_ context.Context, after int64) (api.Feed, error) {
@@ -168,6 +178,26 @@ func (f *fakeAPI) AskSession(_ context.Context, id, q string) (convo.Answer, err
 }
 func (f *fakeAPI) Groups(context.Context) (api.GroupList, error) {
 	return api.GroupList{Groups: f.groups}, f.groupErr
+}
+func (f *fakeAPI) Run(_ context.Context, id int64) (api.RunView, error) {
+	if r, ok := f.runByID[id]; ok {
+		return r, nil
+	}
+	return api.RunView{}, fmt.Errorf("no run %d", id)
+}
+func (f *fakeAPI) Questions(context.Context, int64, string) ([]store.Question, error) {
+	return f.questions, nil
+}
+func (f *fakeAPI) AnswerQuestion(_ context.Context, id int64, req api.QuestionAnswer) (store.Question, error) {
+	if f.qAnswers == nil {
+		f.qAnswers = map[int64]string{}
+	}
+	f.qAnswers[id] = req.Answer
+	return store.Question{ID: id, State: store.QuestionAnswered, Answer: req.Answer}, nil
+}
+func (f *fakeAPI) DeskReply(_ context.Context, _ int64, text string, q int64) (api.DeskTurnAccepted, error) {
+	f.replies = append(f.replies, fmt.Sprintf("%d: %s", q, text))
+	return api.DeskTurnAccepted{Turn: 1}, nil
 }
 func (f *fakeAPI) Setting(_ context.Context, k string) (string, error) { return f.settings[k], nil }
 func (f *fakeAPI) SettingInfo(_ context.Context, k string) (api.Setting, error) {

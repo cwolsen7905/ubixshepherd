@@ -73,6 +73,12 @@ func (m *Model) dockItems() []dockItem {
 			detail: fmt.Sprintf("decision %d: %s%s", d.ID, oneLine(d.Question), waited(now, d.Created)),
 		})
 	}
+	for _, q := range m.questions {
+		items = append(items, dockItem{
+			group: groupNeedsYou, lane: "front desk", repoGroup: m.groupOf(q.Repo), at: q.Created, decision: -q.ID,
+			detail: fmt.Sprintf("Q%d question: %s%s", q.ID, oneLine(q.Text), waited(now, q.Created)),
+		})
+	}
 	for _, q := range m.requests {
 		items = append(items, dockItem{
 			group: groupNeedsYou, glyph: eventMarks[api.EventRequestAttention].glyph, lane: name(q.Repo, q.FromLane), repoGroup: m.groupOf(q.Repo), agent: q.FromAgent, at: q.Created,

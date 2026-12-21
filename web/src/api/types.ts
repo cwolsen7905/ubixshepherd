@@ -423,6 +423,18 @@ export interface DeskEvent {
   created: string
   /** The files a person's message carried. */
   attachments?: DeskAttachment[]
+  /** On a turn_end event: what the turn touched, from the tools the desk called. */
+  labels?: TurnLabels
+}
+
+/** What a desk turn touched (internal/store TurnLabels), derived by Shepherd from the tools called. */
+export interface TurnLabels {
+  groups?: string[]
+  /** A repo by its name as the desk gave it (on a controller, its origin), and its worker. */
+  repos?: { name: string; worker?: string }[]
+  /** A lane by id (the worker's own on a controller), name, repo and worker; no id when Shepherd did not know it. */
+  lanes?: { id?: number; name: string; repo?: string; worker?: string }[]
+  workers?: string[]
 }
 
 /** A file kept with a desk message (internal/store Attachment). */

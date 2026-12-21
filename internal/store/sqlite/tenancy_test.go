@@ -378,6 +378,10 @@ func undoGroups(t *testing.T, db *DB) {
 // over it.
 func undoQuestionShape(t *testing.T, db *DB) {
 	t.Helper()
+	// The turn labels came after it.
+	if _, err := db.db.ExecContext(context.Background(), `ALTER TABLE desk_events DROP COLUMN labels`); err != nil {
+		t.Fatalf("drop labels: %v", err)
+	}
 	for _, c := range []string{"options", "recommendation", "answer", "auto"} {
 		if _, err := db.db.ExecContext(context.Background(), `ALTER TABLE desk_questions DROP COLUMN `+c); err != nil {
 			t.Fatalf("drop %s: %v", c, err)

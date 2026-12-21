@@ -210,7 +210,11 @@ func (s *Server) answerQuestion(w http.ResponseWriter, r *http.Request) {
 		// The turn in progress is the person's reply: the desk cannot name another.
 		req.AnsweredTurn = p.Turn
 	}
-	c, err := s.db(ctx).CloseQuestion(ctx, q.ID, store.QuestionAnswered, req.AnsweredTurn, s.personsWords(ctx, q.WorkspaceID, req.AnsweredTurn))
+	words := s.personsWords(ctx, q.WorkspaceID, req.AnsweredTurn)
+	if p.Role != RoleDesk && req.Answer != "" {
+		words = redact.String(req.Answer)
+	}
+	c, err := s.db(ctx).CloseQuestion(ctx, q.ID, store.QuestionAnswered, req.AnsweredTurn, words)
 	if errors.Is(err, store.ErrConflict) {
 		writeError(w, http.StatusConflict, err)
 		return

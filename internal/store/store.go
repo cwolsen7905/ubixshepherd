@@ -620,6 +620,39 @@ type DeskEvent struct {
 	Created time.Time `json:"created"`
 	// Attachments are the files a person's message carried, filled when events are read.
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// Labels are what the turn touched, on its turn_end event only: derived by Shepherd
+	// from the tools the desk called in the turn, never asked of the model. Nil for none.
+	Labels *TurnLabels `json:"labels,omitempty"`
+}
+
+// TurnLabels are the groups, repos, lanes and workers a desk turn read or acted on, so
+// the thread can show what a reply is about. Each list is sorted and without repeats.
+type TurnLabels struct {
+	Groups  []string    `json:"groups,omitempty"`
+	Repos   []LabelRepo `json:"repos,omitempty"`
+	Lanes   []LabelLane `json:"lanes,omitempty"`
+	Workers []string    `json:"workers,omitempty"`
+}
+
+// LabelRepo is a repo a turn touched: its name as the desk gave it (on a controller, the
+// repo's origin), and the worker it lives on, if any.
+type LabelRepo struct {
+	Name   string `json:"name"`
+	Worker string `json:"worker,omitempty"`
+}
+
+// LabelLane is a lane a turn touched: its id (the worker's own on a controller), name,
+// repo and worker, if any.
+type LabelLane struct {
+	ID     int64  `json:"id,omitempty"`
+	Name   string `json:"name"`
+	Repo   string `json:"repo,omitempty"`
+	Worker string `json:"worker,omitempty"`
+}
+
+// Empty says the labels name nothing; a nil pointer is empty.
+func (l *TurnLabels) Empty() bool {
+	return l == nil || len(l.Groups)+len(l.Repos)+len(l.Lanes)+len(l.Workers) == 0
 }
 
 // LaneForge is what the forge last said about a lane's branch.

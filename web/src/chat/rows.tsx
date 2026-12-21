@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { DecisionView, DeskEvent, DeskQuestion } from '../api/types'
+import type { DecisionView, DeskEvent, DeskQuestion, TurnLabels } from '../api/types'
 import { DecisionCard } from '../components/DecisionCard'
 import { markFor, type Tone } from '../model/marks'
 import type { TopicView } from '../model/topic'
@@ -10,6 +10,7 @@ import { glyphTone } from '../ui/StatusGlyph'
 import { IdChip } from '../ui'
 import type { ThreadEntry, WorkStep } from '../ui/Thread'
 import { AttachmentList } from './attachments'
+import { TurnLabelChips } from './labels'
 import { QuestionActions } from './questions'
 import { replyRef } from './reply'
 import { threadId } from '../model/backlog'
@@ -82,9 +83,11 @@ function lineEntry(key: string, glyph: string, tone: Tone, label: string, body: 
 
 /** One event of the desk's stream as a row, or null when it needs none. */
 export function deskEntry({
-  e, key, now, work = [], questions = [], flash = '', thread, topicFilter = null, onCleared, onReplyRef, unseen = false, topic, activeTopic = null, onTopic,
+  e, key, now, work = [], questions = [], flash = '', thread, topicFilter = null, onCleared, onReplyRef, unseen = false, topic, activeTopic = null, onTopic, labels,
 }: {
   e: DeskEvent
+  /** What this reply's turn touched, on the turn's last reply. */
+  labels?: TurnLabels
   key: string
   now: number
   /** Tool calls and wake notes of this reply's turn, folded under it. */
@@ -135,6 +138,7 @@ export function deskEntry({
         pill,
         asked: open.length > 0,
         unseen,
+        labels: <TurnLabelChips labels={labels} />,
         text,
         work: workSteps(work, now),
         actions: (

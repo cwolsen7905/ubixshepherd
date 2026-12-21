@@ -371,3 +371,23 @@ func TestDeskQuestionShapedLikeADecision(t *testing.T) {
 		t.Error("the question feed kinds are not their events")
 	}
 }
+
+// A client that delivered the person's words to its own desk (shepherd chat) records
+// them with the answer; the desk's own call cannot.
+func TestAnswerCarriesThePersonsWordsFromAClient(t *testing.T) {
+	s, ts := newServer(t)
+	ctx := context.Background()
+	root, _ := paths.Canonical(t.TempDir())
+	ws, _ := s.Store.SaveWorkspace(ctx, store.Workspace{Name: "ws", Path: root}, nil)
+	q, _ := s.Store.AddQuestion(ctx, store.Question{WorkspaceID: ws.ID, Text: "Which branch?"})
+	desk, _ := s.Store.AddQuestion(ctx, store.Question{WorkspaceID: ws.ID, Text: "Ship it?"})
+	var got store.Question
+	if code := call(t, ts, s.Token, "POST", api.PathQuestion(q.ID)+"/answer", api.QuestionAnswer{Answer: "dev"}, &got); code != http.StatusOK || got.Answer != "dev" {
+		t.Errorf("operator answer: %d %+v", code, got)
+	}
+	human, _ := s.mintTurn(true, "", 14)
+	var byDesk store.Question
+	if code := call(t, ts, human, "POST", api.PathQuestion(desk.ID)+"/answer", api.QuestionAnswer{Answer: "yes, says the desk"}, &byDesk); code != http.StatusOK || byDesk.Answer != "" {
+		t.Errorf("desk answer: %d %+v", code, byDesk)
+	}
+}

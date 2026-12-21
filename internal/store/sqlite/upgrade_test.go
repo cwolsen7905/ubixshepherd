@@ -97,6 +97,7 @@ var upgradeSeeds = []upgradeSeed{
 	}},
 	{29, []string{
 		`INSERT INTO desk_questions (workspace_id, turn, text, state, created) VALUES (1, 4, 'ship it?', 'open', '2026-03-01T00:00:00Z')`,
+		`INSERT INTO desk_events (workspace_id, kind, text, turn, created) VALUES (1, 'turn_end', 'done', 4, '2026-03-01T00:00:00Z')`,
 	}},
 	{37, []string{
 		`INSERT INTO check_files (repo_id, path, blob, base_commit, approved, approved_by) VALUES (1, 't/a_test.go', 'b1', 'c1', '2026-03-03T00:00:00Z', 'person (cli)')`,
@@ -150,6 +151,8 @@ var upgradeChecks = []upgradeCheck{
 	// a desk question gains what is about, then a decision's shape
 	{29, `SELECT text || '|' || state || '|' || repo || '|' || lane_id || '|' || next_id || '|' || options || '|' || recommendation || '|' || answer || '|' || auto FROM desk_questions WHERE id = 1`,
 		`ship it?|open||0|0|[]|||0`},
+	// a desk event gains its turn's labels, none for the old ones
+	{29, `SELECT kind || '|' || text || '|' || labels FROM desk_events WHERE kind = 'turn_end'`, `turn_end|done|`},
 	{37, `SELECT path || '|' || blob || '|' || base_commit || '|' || item_id || '|' || set_name || '|' || approved_by || '|' || released || '|' || release_why FROM check_files WHERE id = 1`,
 		`t/a_test.go|b1|c1|0||person (cli)||`},
 }

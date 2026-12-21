@@ -55,6 +55,24 @@ A group at 80% of its budget cap gets a row of its own in the dock for as long a
 lasts, and one at a hard cap that is reached shows it as `runs held`. See
 [web-groups.md](web-groups.md) for how groups are built.
 
+## Questions from the front desk
+
+The desk's open questions (see [desk-questions.md](desk-questions.md)) wait in the dock
+beside decisions, as `Q12 question: ...`, and are answered the same way: Tab moves to one,
+which shows the question, its numbered options and the desk's recommendation; a number
+picks (one without a recommendation, or that sounds destructive, waits for Enter), and
+Enter with no pick starts `/reply 12 ` in the input for your own words. `/reply <question>
+<option number or words>` answers from the input. A question the daemon's front desk asked
+(the web's) goes back to that desk as a reply to it; one this chat's desk asked goes to
+this desk, quoted as `[Replying to your question 12: ...]`, and is marked answered with
+your words.
+
+## Labels under a reply
+
+After each desk turn the chat prints a line naming what the turn touched, such as
+`⌗ group shop · repo app · lane feat/login · on laptop`, derived from the tools the desk
+called (see [desk.md](desk.md#what-a-reply-is-about)). A turn that touched no repo has none.
+
 ## What it does not do
 
 - **Interactive programs** (editors, pagers, anything that reads the terminal) are not

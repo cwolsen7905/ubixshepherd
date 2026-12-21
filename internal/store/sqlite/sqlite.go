@@ -767,6 +767,10 @@ var migrations = []string{
 	ALTER TABLE desk_questions ADD COLUMN recommendation TEXT NOT NULL DEFAULT '';
 	ALTER TABLE desk_questions ADD COLUMN answer         TEXT NOT NULL DEFAULT '';
 	ALTER TABLE desk_questions ADD COLUMN auto           INTEGER NOT NULL DEFAULT 0;`,
+	// What a desk turn touched, as Shepherd derived it from the tools the desk called: its
+	// groups, repos, lanes and workers (store.TurnLabels as JSON), on the turn's end
+	// event; '' for none.
+	`ALTER TABLE desk_events ADD COLUMN labels TEXT NOT NULL DEFAULT '';`,
 }
 
 // DB is a SQLite-backed store.Store.
@@ -1727,8 +1731,16 @@ func (s *DB) AddDeskEvent(ctx context.Context, e store.DeskEvent) (store.DeskEve
 
 func addDeskEvent(ctx context.Context, db execer, e store.DeskEvent) (store.DeskEvent, error) {
 	e.Created = time.Now().UTC()
-	res, err := db.ExecContext(ctx, `INSERT INTO desk_events (workspace_id, kind, text, turn, origin, created) VALUES (?, ?, ?, ?, ?, ?)`,
-		e.WorkspaceID, e.Kind, e.Text, e.Turn, e.Origin, e.Created.Format(time.RFC3339Nano))
+	labels := ""
+	if !e.Labels.Empty() {
+		b, err := json.Marshal(e.Labels)
+		if err != nil {
+			return e, err
+		}
+		labels = string(b)
+	}
+	res, err := db.ExecContext(ctx, `INSERT INTO desk_events (workspace_id, kind, text, turn, origin, created, labels) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		e.WorkspaceID, e.Kind, e.Text, e.Turn, e.Origin, e.Created.Format(time.RFC3339Nano), labels)
 	if err != nil {
 		return e, err
 	}
@@ -1747,7 +1759,7 @@ func addDeskEvent(ctx context.Context, db execer, e store.DeskEvent) (store.Desk
 
 func (s *DB) DeskEvents(ctx context.Context, workspaceID, after int64, limit int) ([]store.DeskEvent, error) {
 	cond, args := s.in("desk_events")
-	return s.deskEvents(ctx, `SELECT seq, workspace_id, kind, text, turn, origin, created FROM desk_events
+	return s.deskEvents(ctx, `SELECT seq, workspace_id, kind, text, turn, origin, created, labels FROM desk_events
 		WHERE workspace_id = ? AND seq > ?`+cond+` ORDER BY seq LIMIT ?`, append(append([]any{workspaceID, after}, args...), limit)...)
 }
 
@@ -1756,7 +1768,7 @@ func (s *DB) DeskHistory(ctx context.Context, workspaceID, before int64, limit i
 		before = math.MaxInt64
 	}
 	cond, args := s.in("desk_events")
-	out, err := s.deskEvents(ctx, `SELECT seq, workspace_id, kind, text, turn, origin, created FROM desk_events
+	out, err := s.deskEvents(ctx, `SELECT seq, workspace_id, kind, text, turn, origin, created, labels FROM desk_events
 		WHERE workspace_id = ? AND seq < ?`+cond+` ORDER BY seq DESC LIMIT ?`, append(append([]any{workspaceID, before}, args...), limit)...)
 	slices.Reverse(out)
 	return out, err
@@ -1771,9 +1783,15 @@ func (s *DB) deskEvents(ctx context.Context, q string, args ...any) ([]store.Des
 	var out []store.DeskEvent
 	for rows.Next() {
 		var e store.DeskEvent
-		var created string
-		if err := rows.Scan(&e.Seq, &e.WorkspaceID, &e.Kind, &e.Text, &e.Turn, &e.Origin, &created); err != nil {
+		var created, labels string
+		if err := rows.Scan(&e.Seq, &e.WorkspaceID, &e.Kind, &e.Text, &e.Turn, &e.Origin, &created, &labels); err != nil {
 			return nil, err
+		}
+		if labels != "" {
+			var l store.TurnLabels
+			if json.Unmarshal([]byte(labels), &l) == nil && !l.Empty() {
+				e.Labels = &l
+			}
 		}
 		e.Created = parseTime(created)
 		out = append(out, e)

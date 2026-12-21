@@ -33,6 +33,12 @@ const (
 	// KindPartial carries a piece of the desk's reply as it streams; the whole reply
 	// follows as a KindDesk line.
 	KindPartial = "partial"
+	// KindToolCall carries a tool call as JSON (desk.ToolCall), for the turn's labels; the
+	// chat keeps it and does not show it.
+	KindToolCall = desk.KindToolCall
+	// KindLabels is the line under a reply naming what its turn touched: groups, repos,
+	// lanes and workers (desk.LabelLookup).
+	KindLabels = "labels"
 )
 
 // Line is one entry in the thread.
@@ -210,6 +216,7 @@ func Parse(r io.Reader, emit func(Line)) bool {
 					// ToolSearch is Claude Code loading its own tool list: noise here.
 					if c.Name != "ToolSearch" {
 						emit(Line{Kind: KindTool, Text: toolLine(c.Name, c.Input)})
+						emit(Line{Kind: KindToolCall, Text: desk.ToolCallLine(desk.NewToolCall(c.Name, c.Input)).Text})
 					}
 					got = true
 				}

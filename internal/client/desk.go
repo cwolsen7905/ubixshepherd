@@ -38,6 +38,13 @@ func (c *Client) DeskTurn(ctx context.Context, workspaceID int64, text string) (
 	return out, c.do(ctx, http.MethodPost, api.PathDeskTurn, api.DeskTurn{WorkspaceID: workspaceID, Text: text}, &out)
 }
 
+// DeskReply sends the person's reply to a desk question to the daemon's desk, which
+// quotes the question to it and clears it once the turn is accepted.
+func (c *Client) DeskReply(ctx context.Context, workspaceID int64, text string, question int64) (api.DeskTurnAccepted, error) {
+	var out api.DeskTurnAccepted
+	return out, c.do(ctx, http.MethodPost, api.PathDeskTurn, api.DeskTurn{WorkspaceID: workspaceID, Text: text, ReplyTo: question}, &out)
+}
+
 // DeskHistory reads the conversation oldest first: the newest limit events before the
 // seq given (0 for the newest). When More is set, ask again with before set to the
 // first event's Seq. limit 0 takes the daemon's default.

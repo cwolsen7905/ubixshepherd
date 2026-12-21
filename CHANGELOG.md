@@ -11,6 +11,16 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Added
 
+- **Desk replies say what they are about.** Each front desk turn is labelled with the
+  groups, repos, lanes and workers it touched, derived by Shepherd from the tools the desk
+  called (never asked of the model) and stored on the turn's `turn_end` event. The web
+  thread shows them as chips linking to the group, repo files, lane and worker pages, and
+  `shepherd chat` prints the same labels under its desk's replies. See
+  [docs/desk.md](docs/desk.md#what-a-reply-is-about).
+- **Desk questions in the `shepherd chat` dock.** Open desk questions wait in the dock
+  beside decisions with their numbered options and recommendation. A number picks, and
+  `/reply <question> <words>` answers in your own words. See
+  [docs/chat.md](docs/chat.md#questions-from-the-front-desk).
 - **A desk question is never lost, and has a decision's shape.** When a front desk reply
   asks the person something under "Needs you:" and the turn recorded no question, Shepherd
   records one from that section itself, so it waits in Waiting on you with a `Q` id even
@@ -470,6 +480,9 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Interface changes
 
+- Desk events: a `turn_end` event may carry `labels` (`groups`, `repos`, `lanes`,
+  `workers`), stored by migration 52. `POST /v1/questions/{id}/answer` takes `answer`, the
+  person's words, from a client other than the desk.
 - Desk questions: `POST /v1/questions` and `shepherd question open` take `options`
   (`--option`, repeatable, at most 12) and `recommendation`, and so does the MCP tool
   `question_open`; a question carries `options`, `recommendation`, `answer` and `auto`.

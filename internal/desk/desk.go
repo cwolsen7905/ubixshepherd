@@ -657,8 +657,16 @@ func (d *Desk) run(t turn) {
 			o.Log.Error("desk: record", "kind", kind, "err", err)
 		}
 	}
+	// calls are the tools the desk called, for the labels on the turn's end.
+	var calls []ToolCall
 	end := func(how string) {
-		add(store.DeskTurnEnd, how)
+		e := store.DeskEvent{Kind: store.DeskTurnEnd, Text: how, Turn: t.id, Origin: t.origin}
+		if len(calls) > 0 {
+			e.Labels = d.labels(bg, calls)
+		}
+		if _, err := d.append(bg, e); err != nil {
+			o.Log.Error("desk: record", "kind", e.Kind, "err", err)
+		}
 		if err := o.Store.TrimDeskEvents(bg, d.ws.ID, o.Keep); err != nil {
 			o.Log.Error("desk: trim history", "err", err)
 		}
@@ -710,6 +718,11 @@ func (d *Desk) run(t turn) {
 			return
 		case KindSignedOut:
 			signedOut = true
+			return
+		case KindToolCall:
+			if c, ok := ParseToolCall(l.Text); ok {
+				calls = append(calls, c)
+			}
 			return
 		case KindPartial:
 			partial.WriteString(l.Text)
@@ -1020,4 +1033,72 @@ func (d *Desk) recover(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// labels are what a turn's calls touched, looked up in this desk's workspace and, on a
+// controller, its workers' lanes (LabelLookup).
+func (d *Desk) labels(ctx context.Context, calls []ToolCall) *store.TurnLabels {
+	o := d.m.o
+	st := o.Store
+	lookup := LabelLookup{
+		Lanes: func(ctx context.Context) ([]store.LabelLane, error) {
+			repos, err := st.Repos(ctx, d.ws.ID)
+			if err != nil {
+				return nil, err
+			}
+			var out []store.LabelLane
+			for _, r := range repos {
+				ls, err := st.Lanes(ctx, r.ID)
+				if err != nil {
+					return nil, err
+				}
+				for _, l := range ls {
+					out = append(out, store.LabelLane{ID: l.ID, Name: l.Name, Repo: r.Name})
+				}
+			}
+			// A controller's workers' lanes, as the cluster link last reported them.
+			if wst, ok := st.(interface{ Workers() store.WorkerStore }); ok && o.Config != nil && o.Config().Cluster.IsController() {
+				if tenant, err := st.TenantOf(ctx, "workspaces", d.ws.ID); err == nil {
+					if ws, err := wst.Workers().WorkerLanes(ctx, tenant); err == nil {
+						for _, l := range ws {
+							out = append(out, store.LabelLane{ID: l.ID, Name: l.Name, Repo: l.Origin, Worker: l.Worker})
+						}
+					}
+				}
+			}
+			return out, nil
+		},
+		RunLane: func(ctx context.Context, run int64) (store.LabelLane, error) {
+			r, err := st.Run(ctx, run)
+			if err != nil {
+				return store.LabelLane{}, err
+			}
+			l, err := st.Lane(ctx, r.LaneID)
+			if err != nil {
+				return store.LabelLane{}, err
+			}
+			repo, err := st.Repo(ctx, l.RepoID)
+			if err != nil || repo.WorkspaceID != d.ws.ID {
+				return store.LabelLane{}, err
+			}
+			return store.LabelLane{ID: l.ID, Name: l.Name, Repo: repo.Name}, nil
+		},
+		DecisionRun: func(ctx context.Context, id int64) (int64, error) {
+			dc, err := st.Decision(ctx, id)
+			return dc.RunID, err
+		},
+		Groups: func(context.Context) (map[string]string, error) {
+			of := map[string]string{}
+			if o.Config == nil {
+				return of, nil
+			}
+			for name, g := range o.Config().Groups {
+				for _, r := range g.Repos {
+					of[r] = name
+				}
+			}
+			return of, nil
+		},
+	}
+	return lookup.Labels(ctx, calls)
 }
