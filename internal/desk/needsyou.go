@@ -3,7 +3,6 @@ package desk
 import (
 	"context"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -122,7 +121,7 @@ func cutFold(s, prefix string) (string, bool) {
 // Failures are logged; the reply stands.
 func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 	o := d.m.o
-	if !slices.ContainsFunc(replies, func(r string) bool { return NeedsYouAsk(r, nil) != "" }) {
+	if len(replies) == 0 || NeedsYouAsk(replies[len(replies)-1], nil) == "" {
 		return
 	}
 	ids := map[string]bool{}
@@ -131,12 +130,9 @@ func (d *Desk) recordAsked(ctx context.Context, t turn, replies []string) {
 			ids[it.ID] = true
 		}
 	}
-	asked := ""
 	// The reply to the person is the turn's last message; earlier ones are the desk
 	// thinking aloud between tools.
-	for i := len(replies) - 1; i >= 0 && asked == ""; i-- {
-		asked = NeedsYouAsk(replies[i], func(id string) bool { return ids[id] })
-	}
+	asked := NeedsYouAsk(replies[len(replies)-1], func(id string) bool { return ids[id] })
 	if asked == "" {
 		return
 	}
