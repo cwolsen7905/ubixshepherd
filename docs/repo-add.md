@@ -1,7 +1,7 @@
 # Adding and removing repos without running init again
 
 A repo is managed only if `shepherd init` put it in the store. Everything else
-about a repo (its profile, its project) lives in `config.yaml` and is reloaded
+about a repo (its profile, its group) lives in `config.yaml` and is reloaded
 on SIGHUP, so the two can disagree. These commands see, add, and remove managed
 repos without running init again. Adding takes effect at once, with no daemon
 restart.
@@ -20,7 +20,7 @@ the disk, so a repo cloned a minute ago is there.
 
 **`repo list`**: one row per repo: name, workspace, path, remote, open lane count,
 and a state: `managed`, `profile only` (named in `config.yaml`, not managed),
-`project only` (named by a project, no profile and not managed), or `missing`
+`group only` (named by a group, no profile and not managed), or `missing`
 (managed, but the directory is gone). Repos found on disk and managed nowhere
 show as `found`, with the reason when the scan would not suggest them.
 

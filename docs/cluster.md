@@ -84,7 +84,7 @@ the command shows the link: its state (`connected`, `connecting`, `waiting to re
 `refused`), its tenant, since when, why the last try failed and when the next one is. The
 desk answers "is my work laptop connected" and "which machine has this repo" with the
 `cluster_status` MCP tool. In the web UI, Settings lists the workers on a controller, with
-each one's owner and each online worker's agents and repos, and the Board, Projects, Runs
+each one's owner and each online worker's agents and repos, and the Board, Groups, Runs
 and Inbox show the work on them ([In the web UI](#in-the-web-ui)).
 
 ## What a worker reports
@@ -326,8 +326,8 @@ address.
 
 | View | What a worker adds |
 |---|---|
-| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you, under the project its repo's origin is in ([web-projects.md](web-projects.md#projects-on-a-controller)) |
-| Projects | **Repos on workers**: each worker's repos by origin; select one to open a lane in it. Each project also lists the worker repos and lanes its members match by origin |
+| Board | **On workers**: each worker's open lanes, with the latest run and how many of its decisions wait on you, under the group its repo's origin is in ([web-groups.md](web-groups.md#groups-on-a-controller)) |
+| Groups | **Repos on workers**: each worker's repos by origin; select one to open a lane in it. Each group also lists the worker repos and lanes its members match by origin |
 | Runs | **Runs on workers**: each worker's newest runs |
 | Inbox | A worker's open decisions and its requests that no rule could route, as the controller's `GET /v1/waiting` lists them, under **Answer** with the controller's own |
 | Settings, Workers | Each worker's owner and open lanes (kept while it is offline), and how many lanes and waiting items its last waiting frame left out; adding a worker takes an owner and shows its code with the whole `shepherd cluster join` command to copy |

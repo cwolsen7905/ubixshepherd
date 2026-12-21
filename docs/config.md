@@ -5,7 +5,7 @@ commented out; the comments are the reference for each field, and the template i
 `internal/config/template.yaml`. A repo's profile (under `repos:`) inherits every field it
 leaves out from `defaults:`. This page documents the fields that need more than a comment.
 
-Repo profiles, projects, models, keep-going, the desk and the daily budget can also be kept
+Repo profiles, groups, models, keep-going, the desk and the daily budget can also be kept
 in the store per tenant, over this file key by key: see
 [tenant-settings.md](tenant-settings.md).
 
@@ -159,16 +159,20 @@ patterns go after the built-in allows and before the built-in denies, so a deny,
 `glab api` write denies and the push rule included, still wins. Other agents ignore the
 list. See [opencode.md](opencode.md).
 
-## Projects and the `repos:` section
+## Groups and the `repos:` section
 
-A project's `repos:` lists repo names; each name need not also appear under the top-level
+A group's `repos:` lists repo names; each name need not also appear under the top-level
 `repos:`. A repo with no entry there simply uses the `defaults:` profile, so grouping
 repos needs no `name: {}` line per repo. Add a `repos:` entry only to override something
 for that repo. The same holds for the repo a cache's `made_by` names. A repo is still in
-at most one project, and a repeated name is an error.
+at most one group, and a repeated name is an error.
 
 Parsing cannot know which names are real repos of your workspace, so a name that matches
 no repo is not rejected: it simply never matches anything.
+
+A group need not match a group on your forge. Groups were called projects: a file that
+still says `projects:` loads with a warning naming `groups:`, for one release, and a file
+that sets both is refused. See [groups.md](groups.md).
 
 ## Web
 

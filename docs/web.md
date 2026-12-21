@@ -1,7 +1,7 @@
 # The web UI: what the person may do to a forge from the page
 
 Status: **implemented** for approving a lane's merge request and for attaching files to a chat message; the rest of the web UI is
-described in [web-chat.md](web-chat.md), [web-projects.md](web-projects.md),
+described in [web-chat.md](web-chat.md), [web-groups.md](web-groups.md),
 [web-settings.md](web-settings.md) and [web-daemon-status.md](web-daemon-status.md).
 
 ## Approving a lane's merge request
