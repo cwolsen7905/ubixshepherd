@@ -506,7 +506,9 @@ func (s *Server) clusterLink(w http.ResponseWriter, r *http.Request) {
 		reason = reason[:100]
 	}
 	// Only a link that was listed (it got past the hello) has a drop to record.
-	if l.listed {
+	// A takeover is represented by the replacing link's LinkUp; recording the
+	// old link's LinkDown from its goroutine can race and appear after it.
+	if l.listed && reason != "another link from this worker took over" {
 		s.noteLink(m.Name, api.LinkEvent{At: time.Now().UTC(), Kind: api.LinkDown, Why: reason})
 	}
 	conn.Close(websocket.StatusNormalClosure, reason)
