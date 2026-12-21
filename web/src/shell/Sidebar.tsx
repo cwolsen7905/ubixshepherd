@@ -46,6 +46,23 @@ export function railName(it: Pick<NavItem, 'key' | 'label'>, n: number): string 
   return noun ? `${it.label}, ${n} ${noun}` : it.label
 }
 
+interface Span {
+  top: number
+  bottom: number
+}
+
+/**
+ * The nav's scroll offset that shows an open group (its item and sub-pages, `block`) and the
+ * current sub-page (`cur`), both measured from the top of the nav's content. Where the whole
+ * group fits it is shown, moving as little as possible; where it does not, the current sub-page is.
+ */
+export function revealTop(scrollTop: number, height: number, block: Span, cur: Span): number {
+  const want = block.bottom - block.top <= height ? block : cur
+  if (want.top < scrollTop) return Math.max(0, want.top)
+  if (want.bottom > scrollTop + height) return Math.max(0, Math.min(want.top, want.bottom - height))
+  return scrollTop
+}
+
 /** Detect platform for the search shortcut hint: Cmd on Apple platforms, Ctrl elsewhere. */
 function isMacOS(): boolean {
   return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -89,14 +106,35 @@ export function Sidebar({
   status?: { running: number; broken: number }
 }) {
   const [isMac] = useState(isMacOS)
-  // An open sub-page is scrolled into the sidebar's view: the list under Settings is long.
+  // An open sub-page is scrolled into the sidebar's view: the list under Settings is long, and a
+  // short window leaves the nav little room above the footer. The whole open group is shown where
+  // it fits, else the current sub-page. Only the nav scrolls, never the page around it.
+  const nav = useRef<HTMLElement>(null)
+  const group = useRef<HTMLUListElement>(null)
   const sub = useRef<HTMLAnchorElement>(null)
   const subHash = route.page === 'settings' ? route.section : ''
   useEffect(() => {
     if (!subHash) return
-    // After the layout settles, so the sidebar has its height.
-    const t = window.setTimeout(() => sub.current?.scrollIntoView?.({ block: 'nearest' }), 50)
-    return () => window.clearTimeout(t)
+    const reveal = () => {
+      const box = nav.current
+      const list = group.current
+      const head = list?.previousElementSibling
+      if (!box || !list || !head) return
+      const top = box.getBoundingClientRect().top - box.scrollTop
+      const span = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        return { top: r.top - top, bottom: r.bottom - top }
+      }
+      const cur = sub.current ? span(sub.current) : span(list)
+      box.scrollTop = revealTop(box.scrollTop, box.clientHeight, { top: span(head).top, bottom: span(list).bottom }, cur)
+    }
+    // After the layout settles, so the sidebar has its height; again when the window is resized.
+    const t = window.setTimeout(reveal, 50)
+    window.addEventListener('resize', reveal)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('resize', reveal)
+    }
   }, [subHash])
   const counts = navCounts(waiting)
   const keys = isMac ? '⌘K' : 'Ctrl K'
@@ -128,7 +166,7 @@ export function Sidebar({
           <Kbd keys={keys} />
         </button>
       )}
-      <nav className="sh-side-nav" aria-label="Views">
+      <nav ref={nav} className="sh-side-nav" aria-label="Views">
         {NAV.map((g, i) => (
           <div key={g.name} role="group" aria-label={g.name} className="sh-nav-group">
             {i > 0 && <div className="sh-nav-sep" aria-hidden="true" />}
@@ -178,7 +216,7 @@ export function Sidebar({
                   <Count count={n} tone={COUNT_TONE[it.key] ?? it.countTone ?? 'attention'} label={COUNT_LABEL[it.key]} />
                 </a>
                 {here && it.children && (
-                  <ul className="sh-nav-sub" data-component="NavSub" aria-label={`${it.label} pages`}>
+                  <ul ref={group} className="sh-nav-sub" data-component="NavSub" aria-label={`${it.label} pages`}>
                     {it.children.map((c) => {
                       const on = c.current(route)
                       return (

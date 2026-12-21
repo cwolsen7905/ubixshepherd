@@ -29,6 +29,16 @@ a:hover { text-decoration: underline; }
 /* The keys a tenant's settings set, on Settings, Tenant. */
 .sh-setting-keys { list-style: none; margin: var(--sh-s2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sh-s2) var(--sh-s4); font-size: var(--sh-t-small); }
 .sh-side-nav { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+/* A shadow at an edge while more of the list is past it, so a short window shows that the list scrolls
+   rather than that the footer covers it: the surface-coloured covers scroll with the content (local)
+   and hide each shadow once that end is reached. */
+.sh-side-nav {
+  background:
+    linear-gradient(var(--sh-surface) 40%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--sh-surface) 60%) bottom / 100% 24px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--sh-rule), transparent) top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--sh-rule), transparent) bottom / 100% 10px no-repeat scroll;
+}
 /* Footer order: Keep going toggle + .sh-keep-bar (colour follows toggle) / daily spend + .sh-meter / .sh-daemon line.
    Hovering .sh-daemon shows .sh-status-pop beside the sidebar; "Details →" opens the Status view. */
 .sh-keep-bar { height: 4px; background: var(--sh-sunk); border-radius: 2px; }
