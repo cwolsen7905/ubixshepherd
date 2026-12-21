@@ -3,8 +3,10 @@ package fold
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ubixsys/ubixshepherd/internal/git"
@@ -178,11 +180,23 @@ func SearchFiles(ctx context.Context, src FileSource, q SearchQuery) (FileSearch
 	if p != "" {
 		args = append(args, ":(literal)"+p)
 	}
-	b, over, err := git.OutputExit(ctx, src.Dir, maxSearchOut, 1, args...)
+	searchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	b, over, err := git.OutputExit(searchCtx, src.Dir, maxSearchOut, 1, args...)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(searchCtx.Err(), context.DeadlineExceeded) {
+			return FileSearch{}, refuse("search timed out")
+		}
 		return FileSearch{}, refuse("search failed: %v", err)
 	}
 	out := FileSearch{FileSource: src, Pattern: q.Pattern, Path: p, Hits: []SearchHit{}, More: over}
+	if over {
+		if i := bytes.LastIndexByte(b, '\n'); i >= 0 {
+			b = b[:i+1]
+		} else {
+			b = nil
+		}
+	}
 	prefix := src.Commit + ":"
 	for _, l := range strings.Split(string(b), "\n") {
 		rest, ok := strings.CutPrefix(l, prefix)
