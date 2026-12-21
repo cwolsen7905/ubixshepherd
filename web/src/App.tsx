@@ -7,9 +7,6 @@ import { BoardPage } from './pages/Board'
 import { ChatPage } from './pages/Chat'
 import { FilesPage } from './pages/Files'
 import { HistoryPage } from './pages/History'
-import { RulesPage } from './pages/Rules'
-import { ClassifiersPage } from './pages/Classifiers'
-import { GuardrailsPage } from './pages/Guardrails'
 import { InboxPage } from './pages/Inbox'
 import { NextPage } from './pages/Next'
 import { LanePage } from './pages/Lane'
@@ -24,7 +21,6 @@ import { RunsPage } from './pages/Runs'
 import { SettingsPage } from './pages/Settings'
 import { TimelinePage } from './pages/Timeline'
 import { UsagePage } from './pages/Usage'
-import { ReviewBotsPage } from './reviewbots'
 import { DaemonStatus } from './components/DaemonStatus'
 import { SignOut } from './auth/SignOut'
 import { RailSpend } from './shell/RailSpend'
@@ -164,18 +160,15 @@ export function App() {
         {route.page === 'unassigned' && <GroupPage key="unassigned" name={null} />}
         {route.page === 'runs' && <RunsPage range={route.range} agent={route.agent} lane={route.lane} />}
         {route.page === 'timeline' && <TimelinePage range={route.range} agent={route.agent} />}
-        {route.page === 'usage' && route.view === 'review-bots' && <ReviewBotsPage />}
-        {route.page === 'usage' && route.view !== 'review-bots' && <UsagePage range={route.range} from={route.from} to={route.to} />}
+        {route.page === 'usage' && <UsagePage range={route.range} from={route.from} to={route.to} />}
         {route.page === 'inbox' && <InboxPage kind={route.kind} />}
         {route.page === 'history' && <HistoryPage kind={route.kind} group={route.group} q={route.q} />}
         {route.page === 'files' && <FilesPage repo={route.repo} lane={route.lane} gitRef={route.ref} />}
-        {route.page === 'rules' && !route.view && <RulesPage />}
-        {route.page === 'rules' && route.view === 'classifiers' && <ClassifiersPage />}
-        {route.page === 'rules' && route.view === 'guardrails' && <GuardrailsPage />}
         {route.page === 'next' && <NextPage />}
         {route.page === 'artifacts' && <ArtifactsPage repo={route.repo} lane={route.lane} run={route.run} topic={route.topic} />}
         {route.page === 'chat' && <ChatPage />}
         {route.page === 'status' && <StatusPage />}
+        {/* One SettingsPage for every sub-page, Policy's included, so a staged draft survives moving between them. */}
         {route.page === 'settings' && <SettingsPage section={route.section} scope={route.scope} />}
         {route.page === 'lane' && <LanePage key={route.id} id={route.id} />}
         {route.page === 'log' && <LogPage key={route.run} run={route.run} />}

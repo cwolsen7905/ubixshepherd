@@ -114,24 +114,37 @@ function BotPanel({ bot, asOf }: { bot: ReviewBot; asOf: string }) {
 }
 
 /**
- * The review bots page: one tab per configured bot, a table of what it did in each project, and
+ * The review bots: one tab per configured bot, a table of what it did in each project, and
  * the merge requests that wait on the person. Read only; the bots are set in the configuration.
+ * `embedded` is the section on Settings' Review bots and merging page, under an h2; without it,
+ * a page of its own.
  */
-export function ReviewBotsPage() {
+export function ReviewBotsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { data, error, loading, reload } = useReviewBots()
   const [tab, setTab] = useState('')
   const bots = data?.bots ?? []
+  const actions = (
+    <div className="page-actions">
+      {data && bots.length > 0 && <span className="sh-bots-summary">{summary(bots)}</span>}
+      <Button size="small" onClick={() => reload(true)} disabled={loading}>
+        {loading ? 'Reading…' : 'Refresh'}
+      </Button>
+    </div>
+  )
+  const Wrap = embedded ? 'section' : 'div'
   return (
-    <div className="page sh-bots-page" data-component="ReviewBotsPage">
-      <header className="page-head">
-        <h1>Review bots</h1>
-        <div className="page-actions">
-          {data && bots.length > 0 && <span className="sh-bots-summary">{summary(bots)}</span>}
-          <Button size="small" onClick={() => reload(true)} disabled={loading}>
-            {loading ? 'Reading…' : 'Refresh'}
-          </Button>
+    <Wrap className={embedded ? 'sh-bots-page is-embedded' : 'page sh-bots-page'} data-component="ReviewBotsPage" {...(embedded ? { 'aria-label': 'Review bots' } : {})}>
+      {embedded ? (
+        <div className="sh-bots-head">
+          <h2>Review bots</h2>
+          {actions}
         </div>
-      </header>
+      ) : (
+        <header className="page-head">
+          <h1>Review bots</h1>
+          {actions}
+        </header>
+      )}
       {error && <ErrorState what="Review bots" error={error} onRetry={() => reload()} />}
       {loading && !data && !error && <LoadingRows />}
       {data && bots.length === 0 && (
@@ -156,6 +169,6 @@ export function ReviewBotsPage() {
           }))}
         />
       )}
-    </div>
+    </Wrap>
   )
 }

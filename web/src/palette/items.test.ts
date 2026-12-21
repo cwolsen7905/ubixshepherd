@@ -24,9 +24,11 @@ const snap = {
 const items = buildItems(snap, [{ id: 4, title: 'Billing rework', status: 'open' }])
 
 describe('palette pages', () => {
-  it('offers every nav view as a page, with its icon, including the two placeholders', () => {
+  it('offers every nav view as a page, with its icon, and the policy pages under Settings', () => {
     const pages = items.filter((i) => i.group === 'Pages')
-    expect(pages).toHaveLength(NAV.flatMap((g) => g.items).length)
+    expect(pages).toHaveLength(NAV.flatMap((g) => g.items).length + 4)
+    expect(pages.find((i) => i.label === 'Go to rules')).toMatchObject({ icon: 'rules', hint: 'Settings', target: { to: href.rules() } })
+    expect(pages.find((i) => i.label === 'Go to review bots and merging')).toMatchObject({ icon: 'reviewbots', target: { to: href.reviewbots() } })
     const classifiers = pages.find((i) => i.label === 'Go to classifiers')
     const guardrails = pages.find((i) => i.label === 'Go to guardrails')
     expect(classifiers).toMatchObject({ icon: 'classifiers', target: { to: href.classifiers() } })
