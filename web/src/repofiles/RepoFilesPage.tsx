@@ -259,7 +259,7 @@ function Browse({ t, worker, route, repo, header }: { t: RepoFilesTarget; worker
       {header(meta, actions, tabs)}
       <div className="sh-repo-body" role="tabpanel" {...pageTabPanel(view)}>
         <PathBar t={t}>
-          <SearchBox t={t} dir={view === 'files' && !isDir && !wantDir ? dirOf(t.path) : dirPath} />
+          <SearchBox t={t} dir={!isDir && !wantDir ? dirOf(t.path) : dirPath} />
         </PathBar>
         {view === 'files' && <CommitLine t={t} got={lastGot} worker={worker} />}
         {body}
