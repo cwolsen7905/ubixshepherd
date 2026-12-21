@@ -535,13 +535,7 @@ func (s *Server) routeWorker(ctx context.Context, origin, agent, pinned, lane st
 // primary worker for the repo, else the one that fetched it last, else the caller's own
 // (me), else the first. It is the one place the choice is made.
 func chooseWorker(fit []serving, cfg config.Config, origin string, me int64) (int, string) {
-	names := []string{origin, path.Base(origin)}
-	for _, w := range fit {
-		if w.repo != "" {
-			names = append(names, w.repo)
-		}
-	}
-	if primary := cfg.PrimaryWorker(names...); primary != "" {
+	if primary := primaryFor(fit, cfg, origin); primary != "" {
 		if i := slices.IndexFunc(fit, func(w serving) bool { return w.name == primary }); i >= 0 {
 			return i, "the tenant's primary worker for the repo"
 		}
@@ -569,6 +563,48 @@ func chooseWorker(fit []serving, cfg config.Config, origin string, me int64) (in
 	return 0, "an online worker in this tenant with the repo"
 }
 
+// primaryFor is the tenant's primary worker for the repo at origin, by any name the
+// workers holding it give it; "" for none.
+func primaryFor(ws []serving, cfg config.Config, origin string) string {
+	names := []string{origin, path.Base(origin)}
+	for _, w := range ws {
+		if w.repo != "" {
+			names = append(names, w.repo)
+		}
+	}
+	return cfg.PrimaryWorker(names...)
+}
+
+// withCandidates is a read's route: out (routeWorker's choice, never a second rule) with
+// the chosen worker's fetch time and every online holder of the repo, the chosen first.
+// A worker the caller chose, with no lane, is said to be theirs.
+func (s *Server) withCandidates(ctx context.Context, out api.WorkerRoute, chosen, lane string) (api.WorkerRoute, error) {
+	ws, err := s.servingWorkers(ctx, principalOf(ctx).tenant, out.Origin, "")
+	if err != nil {
+		return out, err
+	}
+	primary := primaryFor(ws, s.cfgFor(ctx), out.Origin)
+	slices.SortStableFunc(ws, func(a, b serving) int {
+		switch {
+		case a.name == out.Worker:
+			return -1
+		case b.name == out.Worker:
+			return 1
+		}
+		return b.fetched.Compare(a.fetched)
+	})
+	for _, w := range ws {
+		if w.name == out.Worker {
+			out.Fetched = w.fetched
+		}
+		out.Candidates = append(out.Candidates, api.ReadCandidate{Worker: w.name, Repo: w.repo, Fetched: w.fetched, Primary: w.name == primary})
+	}
+	if chosen != "" && lane == "" {
+		out.Why = "the worker you chose"
+	}
+	return out, nil
+}
+
 // clusterRoute is GET /v1/cluster/route?origin=&agent=&worker=&lane=: which worker serves
 // the repo for the caller (routeWorker). worker names the lane's own worker, when there
 // is a lane (or the one the caller chose); lane names the lane, whose worker the store
@@ -579,6 +615,9 @@ func (s *Server) clusterRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	out, err := s.routeWorker(r.Context(), q.Get("origin"), q.Get("agent"), q.Get("worker"), q.Get("lane"))
+	if err == nil && q.Get("for") == "read" {
+		out, err = s.withCandidates(r.Context(), out, q.Get("worker"), q.Get("lane"))
+	}
 	var nr errNoRoute
 	switch {
 	case errors.As(err, &nr):

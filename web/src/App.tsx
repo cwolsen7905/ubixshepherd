@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { boardItems, counts as boardCounts, dismissedCount } from './model/board'
 import { useKeys } from './hooks'
 import { go, href, useRoute } from './router'
@@ -29,6 +29,7 @@ import { DaemonStatus } from './components/DaemonStatus'
 import { SignOut } from './auth/SignOut'
 import { RailSpend } from './shell/RailSpend'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { LoadingRows } from './ui/LoadingRows'
 import { Help } from './components/Help'
 import { InspectorFrame } from './inspector/Inspector'
 import { CommandPalette, type PaletteHandle } from './palette/CommandPalette'
@@ -47,6 +48,9 @@ import type { NavKey } from './shell/nav'
 import { useChatLink } from './shell/chatLink'
 import { useAttentionChrome } from './shell/useAttentionChrome'
 import { readShowDismissed, writeShowDismissed } from './model/board'
+
+// The file pages load on their own with their markdown and highlighting libraries.
+const RepoFilesPage = lazy(() => import('./repofiles/RepoFilesPage'))
 
 export function App() {
   const route = useRoute()
@@ -179,6 +183,11 @@ export function App() {
         {route.page === 'worker' && <WorkerPage key={route.name} name={route.name} />}
         {route.page === 'worker-lane' && <WorkerLanePage key={`${route.worker}#${route.id}`} worker={route.worker} id={route.id} />}
         {route.page === 'worker-log' && <WorkerLogPage key={`${route.worker}#${route.run}`} worker={route.worker} run={route.run} />}
+        {route.page === 'repo-files' && (
+          <Suspense fallback={<LoadingRows />}>
+            <RepoFilesPage key={`${route.worker ?? ''}#${route.repo}#${route.workspace ?? ''}`} {...route} />
+          </Suspense>
+        )}
         {route.page === 'missing' && (
           <p className="empty">
             Nothing lives at <code>{route.path}</code>. <a href={href.board()}>Go to the board</a>.

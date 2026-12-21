@@ -40,7 +40,14 @@ export function WorkerOpenLane({ worker, repoId }: { worker: string; repoId: num
   if (!work.ready) return <p className="sh-worker-note">Reading {worker}</p>
   if (!found) return <p className="sh-worker-note">No repo {repoId} on {worker}, or it has not been read yet.</p>
   const anywhere = agentsFor(work, found.repo.remote ?? '')
-  return <OpenLaneForm key={`${worker}#${repoId}`} found={found} agents={anywhere.length ? anywhere : (workerOf(work, worker)?.info.agents ?? [])} />
+  return (
+    <>
+      <p className="sh-worker-note">
+        <a href={href.repoFiles({ repo: found.repo.name, worker })}>Read {found.repo.name}’s files on {worker}</a>
+      </p>
+      <OpenLaneForm key={`${worker}#${repoId}`} found={found} agents={anywhere.length ? anywhere : (workerOf(work, worker)?.info.agents ?? [])} />
+    </>
+  )
 }
 
 function OpenLaneForm({ found, agents }: { found: WorkerRepo; agents: string[] }) {

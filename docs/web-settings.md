@@ -17,7 +17,7 @@ opens General and lists the others under it while one is open.
 | Groups | `#/settings/groups` | Each group's fields and repos; add and delete a group ([Groups](#groups)) |
 | Repos | `#/settings/repos` | The defaults and each repo's profile, with how many keys each repo sets over the defaults; add a repo |
 | Agents | `#/settings/agents` | Each agent CLI with its model and today's lanes and spend, its sign-in ([Agent sign-ins](#agent-sign-ins)), and the agent defaults (model, permission mode and the rest), the desk and OpenCode |
-| Workers | `#/settings/workers` | Enrolment on a controller: add, revoke and remove a worker ([Workers](#workers)) |
+| Workers | `#/settings/workers` | Enrolment on a controller: add, revoke and remove a worker, and the primary worker repos are read from ([Workers](#workers)) |
 | Users | `#/settings/users` | Signed-in devices on a hosted daemon. Users, roles and second factors are managed with `shepherd user`; this page says so, as listing them here is not built yet |
 | Review bots and merging | `#/settings/merging` | Who merges each repo, and links to Review bots and Rules |
 
@@ -85,6 +85,11 @@ code once, with the whole `shepherd cluster join <address> <code>` command to ru
 machine and buttons to copy either. The address is `daemon.public.url`. Revoke and Remove
 ask first; Remove and Revoke are destructive buttons. On a daemon that is not a controller
 the page says so. See [cluster.md](cluster.md).
+
+Under **Reading repos**, **Primary worker** sets `cluster.primary_worker`: the worker a
+repo's files are read from first when it is online with the repo. It is staged, diffed and
+saved like any other setting, and on This tenant it is the tenant's own. A repo names its
+own on Repos (`primary_worker`). See [repo-files.md](repo-files.md#which-worker).
 
 ## Groups
 

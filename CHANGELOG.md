@@ -19,6 +19,24 @@ protocol) is listed under **Interface changes** in the release that makes it.
   Tenant lists the keys the tenant's settings set; Users says that people and roles are
   managed with `shepherd user`. The old `#/settings` and `#/settings?scope=` addresses open
   the matching page. See [docs/web-settings.md](docs/web-settings.md#the-pages).
+- **Read a repo's files in the web UI, with markdown rendered.** A repo's files have their
+  own page, `#/repos/<repo>/files/<path>` (and `#/workers/<name>/repos/...` for a worker's
+  repo), at the base branch, a ref or an open lane's HEAD. A directory lists its entries with
+  its readme rendered under them; a markdown file is rendered (tables, task lists,
+  highlighted code, links between files that stay in the viewer) with **View source**; other
+  text files are numbered and lightly highlighted; a binary or too large file says so with
+  its size. Everything from a repo passes DOMPurify, external links open with
+  `rel="noopener noreferrer"`, and remote images are never fetched. Reached from repo names
+  on Groups and a group's page, a lane's Files tab, a worker's lane and repo, and Files. The
+  new libraries (markdown-it, DOMPurify, highlight.js) load only with these pages. See
+  [docs/repo-files.md](docs/repo-files.md#web-ui).
+- **Read a repo's files from the right worker.** On a controller, a repo only workers hold
+  is read on the worker the cluster's route chooses (a lane's own worker, else the primary
+  worker, else the freshest copy). The page says where the content came from and when it
+  was fetched, and offers the other workers that hold it; Files and each worker's page link
+  to the files, and Settings, Workers sets `cluster.primary_worker`. Interface change:
+  `GET /v1/cluster/route?for=read` also answers `fetched` and `candidates`. See
+  [docs/repo-files.md](docs/repo-files.md#which-worker).
 - **Workers in the web UI.** A controller's sidebar has **Workers**: a row per worker
   with whether it is linked (or when it was last seen), its version, open lanes, runs
   going, items waiting on you and what it spent today, opening in the side panel. Each
@@ -30,7 +48,6 @@ protocol) is listed under **Interface changes** in the release that makes it.
   Interface changes: `GET /v1/cluster` gives each worker its `history` of links and drops
   (kept in the controller's memory, the newest 20), and a worker serves
   `GET /v1/agents/signin` over its link. See [docs/cluster.md](docs/cluster.md#in-the-web-ui).
-
 - **Read a repo's files.** `shepherd repo files <repo> [path]` lists a directory and
   `shepherd repo cat <repo> <path>` prints a file, read-only, from git at one commit: the
   repo's base branch as of its last fetch by default, `--ref` for a branch, tag or commit,

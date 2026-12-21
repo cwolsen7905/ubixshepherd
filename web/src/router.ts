@@ -76,8 +76,20 @@ type Page =
   /** A worker's lane and a worker's run, by the worker's own ids. */
   | { page: 'worker-lane'; worker: string; id: number }
   | { page: 'worker-log'; worker: string; run: number }
+  /** A repo's files, here or on a worker (docs/repo-files.md): a trailing "/" in `path` marks a directory. */
+  | ({ page: 'repo-files' } & RepoFilesTarget)
   | { page: 'kit' }
   | { page: 'missing'; path: string }
+
+/** Where the file pages read: the repo by name, a path in it, and the ref or lane to read at. */
+export interface RepoFilesTarget {
+  repo: string
+  path: string
+  ref?: string
+  lane?: string
+  workspace?: string
+  worker?: string
+}
 
 /** Every route can carry an open inspector item. */
 export type Route = Page & { open?: Open }
@@ -261,6 +273,17 @@ function parsePage(hash: string): Page {
   if (m && WORKER_NAME.test(m[1] as string) && Number(m[3]) > 0 && (m[2] === 'lanes') === !m[4]) {
     return m[2] === 'lanes' ? { page: 'worker-lane', worker: m[1] as string, id: Number(m[3]) } : { page: 'worker-log', worker: m[1] as string, run: Number(m[3]) }
   }
+  m = /^(?:\/workers\/([^/]+))?\/repos\/([^/]+)\/files(?:\/(.*))?$/.exec(path)
+  if (m && (m[1] === undefined || WORKER_NAME.test(m[1]))) {
+    try {
+      const repo = decodeURIComponent(m[2] as string)
+      const p = (m[3] ?? '').split('/').map(decodeURIComponent).join('/')
+      const opt = (k: string) => (q.get(k) ? { [k]: q.get(k) as string } : {})
+      return { page: 'repo-files', repo, path: p, ...opt('ref'), ...opt('lane'), ...opt('workspace'), ...(m[1] ? { worker: m[1] } : {}) }
+    } catch {
+      return { page: 'missing', path }
+    }
+  }
   if (path === '/kit' && import.meta.env.DEV) return { page: 'kit' }
   return { page: 'missing', path }
 }
@@ -331,6 +354,13 @@ export const href = {
   /** A worker's lane and run pages: the id is the worker's own. */
   workerLane: (worker: string, id: number) => `#/workers/${worker}/lanes/${id}`,
   workerLog: (worker: string, run: number) => `#/workers/${worker}/runs/${run}/log`,
+  /** A repo's files: `#/repos/<repo>/files/<path>`, or under `#/workers/<name>` for a worker's repo. */
+  repoFiles: (t: Omit<RepoFilesTarget, 'path'> & { path?: string }) => {
+    const q = new URLSearchParams()
+    for (const k of ['ref', 'lane', 'workspace'] as const) if (t[k]) q.set(k, t[k] as string)
+    const p = (t.path ?? '').split('/').map(encodeURIComponent).join('/')
+    return `#${t.worker ? `/workers/${t.worker}` : ''}/repos/${encodeURIComponent(t.repo)}/files/${p}${q.size ? `?${q}` : ''}`
+  },
 }
 
 function subscribe(fn: () => void) {
