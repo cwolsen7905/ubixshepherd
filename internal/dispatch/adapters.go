@@ -630,7 +630,11 @@ func Brief(task, lane, repo, branch, base, worktree string, scope []string, gate
 	fmt.Fprintf(&b, "Work only inside this directory: %s (branch %s, cut from %s).\n", worktree, branch, base)
 	fmt.Fprintf(&b, "Your scope, the only paths you may change: %s. Changes outside it are refused.\n", strings.Join(scope, ", "))
 	if gate != "" {
-		fmt.Fprintf(&b, "Before committing, run the repo's gate, `%s`, and make it pass.\n", gate)
+		fmt.Fprintf(&b, "Before committing, run the repo's gate, `%s`, and make it pass.", gate)
+		if tools {
+			b.WriteString(" If your shell refuses the command, call the gate tool instead: it runs the same gate for you.")
+		}
+		b.WriteString("\n")
 	}
 	switch may.Push {
 	case config.Agent:
@@ -672,7 +676,7 @@ func Brief(task, lane, repo, branch, base, worktree string, scope []string, gate
 		b.WriteString(`You have Shepherd's tools. Use them instead of guessing or stopping silently:
 - ask_human: anything that is the person's call (money or pricing, published or user-facing text, deleting or overwriting data, anything in production, a change to scope or design with no clear default). Give options and your recommendation, then end your turn: you will be continued with the answer. Write the question as markdown: a one-line summary first, then short sections or bullets; keep each option to a short phrase.
 - ask_shepherd: you need another lane (an answer from it, a change outside your scope, a review). Then end your turn: you will be continued with the reply.
-- gate: after you commit and before you push, run your lane's gate on your head commit; a push is refused without a pass for it. It takes no arguments and acts only on your own lane. Call it again after any new commit.
+- gate: after you commit and before you push, run your lane's gate on your head commit; a push is refused without a pass for it. It takes no arguments and acts only on your own lane, and it runs the gate itself, so it works when your shell may not run the gate's command. Call it again after any new commit.
 - report: say progress, done (with what you did and how you checked it) or blocked (and why).
 - artifact: a plan, design note or report the person should read. Write it in your worktree and declare it with intent commit, keep or scratch; ask_human also takes an artifacts list of files to read with the question. A file the person should read but that does not belong in the repo goes in .shepherd/artifacts/ in your worktree: git ignores it there, so write it there and declare it with intent keep.
 Everything else, keep working without asking.
