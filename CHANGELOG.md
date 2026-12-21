@@ -383,6 +383,10 @@ protocol) is listed under **Interface changes** in the release that makes it.
   base) says so and names the lane to close. The desk is told to read the files and lines a
   document cites before opening lanes from it, scope each lane to those files plus their
   tests, and say the scope it chose. See [docs/desk.md](docs/desk.md#scoping-a-lane-from-a-document).
+- An OpenCode lane can run a gate that chains commands. OpenCode judges each part of a
+  command split at `&&`, `||` and `;`, so a gate such as `make lint && make test` was always
+  refused; each part is now allowed exactly as written, as well as the whole. A brief with
+  Shepherd's tools says that the gate tool runs the gate when the shell refuses it.
 - `shepherd init` in a folder with no git repo below it says how to give Shepherd one:
   clone a repo there, run init in the folder that holds your repos, or `shepherd repo add`
   once a workspace exists.

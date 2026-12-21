@@ -407,6 +407,50 @@ var openCodeGlabDeny = []string{"glab api*-X*", "glab api*--method*", "glab api*
 	// Dot segments and percent-encoding could walk out of the allowed endpoints.
 	"glab api*..*", "glab api*%*"}
 
+// gateParts splits a gate command where OpenCode splits a shell command before judging
+// it: at `&&`, `||` and `;` outside quotes. Each part is trimmed; empty parts are dropped.
+func gateParts(gate string) []string {
+	var parts []string
+	var cur strings.Builder
+	var quote rune
+	cut := func() {
+		if p := strings.TrimSpace(cur.String()); p != "" {
+			parts = append(parts, p)
+		}
+		cur.Reset()
+	}
+	rs := []rune(gate)
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' && i+1 < len(rs) {
+				cur.WriteRune(c)
+				i++
+				c = rs[i]
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\' && i+1 < len(rs):
+			cur.WriteRune(c)
+			i++
+			c = rs[i]
+		case c == '\'' || c == '"':
+			quote = c
+		case c == ';':
+			cut()
+			continue
+		case (c == '&' || c == '|') && i+1 < len(rs) && rs[i+1] == c:
+			cut()
+			i++
+			continue
+		}
+		cur.WriteRune(c)
+	}
+	cut()
+	return parts
+}
+
 // openCodeConfig is the run's opencode.json. The permissions are the evaluated set for
 // mechanical edits: files may be edited, shell commands are denied except the repo's
 // build and test tools (npm included), reading git state and committing, and everything that reaches
@@ -416,9 +460,14 @@ func openCodeConfig(o Opts, s config.OpenCode) string {
 	allow := []string{"go test*", "go build*", "go vet*", "gofmt*", "git diff*", "git status*",
 		"git log*", "git show*", "git add*", "git commit*", "ls*", "cat *", "git fetch*", "git rebase origin/*", "git merge-base*", "git rev-parse*", "npm *"}
 	// The gate is allowed as written, with no trailing wildcard: it is the whole command, and
-	// a prefix rule would also allow `make check build` or `make checkfoo`.
+	// a prefix rule would also allow `make check build` or `make checkfoo`. OpenCode splits a
+	// shell command on `&&`, `||` and `;` and judges each part, so a chained gate also allows
+	// each of its parts, each as written and exact.
 	if g := strings.TrimSpace(o.Gate); g != "" {
 		allow = append(allow, g)
+		if parts := gateParts(g); len(parts) > 1 {
+			allow = append(allow, parts...)
+		}
 	}
 	// The repo's own additions (agent.opencode.allow) sit with the built-in allows, before
 	// the glab denies below, so a deny still wins over them.
@@ -587,7 +636,8 @@ func openCodeHosted(model string) bool {
 const openCodeToolsNote = "Make one tool call at a time through the tool interface, never write a tool call out as text. " +
 	"Shepherd's tools are named shepherd_ask_human, shepherd_ask_shepherd, shepherd_report and shepherd_gate. " +
 	"Commit with `git add` then `git commit`. On a large task, commit as you go in small commits: a run that runs out of context loses uncommitted work. " +
-	"Before you push, call shepherd_gate after your last commit: your shell may not run `shepherd`, and a push is refused without a passing gate for that commit."
+	"Before you push, call shepherd_gate after your last commit: your shell may not run `shepherd`, and a push is refused without a passing gate for that commit. " +
+	"If your shell refuses the gate's command, do not stop: call shepherd_gate, which runs the gate for you and reports its output."
 
 // openCodeLocalNote is the small-model limits: a local model keeps to small
 // mechanical edits and does not write tests.
