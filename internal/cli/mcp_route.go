@@ -39,6 +39,8 @@ var toolRoutes = map[string]toolRoute{
 	"lane_open":       {repo: "repo"},
 	"lane_close":      {repo: "repo", lane: "name"},
 	"lane_ship":       {repo: "repo", lane: "name"},
+	"lane_widen":      {repo: "repo", lane: "name"},
+	"lane_narrow":     {repo: "repo", lane: "name"},
 	"lane_run":        {repo: "repo", lane: "lane"},
 	"lane_diff":       {repo: "repo", lane: "name", read: true},
 	"repo_files":      {repo: "repo", lane: "lane", read: true},

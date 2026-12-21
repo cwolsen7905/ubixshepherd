@@ -622,6 +622,16 @@ type WidenLane struct {
 	Decision int64    `json:"decision"`
 }
 
+// PathLaneNarrow is the desk's way to shrink an open lane's own scope.
+func PathLaneNarrow(id int64) string { return fmt.Sprintf("%s/%d/narrow", PathLanes, id) }
+
+// NarrowLane is the body of POST /v1/lanes/{id}/narrow: globs of the scope to drop, and
+// globs inside the scope as it was to hold in their place. It never takes new ground.
+type NarrowLane struct {
+	Drop []string `json:"drop,omitempty"`
+	To   []string `json:"to,omitempty"`
+}
+
 // CloseLane is the body of POST /v1/lanes/{id}/close.
 type CloseLane struct {
 	Force bool `json:"force"`

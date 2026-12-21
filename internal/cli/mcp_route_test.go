@@ -92,6 +92,10 @@ func (f *fakeController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body = []api.LaneView{{Lane: store.Lane{ID: 3, RepoID: 7, Name: "feat-x", State: store.LaneOpen}, Repo: "app"}}
 		case "act/lanes":
 			body = fold.Opened{Lane: store.Lane{ID: 4, RepoID: 7, Name: "review", Branch: "review", Base: "main", Worktree: "/w/ws/app-worktrees/review", Scope: []string{"docs/**"}}}
+		case "act/lanes/3/narrow":
+			body = store.Lane{ID: 3, RepoID: 7, Name: "feat-x", State: store.LaneOpen, Scope: []string{"src/a/**"}}
+		case "act/lanes/3/widen":
+			body = store.Lane{ID: 3, RepoID: 7, Name: "feat-x", State: store.LaneOpen, Scope: []string{"src/**", "tests/**"}}
 		case "act/runs":
 			body = api.RunView{Run: store.Run{ID: 9, Agent: "claude"}, Lane: "feat-x", Repo: "app"}
 		case "read/runs/9":
@@ -271,5 +275,41 @@ func TestRoutedToolsTakeWorker(t *testing.T) {
 		if !seen[name] {
 			t.Errorf("toolRoutes names %s, which is no tool", name)
 		}
+	}
+}
+
+// On a controller, the desk's lane_narrow and lane_widen go to the lane's own worker, with
+// the worker's lane id, and the answer names the worker; the controller rescopes nothing
+// of its own.
+func TestDeskScopeToolsGoToTheLaneWorker(t *testing.T) {
+	f := &fakeController{t: t, role: api.RoleController, holders: []string{"home", "work"}}
+	env := deskOn(t, f)
+	text, isErr := deskTool(t, env, "lane_narrow", map[string]any{"repo": "app", "name": "feat-x", "drop": []any{"src/**"}, "to": []any{"src/a/**"}, "worker": "work"})
+	if isErr || !strings.Contains(text, "on worker work") || !strings.Contains(text, "lane feat-x scope narrowed: src/a/**") {
+		t.Fatalf("lane_narrow on a controller: %v %s", isErr, text)
+	}
+	var narrow api.NarrowLane
+	json.Unmarshal([]byte(f.bodies["POST "+api.PathClusterWorkers+"/work/act/lanes/3/narrow"]), &narrow)
+	if strings.Join(narrow.Drop, ",") != "src/**" || strings.Join(narrow.To, ",") != "src/a/**" {
+		t.Fatalf("the narrow did not reach the worker's lane: %+v (%v)", narrow, f.calls)
+	}
+	text, isErr = deskTool(t, env, "lane_widen", map[string]any{"repo": "app", "name": "feat-x", "add": []any{"tests/**"}, "decision": float64(5)})
+	if isErr || !strings.Contains(text, "on worker home") || !strings.Contains(text, "lane feat-x scope: src/**, tests/**") {
+		t.Fatalf("lane_widen on a controller: %v %s", isErr, text)
+	}
+	var widen api.WidenLane
+	json.Unmarshal([]byte(f.bodies["POST "+api.PathClusterWorkers+"/home/act/lanes/3/widen"]), &widen)
+	if strings.Join(widen.Add, ",") != "tests/**" || widen.Decision != 5 {
+		t.Fatalf("the widen did not reach the worker's lane: %+v (%v)", widen, f.calls)
+	}
+	if routes := f.took("GET " + api.PathClusterRoute); len(routes) != 2 || !strings.Contains(routes[0], "lane=feat-x") || !strings.Contains(routes[1], "lane=feat-x") {
+		t.Fatalf("the scope tools did not route by their lane: %v", routes)
+	}
+	if own := f.took("POST " + api.PathLanes); len(own) != 0 {
+		t.Fatalf("the controller was asked to rescope itself: %v", own)
+	}
+	// An unstored lane is never guessed at: an action needs the lane's own worker.
+	if text, isErr := deskTool(t, env, "lane_narrow", map[string]any{"repo": "app", "name": "unstored", "drop": []any{"x"}}); !isErr || !strings.Contains(text, "no worker in this tenant has lane unstored") {
+		t.Fatalf("lane_narrow of an unstored lane: %v %s", isErr, text)
 	}
 }

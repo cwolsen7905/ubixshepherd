@@ -167,3 +167,45 @@ func (s *Server) wireAutoWiden() {
 		s.Runner.Rescope = s.Fold.Rescope
 	}
 }
+
+// narrowLane shrinks an open lane's own scope: drop globs it holds, and hold globs inside
+// the scope as it was in their place (Fold.Narrow, under the repo's lock). It never takes new ground, so it is
+// the desk's to do in any turn, on this daemon or on a worker through its link; widening
+// stays widenLane's, on the person's decision.
+func (s *Server) narrowLane(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var req api.NarrowLane
+	if !decode(w, r, &req) {
+		return
+	}
+	if len(req.Drop) == 0 && len(req.To) == 0 {
+		writeError(w, http.StatusBadRequest, errors.New("give drop, to, or both"))
+		return
+	}
+	ctx := r.Context()
+	if _, err := s.db(ctx).Lane(ctx, id); err != nil {
+		s.fail(w, err)
+		return
+	}
+	lane, changed, err := s.Fold.Narrow(ctx, id, req.Drop, req.To)
+	if err != nil {
+		s.foldError(w, err)
+		return
+	}
+	if !changed {
+		writeJSON(w, http.StatusOK, lane)
+		return
+	}
+	by := "person"
+	if principalOf(ctx).actor() == crook.ActorDesk {
+		by = "desk"
+	}
+	s.Log.Info("lane scope narrowed", "lane", lane.Name, "drop", req.Drop, "to", req.To, "by", by, "client", clientName(r))
+	s.db(ctx).AddFeed(ctx, store.FeedLaneOpened, fmt.Sprintf("lane %s scope narrowed by %s; scope is now %s", lane.Name, by, strings.Join(lane.Scope, ", ")), lane.ID)
+	s.refreshView(lane.RepoID)
+	writeJSON(w, http.StatusOK, lane)
+}

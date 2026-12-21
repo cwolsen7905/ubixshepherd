@@ -207,7 +207,8 @@ deploy-hosted:
 # Every MR here is opened under the maintainer's account, so a username listed in
 # MERGE_APPROVAL_OWNERS may sign off on their own MR, and the job log records it. With the
 # variable unset, only a sign-off from someone other than the author counts.
-# APPROVAL_CHECK_TOKEN: project access token, Reporter role, read_api scope. Masked but
+# KELPIE_GITLAB_TOKEN (the group's Kelpie token, Reporter role, api scope) is read first,
+# then APPROVAL_CHECK_TOKEN (project access token, Reporter role, read_api scope). Masked but
 # NOT protected: MR branches are unprotected, so a protected variable would never reach
 # this job, and without it the job fails.
 require-approval:

@@ -103,6 +103,50 @@ func TestRepoFilesEndpoints(t *testing.T) {
 	}
 }
 
+// The history reads: the commits that touched a path, the last commit of each entry of a
+// directory, and the refs, with the files reads' checks.
+func TestRepoHistoryEndpoints(t *testing.T) {
+	s, ts := newServer(t)
+	_, repo := checksRepo(t, s)
+	get := func(suffix string, q api.FilesQuery) (int, string) {
+		return filesGet(t, ts, s.Token, "", api.PathRepoFiles(repo.ID, suffix, q))
+	}
+	code, raw := get(api.RepoCommitsSuffix, api.FilesQuery{Path: "src/impl.go", Max: 1})
+	var h fold.FileHistory
+	json.Unmarshal([]byte(raw), &h)
+	if code != 200 || h.Ref != "origin/main" || len(h.Commits) != 1 || h.Commits[0].Subject == "" || h.Path != "src/impl.go" {
+		t.Fatalf("commits: %d %s", code, raw)
+	}
+	code, raw = get(api.RepoLastCommitsSuffix, api.FilesQuery{})
+	var d fold.DirCommits
+	json.Unmarshal([]byte(raw), &d)
+	if code != 200 || d.Entries["src"].Commit != h.Commits[0].Commit || d.Partial {
+		t.Fatalf("last commits: %d %s", code, raw)
+	}
+	code, raw = get(api.RepoRefsSuffix, api.FilesQuery{})
+	var refs fold.RefList
+	json.Unmarshal([]byte(raw), &refs)
+	if code != 200 || len(refs.Remote) == 0 || refs.Remote[0].Name != "origin/main" || refs.Commit != h.Commit {
+		t.Fatalf("refs: %d %s", code, raw)
+	}
+	for _, c := range []struct {
+		path string
+		want int
+	}{
+		{api.PathRepoFiles(repo.ID, api.RepoCommitsSuffix, api.FilesQuery{Path: "../x"}), http.StatusBadRequest},
+		{api.PathRepoFiles(repo.ID, api.RepoCommitsSuffix, api.FilesQuery{Path: "missing.go"}), http.StatusNotFound},
+		{fmt.Sprintf("%s/%d/commits?max=x", api.PathRepos, repo.ID), http.StatusBadRequest},
+		{api.PathRepoFiles(repo.ID, api.RepoLastCommitsSuffix, api.FilesQuery{Path: "src/impl.go"}), http.StatusBadRequest},
+		{api.PathRepoFiles(repo.ID, api.RepoLastCommitsSuffix, api.FilesQuery{Ref: "nope"}), http.StatusNotFound},
+		{api.PathRepoFiles(repo.ID, api.RepoRefsSuffix, api.FilesQuery{Ref: "a..b"}), http.StatusBadRequest},
+		{api.PathRepoFiles(9999, api.RepoRefsSuffix, api.FilesQuery{}), http.StatusNotFound},
+	} {
+		if code, raw := filesGet(t, ts, s.Token, "", c.path); code != c.want {
+			t.Errorf("%s: %d, want %d: %s", c.path, code, c.want, raw)
+		}
+	}
+}
+
 // Another tenant's repo, and its lane, answer as ones that do not exist, though the repo
 // is real and holds the file asked for.
 func TestRepoFilesStayInTheirTenant(t *testing.T) {
@@ -123,9 +167,9 @@ func TestRepoFilesStayInTheirTenant(t *testing.T) {
 		t.Fatalf("its own tenant: %d %s", code, body)
 	}
 	const none = 987654
-	for _, suffix := range []string{api.RepoFilesSuffix, api.RepoFileSuffix} {
+	for _, suffix := range []string{api.RepoFilesSuffix, api.RepoFileSuffix, api.RepoCommitsSuffix, api.RepoLastCommitsSuffix, api.RepoRefsSuffix} {
 		q := api.FilesQuery{Path: "src/impl.go"}
-		if suffix == api.RepoFilesSuffix {
+		if suffix == api.RepoFilesSuffix || suffix == api.RepoLastCommitsSuffix {
 			q.Path = "src"
 		}
 		c1, a1 := filesGet(t, ts, s.Token, "other", api.PathRepoFiles(repo.ID, suffix, q))
@@ -156,6 +200,9 @@ func TestRepoFilesThroughTheLink(t *testing.T) {
 	for _, p := range []string{
 		api.PathRepoFiles(m.repo, api.RepoFilesSuffix, api.FilesQuery{}),
 		api.PathRepoFiles(m.repo, api.RepoFileSuffix, api.FilesQuery{Path: "README.md"}),
+		api.PathRepoFiles(m.repo, api.RepoCommitsSuffix, api.FilesQuery{Path: "README.md"}),
+		api.PathRepoFiles(m.repo, api.RepoLastCommitsSuffix, api.FilesQuery{}),
+		api.PathRepoFiles(m.repo, api.RepoRefsSuffix, api.FilesQuery{}),
 	} {
 		code, got, raw := h.read("", "work", p)
 		wantCode, want := m.own(p)

@@ -371,7 +371,7 @@ func TestLinkCallListIsReadOnlyRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(linkCallPaths[api.CapAct]) != 8 {
+	if len(linkCallPaths[api.CapAct]) != 10 {
 		t.Fatalf("the act list grew: %v", linkCallPaths[api.CapAct])
 	}
 	p := principal{Role: RoleLinkCall, tenant: store.DefaultTenantID, tenantSlug: "default", role: linkCallRole}

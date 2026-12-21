@@ -190,7 +190,10 @@ suite() {
     run badjson MERGE_APPROVAL_OWNERS=alice; fails "a reply that is not JSON fails closed"
     run badshape MERGE_APPROVAL_OWNERS=alice; fails "JSON of the wrong shape fails closed"
     run owner-approved MERGE_APPROVAL_OWNERS=alice APPROVAL_CHECK_TOKEN=; fails "a missing token fails closed"
-    says "a missing token is explained" "APPROVAL_CHECK_TOKEN is not set"
+    says "a missing token is explained" "nor APPROVAL_CHECK_TOKEN is set"
+    run owner-approved MERGE_APPROVAL_OWNERS=alice APPROVAL_CHECK_TOKEN= KELPIE_GITLAB_TOKEN="$TOKEN"; passes "KELPIE_GITLAB_TOKEN alone is enough"
+    run owner-approved MERGE_APPROVAL_OWNERS=alice APPROVAL_CHECK_TOKEN="$TOKEN" KELPIE_GITLAB_TOKEN=wrong-token; fails "KELPIE_GITLAB_TOKEN is used first"
+    says "401 names the token that was used" "KELPIE_GITLAB_TOKEN is wrong"
     run owner-approved MERGE_APPROVAL_OWNERS=alice CI_MERGE_REQUEST_IID=; fails "outside an MR pipeline it fails closed"
     run owner-approved MERGE_APPROVAL_OWNERS=alice CI_API_V4_URL=http://127.0.0.1:1/api/v4; fails "an unreachable API fails closed"
     case "$ALL" in *"$TOKEN"*) check "the token never appears in the output" bad ;; *) check "the token never appears in the output" ok ;; esac

@@ -20,6 +20,12 @@ protocol) is listed under **Interface changes** in the release that makes it.
   asked, answered (with the person's words) or skipped is a line in the feed, so History's
   Answers lists desk questions beside decisions. See
   [docs/desk-questions.md](docs/desk-questions.md#never-lost-shepherd-records-what-the-desk-forgot).
+- **A repo's history and refs for its file reads.** Three new read-only routes, served
+  through a worker's link like the other file reads: `GET /v1/repos/{id}/commits` (the
+  commits that touched a path), `GET /v1/repos/{id}/last-commits` (the last commit of each
+  entry of a directory, in one bounded walk of the history, cached by commit) and
+  `GET /v1/repos/{id}/refs` (branches on origin, local branches and tags). A worker of an
+  older version answers them 403. See [docs/repo-files.md](docs/repo-files.md#api).
 - **Settings as sub-pages.** The web UI's Settings is split into General, Tenant, Groups,
   Repos, Agents, Workers, Users, and Review bots and merging, each at its own address
   (`#/settings/<page>`), listed under Settings in the sidebar while one is open. Every page
@@ -349,6 +355,8 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Changed
 
+- CI: `require-approval` reads the group's `KELPIE_GITLAB_TOKEN` first and falls back to `APPROVAL_CHECK_TOKEN`, so one group variable serves Kelpie and the approval check; the 401 message names whichever token was used.
+
 - **Projects are now groups.** A Shepherd project (a named set of repos with a brief, a
   budget and intake rules) is a **group**: GitLab calls every repo a project, so the old
   name confused people. A group need not match a group on the forge. Config `groups:`
@@ -383,6 +391,15 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ### Fixed
 
+- The front desk can fix a lane's scope on a worker. `lane_widen` and `lane_narrow` go to
+  the lane's own worker on a controller, and a worker serves them as link actions, in the
+  caller's tenant, with the same checks as on its own desk (widening still needs a turn the
+  person started and their answered decision). `lane_narrow` now works from the desk at all:
+  it calls a new narrow route instead of the operator's rescope. A widen refused by a lane
+  that may be finished (its merge request recorded as merged, or a commit made on its
+  branch already in its base) says so and names the lane to close. The desk is told to read the files and lines a
+  document cites before opening lanes from it, scope each lane to those files plus their
+  tests, and say the scope it chose. See [docs/desk.md](docs/desk.md#scoping-a-lane-from-a-document).
 - An OpenCode lane can run a gate that chains commands. OpenCode judges each part of a
   command split at `&&`, `||` and `;`, so a gate such as `make lint && make test` was always
   refused; each part is now allowed exactly as written, as well as the whole. A brief with
@@ -452,6 +469,9 @@ protocol) is listed under **Interface changes** in the release that makes it.
   `question_open`; a question carries `options`, `recommendation`, `answer` and `auto`.
   `shepherd question list` names each question `Q<id>` and lists its options and answer.
   The feed has two new kinds and events, `question_asked` and `question_answered`.
+- HTTP `POST /v1/lanes/{id}/narrow` (body `drop`, `to`) shrinks a lane's own scope; it is
+  open to the desk, and `shepherd lane narrow` calls it. A worker serves it and
+  `POST /v1/lanes/{id}/widen` as link actions.
 - Groups: config `groups:` replaces `projects:`, which is still read for one release with a
   warning naming `groups:`; setting both is an error. A tenant's settings take `groups`
   likewise, and an op on `projects.*` writes `groups.*`. `brief_source` with no `path`
