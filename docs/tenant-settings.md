@@ -6,7 +6,7 @@ A tenant's own settings live in the daemon's store, not only in a machine's
 | Section | What it holds |
 | --- | --- |
 | `defaults`, `repos` | Repo profiles: base branch, gate, autonomy, `agent.permission_mode`, models, briefs |
-| `projects` | Projects: their repos, brief, budget and intake |
+| `groups` | Groups: their repos, brief, budget and intake (`projects`, the old name, is read as `groups` and renamed when the daemon starts) |
 | `models` | The model policy by agent |
 | `keep_going` | Keep-going's limits |
 | `desk` | The front desk's model, wake mode, rotation and budget |
@@ -69,7 +69,7 @@ shepherd settings import ~/.shepherd/config.yaml             # write it
 The file is read on the machine running the command and sent to the daemon, which says
 what it writes before writing anything:
 
-- one entry per repo profile, project and agent's model policy the file names, each
+- one entry per repo profile, group and agent's model policy the file names, each
   replacing the tenant's entry of the same name whole and leaving the others;
 - one per other section (`defaults`, `keep_going`, `desk`), replacing it whole;
 - `daemon.budget` and `daemon.budget_cap`, and nothing else of `daemon`.
@@ -95,7 +95,7 @@ or the operator token's; the front desk and agents are refused every one of thes
 A controller holds no checkouts: its workers run the agents. When the tenant keeps
 settings in the controller's store, every action the controller sends a worker carries the
 tenant's repo profiles: its defaults, and the profile of each of the worker's repos that the
-tenant names. A profile names a repo as a project member does: it matches a worker's repo
+tenant names. A profile names a repo as a group member does: it matches a worker's repo
 by normalised origin, through a controller repo of that name with a remote or a name
 written as a remote (`gitlab.example.com/group/app`), and otherwise by the name the worker
 gives the repo. The worker runs on them capped by its own config, so a controller can lower

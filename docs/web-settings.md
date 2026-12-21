@@ -2,7 +2,7 @@
 
 The **Settings** tab of the web UI (`shepherd web`) reads and edits Shepherd's
 `config.yaml`: the daemon, the front desk, chat, OpenCode, the defaults, each repo's profile
-and each project's budget. It is the same file the CLI and a text editor use. It can also
+and each group's budget. It is the same file the CLI and a text editor use. It can also
 edit the tenant's own settings in the store (see [This tenant](#this-tenant)).
 
 ## What it does
@@ -60,28 +60,29 @@ code once, with the whole `shepherd cluster join <address> <code>` command to ru
 machine and buttons to copy either. The address is `daemon.public.url`. Revoke and Remove
 ask first. See [cluster.md](cluster.md).
 
-## Projects
+## Groups
 
-Projects live under `projects:` in `config.yaml`. Settings edits them in the same
-preview, save and etag flow as everything else; nothing is written until the diff is
-reviewed and saved.
+Groups live under `groups:` in `config.yaml` (`projects:`, the old key, is still read for
+one release, and the first save from Settings renames it). Settings edits them in the
+same preview, save and etag flow as everything else; nothing is written until the diff
+is reviewed and saved.
 
-- **Add a project.** The *add a project* box in the sidebar, beside *add a repo*, takes a
-  name (letters, digits, dots, dashes and underscores) and starts the project with an
+- **Add a group.** The *add a group* box in the sidebar, beside *add a repo*, takes a
+  name (letters, digits, dots, dashes and underscores) and starts the group with an
   empty `repos` list, so it is written even before it has a repo. Its other fields
-  (budget, brief age, caches, intake rules) are the project's page of the form.
-  The **New project** button on the Projects page opens Settings with that box ready.
-- **Repos.** A project's repos are a checklist over every configured repo. Each repo says
-  which project it is in now. A repo is in at most one project, so ticking one that
-  another project holds moves it: the draft changes both projects' `repos` lists, and the
-  review shows both as one diff. Unticking leaves the repo in no project, where the
-  Board lists it as Unassigned.
-- **Delete a project.** *Delete project…* on its page asks first, naming the repos that
-  become Unassigned and warning that its budget, caches and intake rules go with it.
+  (budget, brief age, caches, intake rules) are the group's page of the form.
+  The **New group** button on the Groups page opens Settings with that box ready.
+- **Repos.** A group's repos are a checklist over every configured repo. Each repo says
+  which group it is in now. A repo is in at most one group, so ticking one that
+  another group holds moves it: the draft changes both groups' `repos` lists, and the
+  review shows both as one diff. Unticking leaves the repo in no group, where the
+  Board lists it as Ungrouped.
+- **Delete a group.** *Delete group…* on its page asks first, naming the repos that
+  become Ungrouped and warning that its budget, caches and intake rules go with it.
   Confirming only adds the removal to the draft; the review and save make it real. A rule
-  in another project that names the deleted one as `from` fails validation, so the save
+  in another group that names the deleted one as `from` fails validation, so the save
   is refused with that message until the rule is changed.
-- **Edit** on a project's page (`#/projects/<name>`) opens `?scope=project:<name>`.
+- **Edit** on a group's page (`#/groups/<name>`) opens `?scope=group:<name>`.
 
 A session that cannot save sees none of the add or delete controls, as for repos, but the
 repo checklist still previews.
@@ -129,7 +130,7 @@ All under `/v1/config`; types in `internal/api/config.go`.
 
 | Request | Answer |
 |---|---|
-| `GET /v1/config` | `ConfigDoc`: `etag`, the file as written (`raw`), the config it gives (`effective`), `defaults` and `repos` each as `{raw, effective, overridden}`, `projects`, `can_write`, and `sections` (the form's field description) |
+| `GET /v1/config` | `ConfigDoc`: `etag`, the file as written (`raw`), the config it gives (`effective`), `defaults` and `repos` each as `{raw, effective, overridden}`, `groups` (also as `projects` for one release), `can_write`, and `sections` (the form's field description) |
 | `POST /v1/config/preview` | `ConfigPreview`: the diff and any `risky` changes; nothing is written |
 | `PUT /v1/config` | `ConfigSaved`, or a refusal below |
 
@@ -150,7 +151,7 @@ check as at daemon start, unknown keys included) before anything is written.
 The form is built from `sections` in `GET /v1/config`. Each section's fields come from
 the `yaml` tags of the structs in `internal/config` by reflection (`configSections` in
 `internal/daemon/configfields.go`), so a field added to `Profile`, `Daemon`, `Desk`,
-`Chat`, `OpenCode` or `Project` appears as a plain input of the right kind (string, number,
+`Chat`, `OpenCode` or `Group` appears as a plain input of the right kind (string, number,
 bool, list, map, or JSON for a structured value) with no change to the web code. To give
 it a label, help text, a closed set of choices, a group or a `power` mark, add an entry
 to the matching table in `configfields.go`. The standards fields (`standards`,
@@ -167,7 +168,7 @@ same etag, preview and save shape from `internal/configedit` for them.
 ## What is not here yet
 
 - Restoring a backup from the UI (the files are beside `config.yaml`).
-- Creating a project or editing its intake rules and caches field by field: they show
+- Creating a group or editing its intake rules and caches field by field: they show
   as JSON.
 - A hint from `internal/config` for choices and help (struct tags or an exported table)
   would replace the tables in `configfields.go`.

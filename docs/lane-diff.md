@@ -66,7 +66,7 @@ The badge has four states and never claims more than it knows:
 | stale | the last record is for an earlier SHA: commits since the gate ran |
 | not run | no record; for a `push: human` repo this is the normal state |
 
-The badge is on `LaneView.gate` (the lane list and a project's open lanes) and on
+The badge is on `LaneView.gate` (the lane list and a group's open lanes) and on
 `LaneDiff.gate` (against the lane's HEAD), so a diff read and the board agree. The
 standards checks and the commit rules are not the gate and are not recorded.
 
@@ -111,6 +111,6 @@ This is a link, not an in-app editor.
 
 The run page has the same Changes view narrowed to the run, and the gate badge is
 on the lane page's facts aside, the Changes summary line, the board's rows, and a
-project's open lanes, with the commit, time, and command on hover. The desk doc's
+group's open lanes, with the commit, time, and command on hover. The desk doc's
 "Reading a lane's changes" section ([desk.md](desk.md)) describes the tool's modes
 from the desk's side.

@@ -91,7 +91,7 @@ Every element considered for the rail, and where it stands.
 | c. Forge poll health | when the forge was last polled, or its error, so stale MR badges are known | shipped in !107 |
 | d. Attention count in the tab title | the board's counts in `document.title` for a background tab | already existed (`web/src/App.tsx`) |
 | e. Run progress bar | a bar on running rows; the progress line already shows as text | deferred for review |
-| f. Per-project grouping | group the rail by project with a toggle; urgency order stays the default | deferred for review |
+| f. Per-group grouping | group the rail by group with a toggle; urgency order stays the default | deferred for review |
 | True idle-since | idle is dated from the lane's `last_activity` and names its source | shipped, from the lane view of !108 |
 | MR and pipeline timestamps | review and failed-pipeline rows use `pipeline_finished` and `mr_updated` | shipped, from the lane view of !108 |
 | Per-lane spend | the lane view carries none; per-run cost could be summed in the client | deferred for review |

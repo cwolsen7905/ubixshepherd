@@ -2,7 +2,7 @@
 
 A repo may keep a work matrix, `docs/WORK.md`: what is planned, in progress, blocked and
 done, in one table. Shepherd reads it and shows it in the **Work** section of the
-project page in the web UI, next to the lanes that do the work. It is optional: a repo
+group page in the web UI, next to the lanes that do the work. It is optional: a repo
 without one shows a quiet hint.
 
 ## Format
@@ -14,7 +14,7 @@ The file has a `## Work` heading, then one markdown table with exactly these col
 
 | ID | Area | Item | Status | Lane | PR | Notes |
 |----|------|------|--------|------|----|-------|
-| W1 | web  | Work page on the project page | doing | feat/work-view | #12 | |
+| W1 | web  | Work page on the group page   | doing | feat/work-view | #12 | |
 | W2 | core | Typed cross-repo work orders | todo | - | - | needs design |
 ```
 
@@ -47,13 +47,13 @@ one `git rev-parse` until the file changes.
 
 ## API
 
-`GET /v1/projects/{name}/work` (and `GET /v1/unassigned/work` for the repos in no
-project) returns, for each of the project's repos, whether the file was found, the ref
-and blob it was read from, its rows and its warnings, then the project's drift. Each row
+`GET /v1/groups/{name}/work` (and `GET /v1/unassigned/work` for the repos in no
+group) returns, for each of the group's repos, whether the file was found, the ref
+and blob it was read from, its rows and its warnings, then the group's drift. Each row
 carries `lane_id` when the repo has a lane of that name, and `pr_url` built from the
 repo's origin remote: `/pull/N` on github.com, `/-/merge_requests/N` on any other host
 (taken to be GitLab, as elsewhere). An unreadable remote leaves `pr_url` empty and the
-page shows plain `#N`. The client call is `Client.ProjectWork`.
+page shows plain `#N`. The client call is `Client.GroupWork`.
 
 ## Drift
 
