@@ -185,6 +185,8 @@ refuses anything else with 403, whatever the controller asks:
 | Open a lane | `POST /v1/lanes` |
 | Close a lane (`force` to close one not yet merged) | `POST /v1/lanes/{id}/close` |
 | Ship a lane: the repo's gate, the push and the merge request, as `shepherd lane ship` | `POST /v1/lanes/{id}/ship` |
+| Widen a lane's scope on the person's answered decision, as `shepherd lane widen` | `POST /v1/lanes/{id}/widen` |
+| Narrow a lane's own scope, as `shepherd lane narrow` | `POST /v1/lanes/{id}/narrow` |
 | Start a run, or continue one (`continue`) | `POST /v1/runs` |
 | Stop a run | `POST /v1/runs/{id}/stop` |
 | Answer a decision | `POST /v1/decisions/{id}/answer` |
@@ -205,7 +207,8 @@ refuses anything else with 403, whatever the controller asks:
   a viewer stays a viewer, so its role rules refuse a viewer's action again. At the
   controller the route needs a member already. Answering a decision or a question is the
   person's: a desk turn the person did not start is refused on the worker, as it is on
-  the worker's own desk.
+  the worker's own desk. So is widening a lane's scope, which also cites a decision the
+  person answered on that lane. The operator's free `lane scope` is not an action.
 - **Whose profile.** When the tenant keeps settings in the controller's store, each
   action carries the tenant's repo profiles for the worker's repos, and the worker runs on
   them capped by its own config: never more autonomy or a looser permission mode than its

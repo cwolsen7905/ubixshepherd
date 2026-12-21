@@ -14,7 +14,6 @@ import (
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/client"
 	"github.com/ubixsys/ubixshepherd/internal/fold"
-	"github.com/ubixsys/ubixshepherd/internal/scope"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
@@ -624,37 +623,14 @@ func laneNarrow(ctx context.Context, env Env, args []string) error {
 	} else {
 		return errors.New("which lane? run this inside its worktree, or name it")
 	}
-	next, err := scope.Narrow(lane.Scope, drop, to)
-	if err != nil {
-		return fmt.Errorf("lane %s: %w", lane.Name, err)
-	}
-	// The daemon applies add then remove; send exactly the difference.
-	in := func(list []string, g string) bool {
-		for _, x := range list {
-			if x == g {
-				return true
-			}
-		}
-		return false
-	}
-	var add, remove []string
-	for _, g := range next {
-		if !in(lane.Scope, g) {
-			add = append(add, g)
-		}
-	}
-	for _, g := range lane.Scope {
-		if !in(next, g) {
-			remove = append(remove, g)
-		}
-	}
-	if len(add) == 0 && len(remove) == 0 {
-		fmt.Fprintf(env.Stdout, "lane %s scope unchanged: %s\n", lane.Name, strings.Join(lane.Scope, ", "))
-		return nil
-	}
-	updated, err := c.RescopeLane(ctx, lane.ID, add, remove)
+	// The daemon narrows (POST /narrow), so the desk can too, here or on a worker.
+	updated, err := c.NarrowLane(ctx, lane.ID, drop, to)
 	if err != nil {
 		return err
+	}
+	if slices.Equal(updated.Scope, lane.Scope) {
+		fmt.Fprintf(env.Stdout, "lane %s scope unchanged: %s\n", lane.Name, strings.Join(lane.Scope, ", "))
+		return nil
 	}
 	fmt.Fprintf(env.Stdout, "lane %s scope narrowed: %s\n", updated.Name, strings.Join(updated.Scope, ", "))
 	return nil

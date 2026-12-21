@@ -388,6 +388,62 @@ func TestLaneCloseAndShipThroughTheLink(t *testing.T) {
 	}
 }
 
+// A lane's scope is changed on its worker through the link: the desk narrows it in any
+// turn, and widens it only in a turn the person started, citing their answered decision
+// from the lane's own runs, as on the worker's own desk. The operator's free rescope is
+// still not served (TestActionsRefused).
+func TestLaneScopeThroughTheLink(t *testing.T) {
+	fastLink(t)
+	h := newControllerRig(t)
+	w := newActingWorker(t, h, nil)
+	linkAs(t, h, w.node, "work")
+	ctx := context.Background()
+	person := h.deskFor(t, "olive", true)
+	system := h.deskFor(t, "olive", false)
+	lane := h.openNamed(t, person, w, "feat-s", "src/**")
+	scope := func() string {
+		l, _ := w.st.Lane(ctx, lane)
+		return strings.Join(l.Scope, ",")
+	}
+
+	code, got, raw := h.act(system, "", "work", api.PathLaneNarrow(lane), api.NarrowLane{Drop: []string{"src/**"}, To: []string{"src/a/**", "src/b/**"}}, "")
+	var l store.Lane
+	json.Unmarshal(got.Body, &l)
+	if code != 200 || strings.Join(l.Scope, ",") != "src/a/**,src/b/**" || scope() != "src/a/**,src/b/**" {
+		t.Fatalf("narrow through the link: %d %s (worker has %s)", code, raw, scope())
+	}
+	if code, got, raw := h.act(system, "", "work", api.PathLaneNarrow(lane), api.NarrowLane{To: []string{"lib/**"}}, ""); code != http.StatusBadRequest || !strings.Contains(got.Error, "feat-s") {
+		t.Fatalf("a narrow that takes new ground: %d %s", code, raw)
+	}
+
+	run, err := w.st.CreateRun(ctx, store.Run{LaneID: lane, Agent: "claude", Prompt: "x", State: store.RunSucceeded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := w.st.CreateDecision(ctx, store.Decision{RunID: run.ID, Question: "may I add tests?", State: store.DecisionOpen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.st.AnswerDecision(ctx, d.ID, "yes"); err != nil {
+		t.Fatal(err)
+	}
+	widen := api.WidenLane{Add: []string{"tests/**"}, Decision: d.ID}
+	if code, _, raw := h.act(system, "", "work", api.PathLaneWiden(lane), widen, ""); code != http.StatusForbidden {
+		t.Fatalf("a widen in a turn Shepherd started: %d %s", code, raw)
+	}
+	if code, _, raw := h.act(person, "", "work", api.PathLaneWiden(lane), api.WidenLane{Add: []string{"tests/**"}}, ""); code != http.StatusBadRequest {
+		t.Fatalf("a widen with no decision: %d %s", code, raw)
+	}
+	if scope() != "src/a/**,src/b/**" {
+		t.Fatalf("a refused widen changed the scope: %s", scope())
+	}
+	code, got, raw = h.act(person, "", "work", api.PathLaneWiden(lane), widen, "")
+	json.Unmarshal(got.Body, &l)
+	if code != 200 || strings.Join(l.Scope, ",") != "src/a/**,src/b/**,tests/**" || scope() != "src/a/**,src/b/**,tests/**" {
+		t.Fatalf("widen through the link: %d %s (worker has %s)", code, raw, scope())
+	}
+}
+
 // The worker refuses an action off its list, and one whose role is a viewer's, whatever
 // the controller sends; at the controller a viewer is refused before anything is sent,
 // and an action on an offline worker is refused at once and not queued.
@@ -481,8 +537,32 @@ func TestActionsStayInTheirTenant(t *testing.T) {
 	if ls, _ := w.st.Lanes(context.Background(), w.repo); len(ls) != 0 {
 		t.Fatalf("another tenant opened a lane: %+v", ls)
 	}
-	if code, _, raw := h.act("", "acme", "work", api.PathLanes, body, ""); code != 200 {
+	code, got, raw := h.act("", "acme", "work", api.PathLanes, body, "")
+	if code != 200 {
 		t.Fatalf("its own tenant: %d %s", code, raw)
+	}
+	// Its lane's scope is the tenant's to change: from another tenant, widening and
+	// narrowing it are answered as for a worker that does not exist, and change nothing.
+	var opened fold.Opened
+	json.Unmarshal(got.Body, &opened)
+	for _, c := range []struct {
+		path string
+		body any
+	}{
+		{api.PathLaneNarrow(opened.ID), api.NarrowLane{To: []string{"src/a/**"}, Drop: []string{"src/**"}}},
+		{api.PathLaneWiden(opened.ID), api.WidenLane{Add: []string{"docs/**"}, Decision: 1}},
+	} {
+		c1, _, a1 := h.act("", "", "work", c.path, c.body, "")
+		c2, _, a2 := h.act("", "", "nobody", c.path, c.body, "")
+		if c1 != http.StatusNotFound || c1 != c2 || strings.Replace(a1, "no worker work", "no worker nobody", 1) != a2 {
+			t.Errorf("%s from another tenant answers unlike no worker:\n %d %s\n %d %s", c.path, c1, a1, c2, a2)
+		}
+	}
+	if l, _ := w.st.Lane(context.Background(), opened.ID); strings.Join(l.Scope, ",") != "src/**" {
+		t.Fatalf("another tenant changed the lane's scope: %v", l.Scope)
+	}
+	if code, _, raw := h.act("", "acme", "work", api.PathLaneNarrow(opened.ID), api.NarrowLane{To: []string{"src/a/**"}, Drop: []string{"src/**"}}, ""); code != 200 {
+		t.Fatalf("narrowing in its own tenant: %d %s", code, raw)
 	}
 	// The route does not offer another tenant's worker either.
 	var e api.Error

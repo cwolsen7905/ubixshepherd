@@ -444,7 +444,7 @@ func (f *Fold) RescopeExcluding(ctx context.Context, laneID int64, add, remove [
 				continue
 			}
 			if both := scope.OverlapWithout(add, o.Scope, files, CheckPaths(protected)); len(both) > 0 {
-				return lane, nil, refuse("adding %s overlaps lane %s (scope %s) on %s", strings.Join(add, ", "), o.Name, strings.Join(o.Scope, ", "), firstN(both, 5))
+				return lane, nil, refuse("adding %s overlaps lane %s (scope %s) on %s%s", strings.Join(add, ", "), o.Name, strings.Join(o.Scope, ", "), firstN(both, 5), f.landedHint(ctx, repo.Path, o))
 			}
 		}
 	}
@@ -790,6 +790,41 @@ func (f *Fold) forgeMerged(ctx context.Context, repo store.Repo, lane store.Lane
 		return true, "could not record the merge on the lane: " + err.Error()
 	}
 	return true, ""
+}
+
+// landedHint says, for a refusal naming lane o, that o looks finished: its merge request
+// is recorded as merged, or its branch has commits of its own and all of them are in its
+// base as last fetched. It fetches nothing and is "" when neither is known, so a refusal
+// stays quick and says only what Shepherd can tell.
+func (f *Fold) landedHint(ctx context.Context, repoPath string, o store.Lane) string {
+	const next = "; it looks finished, so close lane %s (lane close, or lane_close) and try again"
+	if lf, err := f.Store.LaneForge(ctx, o.ID); err == nil && strings.EqualFold(lf.MRState, "merged") {
+		return fmt.Sprintf("; lane %s's merge request is merged"+next, o.Name, o.Name)
+	}
+	if !exists(repoPath) || !git.RefExists(ctx, repoPath, "refs/heads/"+o.Branch) {
+		return ""
+	}
+	target := o.Base
+	if git.RefExists(ctx, repoPath, "refs/remotes/origin/"+o.Base) {
+		target = "origin/" + o.Base
+	} else if !git.RefExists(ctx, repoPath, "refs/heads/"+o.Base) {
+		return ""
+	}
+	// A branch with no commits of its own is its base: in it, but not merged. Its reflog's
+	// first entry is where it was cut, so its tip must have moved since. With no reflog
+	// (turned off, or expired) nothing is said.
+	log, err := git.Run(ctx, repoPath, "reflog", "show", "--format=%H", "refs/heads/"+o.Branch)
+	if err != nil {
+		return ""
+	}
+	entries := strings.Fields(log)
+	if len(entries) < 2 || entries[0] == entries[len(entries)-1] {
+		return ""
+	}
+	if !git.Ok(ctx, repoPath, "merge-base", "--is-ancestor", "refs/heads/"+o.Branch, target) {
+		return ""
+	}
+	return fmt.Sprintf("; lane %s's branch is already merged into %s"+next, o.Name, target, o.Name)
 }
 
 // merged reports whether the lane's branch is contained in its base, fetching origin

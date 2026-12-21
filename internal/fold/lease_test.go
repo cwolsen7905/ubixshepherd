@@ -381,3 +381,48 @@ func TestConcurrentWidensKeepEveryGlob(t *testing.T) {
 		t.Errorf("scope after concurrent widens: %v", cur.Scope)
 	}
 }
+
+// A widening refused by a lane whose work has landed says so and names the lane to close:
+// its branch has commits of its own and all are in origin's base, or its merge request is
+// recorded as merged. A lane with no commits of its own is not called merged.
+func TestWidenRefusedNamesALandedLane(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.open("a") // src/**
+	b, err := f.fold.Open(ctx, OpenRequest{RepoID: f.repo.ID, Name: "b", Scope: []string{"docs/**"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.fold.Rescope(ctx, a.ID, []string{"docs/a.md"}, nil)
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "lane b") || strings.Contains(err.Error(), "merged") || strings.Contains(err.Error(), "close lane") {
+		t.Fatalf("a lane with no work of its own: %v", err)
+	}
+	os.MkdirAll(filepath.Join(b.Worktree, "docs"), 0o755)
+	os.WriteFile(filepath.Join(b.Worktree, "docs", "b.md"), []byte("b\n"), 0o644)
+	gitT(t, b.Worktree, "add", ".")
+	gitT(t, b.Worktree, "commit", "-q", "-m", "docs: b")
+	_, err = f.fold.Rescope(ctx, a.ID, []string{"docs/a.md"}, nil)
+	if !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), "merged") {
+		t.Fatalf("a lane whose work has not landed: %v", err)
+	}
+	gitT(t, b.Worktree, "push", "-q", "origin", "HEAD:main")
+	gitT(t, f.repo.Path, "fetch", "-q", "origin")
+	_, err = f.fold.Rescope(ctx, a.ID, []string{"docs/a.md"}, nil)
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "lane b's branch is already merged into origin/main") || !strings.Contains(err.Error(), "close lane b") {
+		t.Fatalf("a lane whose branch is merged: %v", err)
+	}
+
+	// A squash merge leaves the branch out of main; the merge request recorded as merged
+	// says it instead.
+	c, err := f.fold.Open(ctx, OpenRequest{RepoID: f.repo.ID, Name: "c", Scope: []string{"tools/**"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.fold.Store.PutLaneForge(ctx, store.LaneForge{LaneID: c.ID, MR: 7, MRState: "merged"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.fold.Rescope(ctx, a.ID, []string{"tools/x.sh"}, nil)
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "lane c's merge request is merged") || !strings.Contains(err.Error(), "close lane c") {
+		t.Fatalf("a lane whose merge request is merged: %v", err)
+	}
+}

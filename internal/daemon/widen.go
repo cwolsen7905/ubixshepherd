@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
 	"github.com/ubixsys/ubixshepherd/internal/config"
 	"github.com/ubixsys/ubixshepherd/internal/crook"
+	"github.com/ubixsys/ubixshepherd/internal/scope"
 	"github.com/ubixsys/ubixshepherd/internal/store"
 	"github.com/ubixsys/ubixshepherd/internal/waiting"
 )
@@ -166,4 +168,67 @@ func (s *Server) wireAutoWiden() {
 	if on {
 		s.Runner.Rescope = s.Fold.Rescope
 	}
+}
+
+// narrowLane shrinks an open lane's own scope: drop globs it holds, and hold globs inside
+// the scope as it was in their place (scope.Narrow). It never takes new ground, so it is
+// the desk's to do in any turn, on this daemon or on a worker through its link; widening
+// stays widenLane's, on the person's decision.
+func (s *Server) narrowLane(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var req api.NarrowLane
+	if !decode(w, r, &req) {
+		return
+	}
+	if len(req.Drop) == 0 && len(req.To) == 0 {
+		writeError(w, http.StatusBadRequest, errors.New("give drop, to, or both"))
+		return
+	}
+	ctx := r.Context()
+	lane, err := s.db(ctx).Lane(ctx, id)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	next, err := scope.Narrow(lane.Scope, req.Drop, req.To)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("lane %s: %w", lane.Name, err))
+		return
+	}
+	add, remove := scopeDiff(lane.Scope, next)
+	if len(add) == 0 && len(remove) == 0 {
+		writeJSON(w, http.StatusOK, lane)
+		return
+	}
+	if lane, err = s.Fold.Rescope(ctx, lane.ID, add, remove); err != nil {
+		s.foldError(w, err)
+		return
+	}
+	by := "person"
+	if principalOf(ctx).actor() == crook.ActorDesk {
+		by = "desk"
+	}
+	s.Log.Info("lane scope narrowed", "lane", lane.Name, "add", add, "remove", remove, "by", by, "client", clientName(r))
+	s.db(ctx).AddFeed(ctx, store.FeedLaneOpened, fmt.Sprintf("lane %s scope narrowed by %s; scope is now %s", lane.Name, by, strings.Join(lane.Scope, ", ")), lane.ID)
+	s.refreshView(lane.RepoID)
+	writeJSON(w, http.StatusOK, lane)
+}
+
+// scopeDiff is what turns scope from into scope to: the globs to add, then remove.
+func scopeDiff(from, to []string) (add, remove []string) {
+	for _, g := range to {
+		if !slices.Contains(from, g) {
+			add = append(add, g)
+		}
+	}
+	for _, g := range from {
+		if !slices.Contains(to, g) {
+			remove = append(remove, g)
+		}
+	}
+	return add, remove
 }

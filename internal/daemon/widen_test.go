@@ -273,3 +273,40 @@ func TestAnswerHoldsBackSensitivePaths(t *testing.T) {
 		}
 	}
 }
+
+// lane_narrow: the desk may shrink a lane's own scope in any turn, never take new ground,
+// and never leave it with none; the freed paths are open to other lanes at once.
+func TestNarrowLane(t *testing.T) {
+	s, ts := newServer(t)
+	ctx := context.Background()
+	_, _, la, _ := twoRuns(t, s)
+	if err := s.Store.SetLaneScope(ctx, la.ID, []string{"a/**", "docs/x.md"}); err != nil {
+		t.Fatal(err)
+	}
+	path := api.PathLaneNarrow(la.ID)
+	system, _ := s.MintDesk(false, "")
+	for _, c := range []struct {
+		body api.NarrowLane
+		code int
+	}{
+		{api.NarrowLane{}, http.StatusBadRequest},
+		{api.NarrowLane{To: []string{"b/**"}}, http.StatusBadRequest},
+		{api.NarrowLane{Drop: []string{"nope/**"}}, http.StatusBadRequest},
+		{api.NarrowLane{Drop: []string{"a/**", "docs/x.md"}}, http.StatusBadRequest},
+	} {
+		if code := call(t, ts, system, "POST", path, c.body, nil); code != c.code {
+			t.Errorf("narrow %+v: %d, want %d", c.body, code, c.code)
+		}
+	}
+	if got, _ := s.Store.Lane(ctx, la.ID); strings.Join(got.Scope, ",") != "a/**,docs/x.md" {
+		t.Fatalf("a refused narrow changed the scope: %v", got.Scope)
+	}
+	var lane store.Lane
+	if code := call(t, ts, system, "POST", path, api.NarrowLane{Drop: []string{"a/**", "docs/x.md"}, To: []string{"a/one/**"}}, &lane); code != http.StatusOK ||
+		strings.Join(lane.Scope, ",") != "a/one/**" {
+		t.Fatalf("narrow: %d %+v", code, lane)
+	}
+	if got, _ := s.Store.Lane(ctx, la.ID); strings.Join(got.Scope, ",") != "a/one/**" {
+		t.Errorf("stored scope %v", got.Scope)
+	}
+}

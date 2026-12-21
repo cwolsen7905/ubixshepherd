@@ -176,7 +176,7 @@ func mcpTools() []mcpTool {
 		},
 		{
 			Name:        "lane_widen",
-			Description: "Add globs to an open lane's scope, so an agent can touch files it asked about. Only after the person approved exactly those paths in a decision (decision_list shows it answered) and in a turn they started: Shepherd refuses it otherwise. Refused too if another open lane holds an overlapping glob (the reason names the lane), or the decision is not an answered one from this lane's runs. It only adds; the change is recorded in the feed.",
+			Description: "Add globs to an open lane's scope, so an agent can touch files it asked about. Only after the person approved exactly those paths in a decision (decision_list shows it answered) and in a turn they started: Shepherd refuses it otherwise. Refused too if another open lane holds an overlapping glob (the reason names the lane, and says when that lane looks finished: offer the person to close it with lane_close), or the decision is not an answered one from this lane's runs. It only adds; the change is recorded in the feed.",
 			InputSchema: obj(map[string]any{
 				"repo":     propRepo,
 				"name":     map[string]any{"type": "string", "description": "The lane's name."},

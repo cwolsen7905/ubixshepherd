@@ -95,7 +95,7 @@ A controller has no checkouts: the person's repos live on its workers
 ([cluster.md](cluster.md)). The desk's brief there says so, and never to suggest adding
 a repo to the controller's workspace. Its tools that read or act on a repo, a lane or a
 run (`lane_open`, `lane_run`, `lane_list`, `lane_diff`, `lane_close`, `lane_ship`,
-`repo_files`, `repo_search`, `repo_cat`, `run_list`, `run_status`, `run_continue`, `run_stop`,
+`lane_widen`, `lane_narrow`, `repo_files`, `repo_search`, `repo_cat`, `run_list`, `run_status`, `run_continue`, `run_stop`,
 `run_why`, `decision_list`, `decision_answer`, `request_list`, `request_close`) take an
 optional `worker`. A call that names a repo (by its origin, or its name on a worker) and
 no worker goes where the controller's route says ([cluster.md](cluster.md#which-worker)):
@@ -155,6 +155,13 @@ ideas: it puts on the list what the person asked for or agreed to in the thread 
 approved, so it is not lost when the session rolls over), and says which items agents or it
 proposed. Work it only suggested and the person did not take up is not agreed.
 
+## Scoping a lane from a document
+
+Before opening lanes from a document that names the work (a review, an issue, a plan), the
+desk reads the files and lines it cites (`repo_search`, then `repo_cat` with an offset and
+limit) and scopes each lane to those files plus their tests, rather than to a file guessed
+from a title. It says the scope it chose and where it comes from when it opens the lane.
+
 ## Widening a lane's scope
 
 An agent that needs a file outside its lane's scope asks the person in a decision. Once the
@@ -166,10 +173,14 @@ does not have to be closed and reopened. The tool maps onto `shepherd lane widen
 |---|---|
 | The desk's token is for a turn the person started (the rule `decision_answer` and `next_update` follow) | 403: the desk may not widen a scope in a turn Shepherd started; an agent's token never reaches the route |
 | `decision` is an answered decision raised by a run of this lane | 409: it is open, or belongs to another lane |
-| No other open lane's scope overlaps the globs (the Fold's lease rule, as for `lane_open`) | The reason names the lane that holds them; nothing changes |
+| No other open lane's scope overlaps the globs (the Fold's lease rule, as for `lane_open`) | The reason names the lane that holds them; nothing changes. When that lane looks finished (its merge request is recorded as merged, or its branch has commits of its own that are all in its base as last fetched), the reason says so and names it to close |
 
-The tool only adds globs; narrowing a scope stays `shepherd lane scope --remove`, the
-operator's. Each widening is logged by the daemon and put in the feed as "lane X scope
+The tool only adds globs. To shrink a lane's own scope, `lane_narrow` (`shepherd lane narrow
+<lane> --drop GLOB --to GLOB`, which calls `POST /v1/lanes/{id}/narrow`) drops globs or
+replaces a broad one with globs inside it, in any turn: it never takes new ground, and a
+glob outside the current scope is refused. `shepherd lane scope`, which adds and removes
+freely, stays the operator's. On a controller both tools go to the lane's own worker,
+as `lane_close` does, and the worker applies the same checks. Each widening is logged by the daemon and put in the feed as "lane X scope
 widened by desk: +globs (decision N); scope is now ...". The desk should pass only the
 paths the person's answer approved, and the person can check them against the feed.
 

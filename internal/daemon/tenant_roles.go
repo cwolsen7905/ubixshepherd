@@ -83,6 +83,7 @@ var routeRules = map[string]routeRule{
 	"GET " + pathLaneApproval:                          viewer,
 	"POST " + pathLaneApprove:                          member,
 	"POST " + api.PathLanes + "/{id}/widen":            member,
+	"POST " + api.PathLanes + "/{id}/narrow":           member,
 	"GET " + api.PathChecks:                            viewer,
 	"POST " + api.PathChecksApprove:                    member,
 	"POST " + api.PathChecksRelease:                    member,
