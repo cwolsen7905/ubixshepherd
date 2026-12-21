@@ -63,6 +63,23 @@ export function FilesPage({ repo = 0, lane = 0, gitRef = '' }: { repo?: number; 
     </form>
   )
 
+  // With no lane or repo in the address, Files is the table of every repo to read; a lane's
+  // worktree is read from the lane, or from a repo's page at one of its lanes.
+  if (!repo && !lane && !gitRef) {
+    return (
+      <div className="page page-wide files-page" data-component="Files">
+        <PageHeader
+          back={<BackLink />}
+          {...pageExit(undefined)}
+          handleEscape
+          title="Files"
+          meta={<span>Every repo Shepherd can read. Read-only.</span>}
+        />
+        <RepoIndex globalKeys />
+      </div>
+    )
+  }
+
   return (
     <div className="page page-wide files-page" data-component="Files">
       <PageHeader
@@ -98,7 +115,9 @@ export function FilesPage({ repo = 0, lane = 0, gitRef = '' }: { repo?: number; 
             />
             </>
           )}
-          <RepoIndex />
+          <p className="files-note">
+            <a className="sh-link" href={href.files()}>Every repo to read</a>
+          </p>
         </>
       )}
     </div>
