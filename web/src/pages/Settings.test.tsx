@@ -174,6 +174,22 @@ describe('SettingsPage sections', () => {
     ])
   })
 
+  it('keeps the staged draft, and its bar, across the Policy pages that are pages of their own', async () => {
+    daemon(doc(), (_m, p) => (p === '/v1/config/preview' ? diffOf('+x\n') : undefined))
+    const user = userEvent.setup()
+    const { rerender } = render(<SettingsPage section="general" />)
+    await user.click(await screen.findByRole('button', { name: 'More daily cap' }))
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument()
+    for (const [section, title] of [['rules', 'Rules'], ['classifiers', 'Classifiers'], ['guardrails', 'Guardrails']] as const) {
+      rerender(<SettingsPage section={section} />)
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+      expect(screen.getByText('1 unsaved change')).toBeInTheDocument()
+    }
+    rerender(<SettingsPage section="general" />)
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument()
+    expect(screen.getByText('$25.00')).toBeInTheDocument()
+  })
+
   it('shows each agent sign-in on the daemon, with Sign in opening its panel', async () => {
     daemon(doc())
     render(<SettingsPage section="agents" />)

@@ -7,9 +7,6 @@ import { BoardPage } from './pages/Board'
 import { ChatPage } from './pages/Chat'
 import { FilesPage } from './pages/Files'
 import { HistoryPage } from './pages/History'
-import { RulesPage } from './pages/Rules'
-import { ClassifiersPage } from './pages/Classifiers'
-import { GuardrailsPage } from './pages/Guardrails'
 import { InboxPage } from './pages/Inbox'
 import { NextPage } from './pages/Next'
 import { LanePage } from './pages/Lane'
@@ -171,13 +168,8 @@ export function App() {
         {route.page === 'artifacts' && <ArtifactsPage repo={route.repo} lane={route.lane} run={route.run} topic={route.topic} />}
         {route.page === 'chat' && <ChatPage />}
         {route.page === 'status' && <StatusPage />}
-        {/* Settings' Policy pages: Rules, Classifiers and Guardrails are pages of their own; Review bots and merging is a settings form. */}
-        {route.page === 'settings' && route.section === 'rules' && <RulesPage />}
-        {route.page === 'settings' && route.section === 'classifiers' && <ClassifiersPage />}
-        {route.page === 'settings' && route.section === 'guardrails' && <GuardrailsPage />}
-        {route.page === 'settings' && route.section !== 'rules' && route.section !== 'classifiers' && route.section !== 'guardrails' && (
-          <SettingsPage section={route.section} scope={route.scope} />
-        )}
+        {/* One SettingsPage for every sub-page, Policy's included, so a staged draft survives moving between them. */}
+        {route.page === 'settings' && <SettingsPage section={route.section} scope={route.scope} />}
         {route.page === 'lane' && <LanePage key={route.id} id={route.id} />}
         {route.page === 'log' && <LogPage key={route.run} run={route.run} />}
         {route.page === 'workers' && <WorkersPage />}
