@@ -26,9 +26,12 @@ desk turn ends with a reply that has that section and the turn recorded no quest
 Shepherd records one itself:
 
 - The text is the section's items: its one item, or its items as a numbered list. An item
-  that names something already waiting (an item id such as `D410` or `N255`, a merge
-  request such as `!287`, or "decision 12") is left out, since it is tracked already. A
+  that names something already waiting (the id of an item waiting now, such as `D410` or
+  `N255`, a merge request such as `!287`, or "decision 12") is left out, since it is
+  tracked already; a word that only looks like an id, such as `S3`, does not count. A
   section left with nothing records nothing, and so does "Nothing needs you."
+- A reply that asks what an open question already asks, word for word, records no copy:
+  the desk repeats what still waits at each wake-up.
 - It is filed under the turn and its topic, like one the desk opened, and is marked `auto`;
   it has no options, since the prose gave none. The daemon's log says it was recorded.
 - Only a turn that finished is checked; an interrupted or failed turn is not.

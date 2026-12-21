@@ -607,16 +607,24 @@ func digest(items []string, dropped int, waiting string, keepGoing bool) string 
 // waitingLine is the tagged line of what waits on the person in this workspace, or ""
 // when nothing does or it cannot be read.
 func (d *Desk) waitingLine() string {
+	if w := d.waiting(d.m.ctx); w != nil {
+		return w.Line()
+	}
+	return ""
+}
+
+// waiting is what waits on the person in this workspace, nil when it cannot be read.
+func (d *Desk) waiting(ctx context.Context) *api.Waiting {
 	o := d.m.o
 	if o.Config == nil {
-		return ""
+		return nil
 	}
-	ctx, cancel := context.WithTimeout(d.m.ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	w, err := waiting.Collect(ctx, o.Store, o.Config(), d.ws.ID)
 	if err != nil {
 		o.Log.Warn("desk: read what waits on the person", "workspace", d.ws.Name, "err", err)
-		return ""
+		return nil
 	}
 	if qs, err := o.Store.Questions(ctx, d.ws.ID, store.QuestionOpen); err == nil {
 		w.AddQuestions(qs)
@@ -626,7 +634,7 @@ func (d *Desk) waitingLine() string {
 	} else if len(held) > 0 {
 		w.AddItems(held)
 	}
-	return w.Line()
+	return &w
 }
 
 // run runs one turn and records what it produced.

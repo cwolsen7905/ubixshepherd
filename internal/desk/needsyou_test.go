@@ -19,6 +19,8 @@ func TestNeedsYouAsk(t *testing.T) {
 			"Close lane 841, which holds game/**?"},
 		{"tracked items left out", "Needs you:\n1. Approve [!287](https://forge/mr/287): pipeline green.\n2. Answer D410 on the Decisions page.\n3. Keep the old flag?\nStatus:\n- ok",
 			"Keep the old flag?"},
+		{"an id-shaped word that waits for nothing stays", "Needs you:\n- Should we move the artifacts to S3?\n- Use B2 or R2 for storage?\n- Is F1 the right target?",
+			"1. Should we move the artifacts to S3?\n2. Use B2 or R2 for storage?\n3. Is F1 the right target?"},
 		{"only tracked", "Needs you:\n1. Approve !287.\n2. Review N255.\n3. Answer decision 12.", ""},
 		{"nothing", "Nothing needs you.\n\nStatus:\n- lane a done", ""},
 		{"no section", "Here is what I found: three lanes are open.", ""},
@@ -26,7 +28,8 @@ func TestNeedsYouAsk(t *testing.T) {
 		{"waiting line ends it", "Needs you:\n1. Retry the gate?\n[Waiting on you (2)] D4 decision 4", "Retry the gate?"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := NeedsYouAsk(c.reply); got != c.want {
+			waiting := func(id string) bool { return id == "D410" || id == "N255" }
+			if got := NeedsYouAsk(c.reply, waiting); got != c.want {
 				t.Errorf("NeedsYouAsk =\n%q\nwant\n%q", got, c.want)
 			}
 		})
@@ -108,16 +111,26 @@ func TestForgottenQuestionIsRecorded(t *testing.T) {
 		t.Errorf("no question_asked feed item: %+v", feed)
 	}
 
+	// A later turn that asks the same again (the desk repeats what waits at each wake-up)
+	// records no copy.
+	if _, _, err := d.Send(ctx, "and now?"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitEnded(t, 2)
+	if again, _ := r.st.Questions(ctx, r.ws.ID, ""); len(again) != 1 {
+		t.Errorf("a repeated ask was recorded again: %+v", again)
+	}
+
 	// The desk that remembers: its own question stands alone.
 	if _, _, err := d.Send(ctx, "remember to ask"); err != nil {
 		t.Fatal(err)
 	}
-	r.waitEnded(t, 2)
+	r.waitEnded(t, 3)
 	// Nothing asked: nothing recorded.
 	if _, _, err := d.Send(ctx, "quiet please"); err != nil {
 		t.Fatal(err)
 	}
-	r.waitEnded(t, 3)
+	r.waitEnded(t, 4)
 	all, _ := r.st.Questions(ctx, r.ws.ID, "")
 	if len(all) != 2 || all[1].Auto || all[1].Text != "Merge it now?" {
 		t.Errorf("questions after three turns: %+v", all)
