@@ -1,0 +1,36 @@
+/* The Groups page and a group's page: group headers with their repos, merge rule,
+   lanes, spend and needs-you count; the group page's brief, budget, repos and lanes. */
+.sh-groups-page, .sh-group-page { max-width: 72rem; }
+.sh-groups-page .sh-group-name { color: var(--sh-ink); font-weight: 600; }
+.sh-group-summary { color: var(--sh-muted); font-size: var(--sh-t-small); }
+.sh-groups-table { width: 100%; border-collapse: collapse; font-size: var(--sh-t-small); }
+.sh-groups-table th { text-align: left; font-weight: 600; color: var(--sh-muted); padding: var(--sh-s3) var(--sh-s4); border-bottom: 1px solid var(--sh-rule); white-space: nowrap; }
+.sh-groups-table td { padding: var(--sh-s4); border-bottom: 1px solid var(--sh-rule); vertical-align: top; }
+.sh-groups-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sh-groups-table .sh-group-name { font-size: var(--sh-t-body); }
+.sh-groups-table .sh-group-name:hover { text-decoration: underline; }
+.sh-groups-table .sh-group-spend { white-space: nowrap; }
+.sh-group-needs { color: var(--sh-lantern-ink); font-weight: 600; }
+.sh-group-repos { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sh-s1); font-size: var(--sh-t-small); color: var(--sh-muted); }
+.sh-group-repos .sh-group-rule { color: var(--sh-faint); margin-left: var(--sh-s3); }
+.sh-group-note { margin: var(--sh-s6) 0 0; max-width: var(--sh-measure); font-size: var(--sh-t-small); color: var(--sh-muted); }
+/* Rules the dropped page stylesheets used to carry for markup still in use here:
+   the header's repo list and spend, and the Work matrix's section (components/Work). */
+.page-head-repos { color: var(--sh-muted); font-size: var(--sh-t-small); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-spend { margin: 0; font-size: var(--sh-t-small); color: var(--sh-muted); }
+.group-section { margin: 0 0 var(--sh-s9); }
+.group-section h2 { margin: 0 0 var(--sh-s2); font-size: var(--sh-t-card); font-weight: 600; display: flex; align-items: baseline; gap: var(--sh-s4); }
+.group-section > p { margin: var(--sh-s2) 0; }
+.sh-group-page .sh-brief { margin: 0; max-width: var(--sh-measure); }
+.sh-group-page .sh-brief-text {
+  margin: var(--sh-s2) 0 0; padding: var(--sh-s6) var(--sh-s7); white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--sh-raised); border: 1px solid var(--sh-rule); border-radius: var(--sh-r);
+}
+.sh-group-page .sh-brief.is-draft .sh-brief-text { border-style: dashed; }
+.sh-group-page .sh-brief h3 { margin: var(--sh-s4) 0 0; font-size: var(--sh-t-small); font-weight: 600; }
+.sh-group-page .sh-brief h3:first-child { margin-top: 0; }
+
+@media (max-width: 700px) {
+  .sh-groups-scroll { overflow-x: auto; }
+  .sh-groups-table { min-width: 36rem; }
+}

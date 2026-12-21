@@ -5,8 +5,8 @@ import { clockTime, since, usd } from '../format'
 import { mergeHistories, rangeStart } from '../model/history'
 import { useNow } from '../hooks'
 import {
-  deletedProjects, dotted, fieldState, getAt, listText, mapText, moveRepo, NEW_PROJECT, opsOf, ownerOf, parseList, parseMap, pickScope, PROJECT_NAME,
-  problemsFor, projectRepos, removeProject, revert, scopes, setValue, show, unsetValue, type Draft, type Scope,
+  deletedGroups, dotted, fieldState, getAt, listText, mapText, moveRepo, NEW_GROUP, opsOf, ownerOf, parseList, parseMap, pickScope, GROUP_NAME,
+  problemsFor, groupRepos, removeGroup, revert, scopes, setValue, show, unsetValue, type Draft, type Scope,
 } from '../model/settings'
 import { go, href, signInOpen, useRoute, withOpen } from '../router'
 import { DeviceList } from '../auth/DeviceList'
@@ -173,21 +173,21 @@ function Field({ scope, field, draft, onDraft, problems, origins, overridden }: 
 }
 
 /**
- * A project's repos as checkboxes over every configured repo. A repo already in another
- * project says which; ticking it moves it, and the move is part of the same review.
+ * A group's repos as checkboxes over every configured repo. A repo already in another
+ * group says which; ticking it moves it, and the move is part of the same review.
  */
-function RepoPicker({ project, doc, draft, added, repos, onDraft }: {
-  project: string
+function RepoPicker({ group, doc, draft, added, repos, onDraft }: {
+  group: string
   doc: ConfigDoc
   draft: Draft
   added: string[]
   repos: string[]
   onDraft: (d: Draft) => void
 }) {
-  const map = projectRepos(doc, draft, added)
-  const mine = new Set(map.get(project) ?? [])
+  const map = groupRepos(doc, draft, added)
+  const mine = new Set(map.get(group) ?? [])
   const names = [...new Set([...repos, ...mine])].sort()
-  const saved = new Set(asList(doc.projects[project]?.raw.repos))
+  const saved = new Set(asList(doc.groups[group]?.raw.repos))
   return (
     <fieldset className="field field-wide repo-picker">
       <legend>Repos</legend>
@@ -195,43 +195,43 @@ function RepoPicker({ project, doc, draft, added, repos, onDraft }: {
       <ul>
         {names.map((r) => {
           const owner = ownerOf(map, r)
-          const elsewhere = owner !== undefined && owner !== project
+          const elsewhere = owner !== undefined && owner !== group
           return (
             <li key={r}>
               <label>
                 <input
                   type="checkbox"
                   checked={mine.has(r)}
-                  onChange={(e) => onDraft(moveRepo(doc, draft, added, project, r, e.target.checked))}
+                  onChange={(e) => onDraft(moveRepo(doc, draft, added, group, r, e.target.checked))}
                 />{' '}
                 <code>{r}</code>
               </label>{' '}
               <span className={elsewhere ? 'tone-warn' : 'faint'}>
-                {mine.has(r) ? (saved.has(r) ? 'in this project' : 'added here') : elsewhere ? `in ${owner}: ticking moves it here` : 'in no project'}
+                {mine.has(r) ? (saved.has(r) ? 'in this group' : 'added here') : elsewhere ? `in ${owner}: ticking moves it here` : 'in no group'}
               </span>
             </li>
           )
         })}
       </ul>
-      <p className="field-help">A repo is in at most one project. Moving one changes both projects in the same saved change.</p>
+      <p className="field-help">A repo is in at most one group. Moving one changes both groups in the same saved change.</p>
     </fieldset>
   )
 }
 
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
 
-/** Delete a project, after saying what happens to its repos. */
-function DeleteProject({ name, repos, onDelete }: { name: string; repos: string[]; onDelete: () => void }) {
+/** Delete a group, after saying what happens to its repos. */
+function DeleteGroup({ name, repos, onDelete }: { name: string; repos: string[]; onDelete: () => void }) {
   const [asking, setAsking] = useState(false)
   if (!asking) {
-    return <Button variant="danger" onClick={() => setAsking(true)}>Delete project…</Button>
+    return <Button variant="danger" onClick={() => setAsking(true)}>Delete group…</Button>
   }
   return (
-    <div className="banner tone-warn" role="group" aria-label={`Delete project ${name}`}>
+    <div className="banner tone-warn" role="group" aria-label={`Delete group ${name}`}>
       <p>
-        Delete project <strong>{name}</strong>?{' '}
-        {repos.length > 0 ? <>Its repos ({repos.join(', ')}) become Unassigned.</> : 'It has no repos.'} Its budget, caches
-        and intake rules go with it, and a rule in another project that names it will stop the save until it is changed.
+        Delete group <strong>{name}</strong>?{' '}
+        {repos.length > 0 ? <>Its repos ({repos.join(', ')}) become Ungrouped.</> : 'It has no repos.'} Its budget, caches
+        and intake rules go with it, and a rule in another group that names it will stop the save until it is changed.
         Nothing is written until you review and save.
       </p>
       <Button variant="danger" onClick={onDelete}>Delete {name}</Button>{' '}
@@ -534,14 +534,14 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const [stale, setStale] = useState(false)
   const [added, setAdded] = useState<string[]>([])
   const [newRepo, setNewRepo] = useState('')
-  const [addedProjects, setAddedProjects] = useState<string[]>([])
-  const [newProject, setNewProject] = useState('')
-  const [projectProblem, setProjectProblem] = useState<string | null>(null)
+  const [addedGroups, setAddedGroups] = useState<string[]>([])
+  const [newGroup, setNewGroup] = useState('')
+  const [groupProblem, setGroupProblem] = useState<string | null>(null)
   const theme = useSyncExternalStore(subscribeTheme, readTheme)
   const [forge, setForge] = useState<StatusDetail['forge'] | 'unknown' | undefined>(undefined)
   const [workspaces, setWorkspaces] = useState<{ id: number; name: string }[]>([])
   const [holds, setHolds] = useState<{ agent: string; until: string }[]>([])
-  const projectBox = useRef<HTMLInputElement>(null)
+  const groupBox = useRef<HTMLInputElement>(null)
   const now = useNow()
   const today = useAgentToday(workspaces.map((w) => w.id), AGENTS)
 
@@ -602,10 +602,10 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
     const t = window.setInterval(() => void read(), AGENT_REFRESH_MS)
     return () => window.clearInterval(t)
   }, [])
-  // "New project" on the Projects page lands here with the add box ready.
+  // "New group" on the Groups page lands here with the add box ready.
   const loaded = doc !== null
   useEffect(() => {
-    if (scopeId === NEW_PROJECT && loaded) projectBox.current?.focus()
+    if (scopeId === NEW_GROUP && loaded) groupBox.current?.focus()
   }, [scopeId, loaded])
 
   const ops = useMemo(() => opsOf(draft), [draft])
@@ -639,10 +639,10 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
     }
   }, [doc, ops, editor])
 
-  const gone = useMemo(() => deletedProjects(draft), [draft])
+  const gone = useMemo(() => deletedGroups(draft), [draft])
   const all = useMemo(
-    () => (doc ? scopes(doc, added, addedProjects).filter((s) => !(s.id.startsWith('project:') && gone.has(s.id.slice('project:'.length)))) : []),
-    [doc, added, addedProjects, gone],
+    () => (doc ? scopes(doc, added, addedGroups).filter((s) => !(s.id.startsWith('group:') && gone.has(s.id.slice('group:'.length)))) : []),
+    [doc, added, addedGroups, gone],
   )
   const scope = pickScope(all, scopeId)
 
@@ -699,7 +699,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
       setPreview(null)
       setRisky([])
       setAdded([])
-      setAddedProjects([])
+      setAddedGroups([])
       setAsking(false)
       setNotice(done)
       load()
@@ -726,11 +726,11 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
   const polled = forge && forge !== 'unknown' && forge.last_poll ? since(forge.last_poll, now) : ''
   const pollEvery = String(getAt(doc.effective, ['daemon', 'poll']) ?? '')
   const models = (getAt(doc.defaults.effective, ['agent', 'model']) ?? {}) as Record<string, unknown>
-  const projectOf = new Map<string, string>()
-  for (const [p, v] of Object.entries(doc.projects)) for (const r of asList(v.effective.repos)) projectOf.set(r, p)
+  const groupOf = new Map<string, string>()
+  for (const [p, v] of Object.entries(doc.groups)) for (const r of asList(v.effective.repos)) groupOf.set(r, p)
 
-  const isProject = scope.id.startsWith('project:')
-  const projectName = isProject ? scope.id.slice('project:'.length) : ''
+  const isGroup = scope.id.startsWith('group:')
+  const groupName = isGroup ? scope.id.slice('group:'.length) : ''
   const groups = new Map<string, ConfigField[]>()
   for (const f of scope.section.fields) {
     const g = f.group ?? ''
@@ -774,7 +774,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
           <SettingRow name="source" label="Editing" desc={
             source === 'tenant'
               ? `The settings of tenant ${tenantDoc?.tenant ?? ''}, kept in the store.${tenantDoc?.file ? ' A value set here wins over the config file, key by key; an unset field shows the file’s value or the default.' : ' An unset field shows the default.'}`
-              : 'The daemon’s config file. Repo profiles, projects, the desk and budgets can also be kept per tenant.'
+              : 'The daemon’s config file. Repo profiles, groups, the desk and budgets can also be kept per tenant.'
           }>
             <Segmented label="Settings to edit" value={source} options={SOURCES} onPick={(v) => {
               if (v === source) {
@@ -864,7 +864,7 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
               <SettingRow
                 key={r}
                 name={`merge-${r}`}
-                label={<><code>{r}</code> {projectOf.has(r) && <span className="sh-setting-desc">in {projectOf.get(r)}</span>}</>}
+                label={<><code>{r}</code> {groupOf.has(r) && <span className="sh-setting-desc">in {groupOf.get(r)}</span>}</>}
                 desc={over ? `${desc} Not in force: this tenant’s settings set it to ${show(over.value)}.` : desc}
                 was={was(path, (x) => (x === 'agent' ? 'By an agent' : x === 'after_approval' ? 'After approval' : 'By a person'))}
               >
@@ -905,32 +905,32 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                     <Button type="submit" size="small">Add</Button>
                   </form>
                 )}
-                {nav('Projects', 'project:')}
+                {nav('Groups', 'group:')}
                 {!readOnly && (
                   <form className="add-repo" onSubmit={(e) => {
                     e.preventDefault()
-                    const n = newProject.trim()
+                    const n = newGroup.trim()
                     if (!n) return
-                    if (!PROJECT_NAME.test(n)) {
-                      setProjectProblem('A project name uses letters, digits, dots, dashes and underscores.')
+                    if (!GROUP_NAME.test(n)) {
+                      setGroupProblem('A group name uses letters, digits, dots, dashes and underscores.')
                       return
                     }
-                    setProjectProblem(null)
-                    setNewProject('')
-                    if (!(n in doc.projects) && !addedProjects.includes(n)) {
-                      setAddedProjects((a) => [...a, n])
-                      // An entry with its list of repos, so the project is written even if empty.
-                      onDraft(setValue(draft, ['projects', n, 'repos'], []))
+                    setGroupProblem(null)
+                    setNewGroup('')
+                    if (!(n in doc.groups) && !addedGroups.includes(n)) {
+                      setAddedGroups((a) => [...a, n])
+                      // An entry with its list of repos, so the group is written even if empty.
+                      onDraft(setValue(draft, ['groups', n, 'repos'], []))
                     }
-                    go(href.settings(`project:${n}`))
+                    go(href.settings(`group:${n}`))
                   }}>
-                    <label className="visually-hidden" htmlFor="new-project">Project name</label>
-                    <input id="new-project" ref={projectBox} value={newProject} placeholder="add a project" aria-invalid={projectProblem !== null}
-                      onChange={(e) => setNewProject(e.target.value)} />
+                    <label className="visually-hidden" htmlFor="new-group">Group name</label>
+                    <input id="new-group" ref={groupBox} value={newGroup} placeholder="add a group" aria-invalid={groupProblem !== null}
+                      onChange={(e) => setNewGroup(e.target.value)} />
                     <Button type="submit" size="small">Add</Button>
                   </form>
                 )}
-                {projectProblem && <p className="field-problem" role="alert">{projectProblem}</p>}
+                {groupProblem && <p className="field-problem" role="alert">{groupProblem}</p>}
               </nav>
               <div className="settings-main">
                 <h3>{scope.section.label}{scope.id.includes(':') ? `: ${scope.label}` : ''}</h3>
@@ -940,8 +940,8 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                     {g && <legend>{g}</legend>}
                     <div className="field-grid">
                       {fields.map((f) =>
-                        isProject && f.key.join('.') === 'repos' ? (
-                          <RepoPicker key="repos" project={projectName} doc={doc} draft={draft} added={addedProjects} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
+                        isGroup && f.key.join('.') === 'repos' ? (
+                          <RepoPicker key="repos" group={groupName} doc={doc} draft={draft} added={addedGroups} repos={Object.keys(doc.repos).concat(added)} onDraft={onDraft} />
                         ) : (
                           <Field key={f.key.join('.')} scope={scope} field={f} draft={draft} onDraft={onDraft} problems={problems} {...(source === 'tenant' && tenantDoc ? { origins: tenantDoc.origins } : {})} {...overriddenAt([...scope.root, ...f.key])} />
                         ),
@@ -949,14 +949,14 @@ export function SettingsPage({ scope: scopeId }: { scope?: string }) {
                     </div>
                   </fieldset>
                 ))}
-                {isProject && !readOnly && (
-                  <DeleteProject
-                    key={projectName}
-                    name={projectName}
-                    repos={projectRepos(doc, draft, addedProjects).get(projectName) ?? []}
+                {isGroup && !readOnly && (
+                  <DeleteGroup
+                    key={groupName}
+                    name={groupName}
+                    repos={groupRepos(doc, draft, addedGroups).get(groupName) ?? []}
                     onDelete={() => {
-                      onDraft(removeProject(doc, draft, projectName))
-                      setAddedProjects((a) => a.filter((n) => n !== projectName))
+                      onDraft(removeGroup(doc, draft, groupName))
+                      setAddedGroups((a) => a.filter((n) => n !== groupName))
                       go(href.settings())
                     }}
                   />

@@ -12,10 +12,10 @@ export function pageTitle(route: Route, lanes: readonly { id: number; name: stri
       return `Lane ${route.id} on ${route.worker}`
     case 'worker-log':
       return `Run ${route.run} log on ${route.worker}`
-    case 'project':
+    case 'group':
       return route.name
     case 'unassigned':
-      return 'Unassigned'
+      return 'Ungrouped'
     case 'status':
       return 'Status'
     case 'kit':

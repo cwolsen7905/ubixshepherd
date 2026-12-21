@@ -1,10 +1,10 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { BoardItem } from '../model/board'
-import { VIEW_KEY } from '../model/projects'
+import { VIEW_KEY } from '../model/repoGroups'
 import { LiveProvider } from '../state/context'
 import { Live, type Api, type Clock } from '../state/live'
-import { lane, project, run, spend, status, unassigned } from '../test/fixtures'
+import { lane, group, run, spend, status, unassigned } from '../test/fixtures'
 import { BoardPage, plainText, type DismissedControl } from './Board'
 
 const still: Clock = { now: () => Date.parse('2026-10-08T10:05:00Z'), hidden: () => false, setTimeout: () => 0, clearTimeout: () => {} }
@@ -14,9 +14,9 @@ const items: BoardItem[] = [
   { key: 'lane:2', group: 'working', name: 'docs-pass', laneId: 2, repo: 'docs', lane: lane({ id: 2, name: 'docs-pass', repo: 'docs' }), detail: 'run 11', at: '2026-10-08T10:01:00Z' },
 ]
 
-function daemon(projects = [project({ lanes: 2, spend_today: 1.5 }), unassigned({ spend_today: 0.25 })]) {
+function daemon(groups = [group({ lanes: 2, spend_today: 1.5 }), unassigned({ spend_today: 0.25 })]) {
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/v1/projects') return new Response(JSON.stringify({ projects }), { status: 200 })
+    if (path === '/v1/groups') return new Response(JSON.stringify({ groups }), { status: 200 })
     return new Response('[]', { status: 200 })
   })
 }
@@ -73,15 +73,15 @@ describe('BoardPage failures', () => {
   })
 })
 
-describe('BoardPage by project', () => {
-  it('groups lanes under their project with a summary, Unassigned last', async () => {
+describe('BoardPage by group', () => {
+  it('groups lanes under their group with a summary, Ungrouped last', async () => {
     daemon()
     await show()
     const shop = screen.getByRole('region', { name: /shop/ })
     expect(within(shop).getByText('feat/login')).toBeInTheDocument()
     expect(within(shop).queryByText('docs-pass')).toBeNull()
     expect(within(shop).getByText('2 open · 1 running · $1.50 today')).toBeInTheDocument()
-    const un = screen.getByRole('region', { name: /Unassigned/ })
+    const un = screen.getByRole('region', { name: /Ungrouped/ })
     expect(within(un).getByText('docs-pass')).toBeInTheDocument()
     expect(shop.compareDocumentPosition(un) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -96,8 +96,8 @@ describe('BoardPage by project', () => {
     expect(screen.getByText('docs-pass')).toBeInTheDocument()
   })
 
-  it('names each lane’s repo on its card when the project holds more than one', async () => {
-    daemon([project({ name: 'sys', repos: ['ubixshepherd', 'ubixvault'], lanes: 2, spend_today: 0 })])
+  it('names each lane’s repo on its card when the group holds more than one', async () => {
+    daemon([group({ name: 'sys', repos: ['ubixshepherd', 'ubixvault'], lanes: 2, spend_today: 0 })])
     await show([
       { key: 'lane:1', group: 'working', name: 'fix/board-repo-label', laneId: 1, repo: 'ubixshepherd', lane: lane({ id: 1, name: 'fix/board-repo-label', repo: 'ubixshepherd' }), detail: 'run 10', at: '2026-10-08T10:00:00Z' },
       { key: 'lane:2', group: 'working', name: 'docs-pass', laneId: 2, repo: 'ubixvault', lane: lane({ id: 2, name: 'docs-pass', repo: 'ubixvault' }), detail: 'run 11', at: '2026-10-08T10:01:00Z' },
@@ -107,7 +107,7 @@ describe('BoardPage by project', () => {
     expect(labels.map((e) => e.textContent).sort()).toEqual(['ubixshepherd', 'ubixvault'])
   })
 
-  it('leaves the repo off the cards when the project holds a single repo', async () => {
+  it('leaves the repo off the cards when the group holds a single repo', async () => {
     daemon()
     await show()
     const shop = screen.getByRole('region', { name: /shop/ })
@@ -116,7 +116,7 @@ describe('BoardPage by project', () => {
 
   it('names each lane’s repo in the flat view when the board holds more than one', async () => {
     window.localStorage.setItem(VIEW_KEY, 'flat')
-    daemon([project({ name: 'sys', repos: ['ubixshepherd', 'ubixvault'], lanes: 2, spend_today: 0 })])
+    daemon([group({ name: 'sys', repos: ['ubixshepherd', 'ubixvault'], lanes: 2, spend_today: 0 })])
     await show([
       { key: 'lane:1', group: 'working', name: 'fix/board-repo-label', laneId: 1, repo: 'ubixshepherd', lane: lane({ id: 1, name: 'fix/board-repo-label', repo: 'ubixshepherd' }), detail: 'run 10', at: '2026-10-08T10:00:00Z' },
       { key: 'lane:2', group: 'working', name: 'docs-pass', laneId: 2, repo: 'ubixvault', lane: lane({ id: 2, name: 'docs-pass', repo: 'ubixvault' }), detail: 'run 11', at: '2026-10-08T10:01:00Z' },
@@ -136,7 +136,7 @@ describe('BoardPage by project', () => {
     expect(screen.queryByText('acme-api')).toBeNull()
   })
 
-  it('opens flat when the stored choice is flat, and when no project exists', async () => {
+  it('opens flat when the stored choice is flat, and when no group exists', async () => {
     window.localStorage.setItem(VIEW_KEY, 'flat')
     daemon()
     await show()
@@ -144,7 +144,7 @@ describe('BoardPage by project', () => {
     expect(screen.getByRole('button', { name: 'Flat' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('stays flat, with no toggle, when only Unassigned exists', async () => {
+  it('stays flat, with no toggle, when only Ungrouped exists', async () => {
     daemon([unassigned()])
     await show()
     expect(screen.queryByRole('button', { name: 'Flat' })).toBeNull()
@@ -194,7 +194,7 @@ describe('BoardPage closing', () => {
           { branch: 'docs-pass', worktree: '/tmp/b', lane: 'docs-pass', verdict: 'finished', why: 'every change on it is in origin/dev', in_base: true },
         ]), { status: 200 })
       }
-      return new Response(JSON.stringify(path === '/v1/projects' ? { projects: [unassigned()] } : []), { status: 200 })
+      return new Response(JSON.stringify(path === '/v1/groups' ? { groups: [unassigned()] } : []), { status: 200 })
     })
     const running = run({ id: 11, lane_id: 2, state: 'running' })
     await show([
@@ -300,11 +300,11 @@ describe('BoardPage groups', () => {
   })
 })
 
-describe('BoardPage quiet projects', () => {
+describe('BoardPage quiet groups', () => {
   const quiet = [
-    project({ name: 'attic', repos: ['old'], lanes: 0, spend_today: 0 }),
-    project({ name: 'barn', repos: ['hay'], lanes: 0, spend_today: 0 }),
-    project({ name: 'idle-lane', repos: ['idle'], lanes: 1, spend_today: 0 }),
+    group({ name: 'attic', repos: ['old'], lanes: 0, spend_today: 0 }),
+    group({ name: 'barn', repos: ['hay'], lanes: 0, spend_today: 0 }),
+    group({ name: 'idle-lane', repos: ['idle'], lanes: 1, spend_today: 0 }),
   ]
 
   it('has one page head and sentence-case group names', async () => {
@@ -315,14 +315,14 @@ describe('BoardPage quiet projects', () => {
     expect(screen.getAllByRole('region', { name: /^Working/ }).length).toBeGreaterThan(0)
   })
 
-  it('folds projects with no lanes and nothing on the board under one head, and opens it on request', async () => {
-    daemon([project({ lanes: 2 }), ...quiet, unassigned()])
+  it('folds groups with no lanes and nothing on the board under one head, and opens it on request', async () => {
+    daemon([group({ lanes: 2 }), ...quiet, unassigned()])
     await show()
-    const fold = screen.getByRole('button', { name: '2 quiet projects' })
+    const fold = screen.getByRole('button', { name: '2 quiet groups' })
     expect(fold).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('region', { name: /attic/ })).toBeNull()
     expect(screen.queryByRole('link', { name: 'attic' })).toBeNull()
-    // A project with an open lane keeps its group even with no row.
+    // A group with an open lane keeps its group even with no row.
     expect(screen.getByRole('region', { name: /idle-lane/ })).toBeInTheDocument()
     await userEvent.click(fold)
     expect(fold).toHaveAttribute('aria-expanded', 'true')
@@ -330,10 +330,10 @@ describe('BoardPage quiet projects', () => {
     expect(screen.getByRole('link', { name: 'barn' })).toBeInTheDocument()
   })
 
-  it('shows no fold when every project has something', async () => {
+  it('shows no fold when every group has something', async () => {
     daemon()
     await show()
-    expect(screen.queryByRole('button', { name: /quiet project/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /quiet group/ })).toBeNull()
   })
 })
 

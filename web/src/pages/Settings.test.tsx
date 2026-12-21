@@ -9,7 +9,7 @@ const doc = (o: Partial<ConfigDoc> = {}): ConfigDoc => ({
   effective: { daemon: { max_runs: 4, budget: 20, poll: '60s' }, keep_going: { cap: 5 }, desk: {}, chat: {}, opencode: {} },
   defaults: { raw: {}, effective: { gate: 'make check', autonomy: { push: 'human' }, agent: { model: { claude: 'anthropic/claude-sonnet-5' } } }, overridden: [] },
   repos: { api: { raw: { base_branch: 'dev' }, effective: { gate: 'make check', base_branch: 'dev', autonomy: { push: 'human', merge: 'human' } }, overridden: ['base_branch'] } },
-  projects: {},
+  groups: {},
   sections: [
     { id: 'defaults', label: 'Defaults', root: ['defaults'], fields: [] },
     {
@@ -47,19 +47,19 @@ function daemon(d: ConfigDoc, answer: (m: string, p: string, b?: ConfigChange) =
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status })
 
-const withProjects = (): ConfigDoc =>
+const withGroups = (): ConfigDoc =>
   doc({
-    raw: { repos: { api: {}, web: {}, docs: {} }, projects: { shop: { repos: ['api', 'web'] }, site: { repos: [] } } },
+    raw: { repos: { api: {}, web: {}, docs: {} }, groups: { shop: { repos: ['api', 'web'] }, site: { repos: [] } } },
     repos: {
       api: { raw: {}, effective: {}, overridden: [] }, web: { raw: {}, effective: {}, overridden: [] }, docs: { raw: {}, effective: {}, overridden: [] },
     },
-    projects: {
+    groups: {
       shop: { raw: { repos: ['api', 'web'] }, effective: { repos: ['api', 'web'] } },
       site: { raw: { repos: [] }, effective: { repos: [] } },
     },
     sections: [
       ...doc().sections,
-      { id: 'project', label: 'Project', root: ['projects'], many: true, fields: [{ key: ['repos'], kind: 'list', label: 'Repos' }] },
+      { id: 'group', label: 'Group', root: ['groups'], many: true, fields: [{ key: ['repos'], kind: 'list', label: 'Repos' }] },
     ],
   })
 
@@ -73,59 +73,59 @@ const previewed = async (seen: Seen[]) => {
 
 const diffOf = (lines: string) => json({ etag: 'e1', diff: lines })
 
-describe('SettingsPage projects', () => {
+describe('SettingsPage groups', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('adds a project and writes it with an empty repo list', async () => {
-    const seen = daemon(withProjects(), (_m, p) => (p === '/v1/config/preview' ? diffOf('+  lab:\n+    repos: []\n') : undefined))
+  it('adds a group and writes it with an empty repo list', async () => {
+    const seen = daemon(withGroups(), (_m, p) => (p === '/v1/config/preview' ? diffOf('+  lab:\n+    repos: []\n') : undefined))
     const user = userEvent.setup()
     render(<SettingsPage scope="repo:api" />)
-    await user.type(await screen.findByPlaceholderText('add a project'), 'lab{Enter}')
+    await user.type(await screen.findByPlaceholderText('add a group'), 'lab{Enter}')
     expect(await screen.findByText('1 unsaved change')).toBeInTheDocument()
-    expect(await previewed(seen)).toEqual([{ path: ['projects', 'lab', 'repos'], value: [] }])
+    expect(await previewed(seen)).toEqual([{ path: ['groups', 'lab', 'repos'], value: [] }])
   })
 
-  it('refuses a project name that is not a plain key', async () => {
-    daemon(withProjects())
+  it('refuses a group name that is not a plain key', async () => {
+    daemon(withGroups())
     const user = userEvent.setup()
     render(<SettingsPage scope="repo:api" />)
-    await user.type(await screen.findByPlaceholderText('add a project'), 'a b!{Enter}')
+    await user.type(await screen.findByPlaceholderText('add a group'), 'a b!{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('letters, digits')
   })
 
-  it('shows which project each repo is in, and moves one with a single staged change', async () => {
-    const seen = daemon(withProjects(), (_m, p) => (p === '/v1/config/preview' ? diffOf('-    repos: [api, web]\n+    repos: [web]\n') : undefined))
+  it('shows which group each repo is in, and moves one with a single staged change', async () => {
+    const seen = daemon(withGroups(), (_m, p) => (p === '/v1/config/preview' ? diffOf('-    repos: [api, web]\n+    repos: [web]\n') : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage scope="project:site" />)
+    render(<SettingsPage scope="group:site" />)
     const picker = await screen.findByRole('group', { name: 'Repos' })
     expect(within(picker).getAllByText('in shop: ticking moves it here')).toHaveLength(2)
-    expect(within(picker).getByText('in no project')).toBeInTheDocument()
+    expect(within(picker).getByText('in no group')).toBeInTheDocument()
     await user.click(within(picker).getByRole('checkbox', { name: 'api' }))
     expect(within(picker).getByRole('checkbox', { name: 'api' })).toBeChecked()
     expect(await previewed(seen)).toEqual([
-      { path: ['projects', 'shop', 'repos'], value: ['web'] },
-      { path: ['projects', 'site', 'repos'], value: ['api'] },
+      { path: ['groups', 'shop', 'repos'], value: ['web'] },
+      { path: ['groups', 'site', 'repos'], value: ['api'] },
     ])
   })
 
-  it('deletes a project only after confirming, and says its repos become unassigned', async () => {
-    const seen = daemon(withProjects(), (_m, p) => (p === '/v1/config/preview' ? diffOf('-  shop: ...\n') : undefined))
+  it('deletes a group only after confirming, and says its repos become unassigned', async () => {
+    const seen = daemon(withGroups(), (_m, p) => (p === '/v1/config/preview' ? diffOf('-  shop: ...\n') : undefined))
     const user = userEvent.setup()
-    render(<SettingsPage scope="project:shop" />)
-    await user.click(await screen.findByRole('button', { name: 'Delete project…' }))
-    const ask = screen.getByRole('group', { name: 'Delete project shop' })
-    expect(ask).toHaveTextContent('api, web) become Unassigned')
+    render(<SettingsPage scope="group:shop" />)
+    await user.click(await screen.findByRole('button', { name: 'Delete group…' }))
+    const ask = screen.getByRole('group', { name: 'Delete group shop' })
+    expect(ask).toHaveTextContent('api, web) become Ungrouped')
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
     await user.click(within(ask).getByRole('button', { name: 'Delete shop' }))
-    expect(await previewed(seen)).toEqual([{ path: ['projects', 'shop'], unset: true }])
+    expect(await previewed(seen)).toEqual([{ path: ['groups', 'shop'], unset: true }])
   })
 
   it('cannot add or delete in a session that may not save', async () => {
-    daemon({ ...withProjects(), can_write: false, why: 'read-only' })
-    render(<SettingsPage scope="project:shop" />)
+    daemon({ ...withGroups(), can_write: false, why: 'read-only' })
+    render(<SettingsPage scope="group:shop" />)
     await screen.findByText(/read-only/)
-    expect(screen.queryByPlaceholderText('add a project')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Delete project…' })).toBeNull()
+    expect(screen.queryByPlaceholderText('add a group')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete group…' })).toBeNull()
   })
 })
 

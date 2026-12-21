@@ -32,7 +32,7 @@
   .sh-chart-day-num { display: inline; }
 }
 
-/* The breakdown cards: By project, By agent, By model. */
+/* The breakdown cards: By group, By agent, By model. */
 .sh-spend-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--sh-s8); margin-bottom: var(--sh-s9); }
 .sh-spend-card { border: 1px solid var(--sh-rule); border-radius: var(--sh-r-lg); background: var(--sh-raised); padding: var(--sh-s6) var(--sh-s8); }
 .sh-spend-card .sh-group-h { margin-top: 0; }

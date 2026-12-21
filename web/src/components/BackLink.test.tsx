@@ -44,6 +44,6 @@ describe('routeName', () => {
     expect(routeName(parse(href.lane(4)))).toBe('Lane 4')
     expect(routeName(parse(href.log(9)))).toBe('Run 9')
     expect(routeName(parse(href.decisions(2)))).toBe('Inbox')
-    expect(routeName(parse(href.project('shop')))).toBe('shop')
+    expect(routeName(parse(href.group('shop')))).toBe('shop')
   })
 })

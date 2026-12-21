@@ -1,5 +1,5 @@
 // Half-typed words in the chat page, kept so leaving the page and coming back loses nothing.
-// The store is passed in (as readView in projects.ts) so tests give it a fake.
+// The store is passed in (as readView in groups.ts) so tests give it a fake.
 
 type Reader = Pick<Storage, 'getItem'> | undefined
 type Writer = Pick<Storage, 'setItem' | 'removeItem'> | undefined

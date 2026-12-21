@@ -438,7 +438,7 @@ function configDoc() {
     effective: { daemon: { budget: 25, max_runs: 4, poll: '60s' }, keep_going: { cap: 5 }, web: { editor_url: 'vscode://file/{path}' }, ...(WORKERS ? { cluster: { role: 'controller' } } : {}) },
     defaults: { raw: {}, effective: { gate: 'make check', autonomy: { push: 'human', merge: 'human' }, agent: { model: { claude: 'anthropic/claude-sonnet-5-5', opencode: 'acme/acme-large' } } }, overridden: [] },
     repos,
-    projects: {
+    groups: {
       acme: { raw: { repos: ['acme-api', 'acme-web'], autonomy: { push: 'shepherd' } }, effective: { repos: ['acme-api', 'acme-web'] } },
       'acme-docs': { raw: { repos: ['acme-docs'] }, effective: { repos: ['acme-docs'] } },
     },
@@ -447,7 +447,7 @@ function configDoc() {
       { id: 'keep_going', label: 'Keep going', root: ['keep_going'], fields: [FIELD(['cap'], 'number', 'Spend cap (USD)', { risk: true })] },
       { id: 'defaults', label: 'Defaults', root: ['defaults'], fields: profileFields },
       { id: 'repo', label: 'Repo profile', root: ['repos'], many: true, inherits: 'defaults', fields: profileFields },
-      { id: 'project', label: 'Project', root: ['projects'], many: true, fields: [FIELD(['repos'], 'list', 'Repos')] },
+      { id: 'group', label: 'Group', root: ['groups'], many: true, fields: [FIELD(['repos'], 'list', 'Repos')] },
     ],
   }
 }
@@ -657,19 +657,19 @@ const closedLanes = () => [
   { ...lane(10, 2, 'acme-web', 'chore/old-spike', { activity: 4400, by: 'commit', created: 5000 }), state: 'closed', closed: ago(4400), outcome: 'dropped', runs: 1, cost_usd: 0.4 },
 ]
 
-const BRIEF = { project: 'acme', approved: { text: 'Acme ships orders, sessions and the storefront. Priorities this week: the CSV export, then login sessions.', approved_at: ago(2000) }, age_text: '1d 9h', max_age: 7 * 24 * 3600e9 }
-const projectDetail = (name) => {
-  const inProject = name === 'acme' ? ['acme-api', 'acme-web'] : [name]
-  const ls = lanes().filter((l) => inProject.includes(l.repo))
+const BRIEF = { group: 'acme', approved: { text: 'Acme ships orders, sessions and the storefront. Priorities this week: the CSV export, then login sessions.', approved_at: ago(2000) }, age_text: '1d 9h', max_age: 7 * 24 * 3600e9 }
+const groupDetail = (name) => {
+  const inGroup = name === 'acme' ? ['acme-api', 'acme-web'] : [name]
+  const ls = lanes().filter((l) => inGroup.includes(l.repo))
   return {
-    name, repos: inProject, lanes: ls.length, running: ls.filter((l) => l.id === 4 || l.id === 5).length,
+    name, repos: inGroup, lanes: ls.length, running: ls.filter((l) => l.id === 4 || l.id === 5).length,
     decisions: 1, requests: 1, waiting: 2, spend_today: 14.3, budget: { amount: 25, cap: 'soft', period: 'day', since: ago(9000), spent: 14.3 },
     open_lanes: ls, runs: runs().filter((r) => ls.some((l) => l.id === r.lane_id)), pending_decisions: decisions().filter((d) => d.state === 'open'), pending_requests: requests(),
     ...(name === 'acme' ? { brief: BRIEF } : {}),
   }
 }
 const workFor = (name) => ({
-  project: name,
+  group: name,
   repos: name !== 'acme' ? [{ repo: name, found: false, rows: [], warnings: [] }] : [{ repo: 'acme-api', found: true, ref: 'origin/dev', blob: '3f2a1c4', warnings: [], rows: [
     { id: 'A-1', area: 'Sessions', item: 'Store sessions server side', status: 'doing', lane: 'feat/login-sessions', lane_id: 1, pr: 41, pr_url: 'https://git.example/acme/acme-api/-/merge_requests/41', repo: 'acme-api' },
     { id: 'A-2', area: 'Sessions', item: 'Revoke all sessions on password change', status: 'todo', repo: 'acme-api' },
@@ -846,7 +846,7 @@ http.createServer((req, res) => {
     const states = (u.searchParams.get('state') || '').split(',').filter(Boolean)
     return json(res, requests().filter((q) => states.length === 0 || states.includes(q.state)))
   }
-  if (p === '/v1/unassigned/work') return json(res, { project: 'Unassigned', repos: [{ repo: 'acme-mobile', found: false, rows: [], warnings: [] }], drift: [] })
+  if (p === '/v1/unassigned/work') return json(res, { group: 'Ungrouped', repos: [{ repo: 'acme-mobile', found: false, rows: [], warnings: [] }], drift: [] })
   if (p === '/v1/spend') return json(res, spend())
   if (p === '/v1/keep-going') return json(res, { on: true, spent_usd: 3.4, cap_usd: 5, runs_now: 2, max_runs: 3 })
   if (p === '/v1/feed') {
@@ -1086,28 +1086,28 @@ http.createServer((req, res) => {
     return true
   }
 
-  // GET /v1/projects: list projects.
-  if (p === '/v1/projects') {
-    return json(res, { projects: [
+  // GET /v1/groups: list groups.
+  if (p === '/v1/groups') {
+    return json(res, { groups: [
       { name: 'acme', unassigned: false, repos: ['acme-api', 'acme-web'], lanes: 5, running: 2, decisions: 1, requests: 1, waiting: 4, spend_today: 14.3, budget: { amount: 25, cap: 'soft', period: 'day', since: ago(9000), spent: 14.3 } },
       { name: 'acme-docs', unassigned: false, repos: ['acme-docs'], lanes: 1, running: 0, decisions: 0, requests: 0, waiting: 0, spend_today: 1.4 },
     ]})
   }
 
-  // GET /v1/projects/{name}: project detail.
-  if ((m = p.match(/^\/v1\/projects\/([^/]+)$/))) {
-    track('/v1/projects/{name}')
-    return json(res, projectDetail(decodeURIComponent(m[1])))
+  // GET /v1/groups/{name}: group detail.
+  if ((m = p.match(/^\/v1\/groups\/([^/]+)$/))) {
+    track('/v1/groups/{name}')
+    return json(res, groupDetail(decodeURIComponent(m[1])))
   }
 
   // GET /v1/unassigned: unassigned repos.
   if (p === '/v1/unassigned') {
-    return json(res, { name: 'Unassigned', unassigned: true, repos: ['acme-mobile'], lanes: 0, running: 0, decisions: 0, requests: 0, waiting: 0, spend_today: 0, open_lanes: [], runs: [], pending_decisions: [], pending_requests: [] })
+    return json(res, { name: 'Ungrouped', unassigned: true, repos: ['acme-mobile'], lanes: 0, running: 0, decisions: 0, requests: 0, waiting: 0, spend_today: 0, open_lanes: [], runs: [], pending_decisions: [], pending_requests: [] })
   }
 
-  // GET /v1/projects/{name}/work: project work matrix.
-  if ((m = p.match(/^\/v1\/projects\/([^/]+)\/work$/))) {
-    track('/v1/projects/{name}/work')
+  // GET /v1/groups/{name}/work: group work matrix.
+  if ((m = p.match(/^\/v1\/groups\/([^/]+)\/work$/))) {
+    track('/v1/groups/{name}/work')
     return json(res, workFor(decodeURIComponent(m[1])))
   }
 

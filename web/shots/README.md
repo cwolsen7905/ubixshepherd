@@ -18,7 +18,7 @@ decision swapped in), the Inbox (a merge request in the side panel and as a page
 in the main body), the Board, a lane (panel and page, with its Changes, Files, Artifacts and
 Runs tabs, and a closed lane), Next up (with an item blocked by another), Artifacts (a plan kept
 local, an image, a committed code file, an undecided one), Files, Runs (the run panel, a run
-page, a failed run and the run log), the Timeline, History, Projects and one project, Rules,
+page, a failed run and the run log), the Timeline, History, Groups and one group, Rules,
 Usage, Settings and Status. `SHOTS_PAGES` lists the names. The stub holds the next-up list in
 memory, so its actions work. Every shot emulates `prefers-reduced-motion: reduce`, so the
 timeline's pulse and breathing are frozen and a shot repeats; its static markers are drawn for that.
@@ -74,9 +74,9 @@ The default stub's history endpoints answer with its few runs, so the timeline h
 without `BUSY`.
 
 The stub's data is built from the current time, so ages stay believable. It covers
-the acme sample (repos `acme-api`, `acme-web` and `acme-docs` on `git.example`, one project
+the acme sample (repos `acme-api`, `acme-web` and `acme-docs` on `git.example`, one group
 of the first two, closed and merged lanes, stored artifacts with a generated PNG, a files tree
-per lane, a work matrix per project, usage by model and lane), decisions waiting, a failed pipeline, an idle lane, runs in flight, a merge request
+per lane, a work matrix per group, usage by model and lane), decisions waiting, a failed pipeline, an idle lane, runs in flight, a merge request
 waiting for a merge, spend near its warning, a quota hold, the forge's poll status, and
 the lane fields `last_activity`, `last_activity_by`, `mr_created`, `mr_updated`,
 `pipeline_started` and `pipeline_finished`. It serves the front desk's event stream

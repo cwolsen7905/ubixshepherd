@@ -35,7 +35,7 @@
 }
 .page-foot { padding-left: var(--gutter); margin-top: var(--s-5); }
 
-/* One section head for Board groups, Lane sections and Project sections. Muted --t-sm is for
+/* One section head for Board groups, Lane sections and Group sections. Muted --t-sm is for
    captions only. */
 .section-h {
   display: flex; align-items: baseline; gap: var(--s-2);

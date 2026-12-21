@@ -51,6 +51,6 @@
 .diff-del { background: var(--broken-wash); color: var(--broken); }
 .diff-gap { color: var(--faint); }
 
-/* Projects: the repo picker and the delete button. */
+/* Groups: the repo picker and the delete button. */
 .repo-picker ul { margin: 0; padding: 0; list-style: none; }
 .repo-picker li { padding-block: var(--s-1); }

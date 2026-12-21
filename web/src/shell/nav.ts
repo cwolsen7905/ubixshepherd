@@ -3,7 +3,7 @@ import { attentionOf, inboxCount } from '../state/attention'
 import type { Waiting } from '../api/types'
 import type { IconName } from '../ui/icons'
 
-export type NavKey = 'inbox' | 'chat' | 'board' | 'next' | 'artifacts' | 'runs' | 'timeline' | 'history' | 'files' | 'rules' | 'classifiers' | 'guardrails' | 'projects' | 'reviewbots' | 'usage' | 'settings' | 'status'
+export type NavKey = 'inbox' | 'chat' | 'board' | 'next' | 'artifacts' | 'runs' | 'timeline' | 'history' | 'files' | 'rules' | 'classifiers' | 'guardrails' | 'groups' | 'reviewbots' | 'usage' | 'settings' | 'status'
 
 export interface NavItem {
   key: NavKey
@@ -51,11 +51,11 @@ export const NAV: NavGroup[] = [
     name: 'Setup',
     items: [
       {
-        key: 'projects',
-        label: 'Projects',
-        icon: 'projects',
-        to: () => href.projects(),
-        current: (r) => r.page === 'projects' || r.page === 'project' || r.page === 'unassigned',
+        key: 'groups',
+        label: 'Groups',
+        icon: 'groups',
+        to: () => href.groups(),
+        current: (r) => r.page === 'groups' || r.page === 'group' || r.page === 'unassigned',
       },
       { key: 'rules', label: 'Rules', icon: 'rules', to: () => href.rules(), current: (r) => r.page === 'rules' && !r.view },
       { key: 'classifiers', label: 'Classifiers', icon: 'classifiers', to: () => href.classifiers(), current: (r) => r.page === 'rules' && r.view === 'classifiers' },

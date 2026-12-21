@@ -1,6 +1,6 @@
 import type { ConfigDoc, ConfigField } from '../api/types'
 import {
-  deletedProjects, fieldState, mapText, moveRepo, opsOf, ownerOf, parseList, parseMap, problemsFor, projectRepos, removeProject, revert, scopes, setValue, unsetValue,
+  deletedGroups, fieldState, mapText, moveRepo, opsOf, ownerOf, parseList, parseMap, problemsFor, groupRepos, removeGroup, revert, scopes, setValue, unsetValue,
 } from './settings'
 
 const doc: ConfigDoc = {
@@ -9,7 +9,7 @@ const doc: ConfigDoc = {
   effective: { daemon: { max_runs: 4 }, desk: {}, chat: {}, opencode: {} },
   defaults: { raw: { gate: 'make check' }, effective: { gate: 'make check', base_branch: 'main' }, overridden: ['gate'] },
   repos: { api: { raw: { base_branch: 'dev' }, effective: { gate: 'make check', base_branch: 'dev' }, overridden: ['base_branch'] } },
-  projects: {},
+  groups: {},
   sections: [
     { id: 'daemon', label: 'Daemon', root: ['daemon'], fields: [{ key: ['max_runs'], kind: 'number', label: 'Max runs' }] },
     { id: 'defaults', label: 'Defaults', root: ['defaults'], fields: [{ key: ['gate'], kind: 'string', label: 'Gate' }] },
@@ -58,49 +58,49 @@ describe('settings model', () => {
   })
 })
 
-describe('projects', () => {
+describe('groups', () => {
   const pdoc: ConfigDoc = {
     ...doc,
-    projects: { shop: { raw: { repos: ['api', 'web'] }, effective: {} }, site: { raw: { repos: ['docs'] }, effective: {} } },
-    sections: [...doc.sections, { id: 'project', label: 'Project', root: ['projects'], many: true, fields: [] }],
+    groups: { shop: { raw: { repos: ['api', 'web'] }, effective: {} }, site: { raw: { repos: ['docs'] }, effective: {} } },
+    sections: [...doc.sections, { id: 'group', label: 'Group', root: ['groups'], many: true, fields: [] }],
   }
 
-  it('lists the projects of the file and the ones just added', () => {
-    expect(scopes(pdoc, [], ['lab']).map((s) => s.id).filter((i) => i.startsWith('project:'))).toEqual(['project:lab', 'project:shop', 'project:site'])
+  it('lists the groups of the file and the ones just added', () => {
+    expect(scopes(pdoc, [], ['lab']).map((s) => s.id).filter((i) => i.startsWith('group:'))).toEqual(['group:lab', 'group:shop', 'group:site'])
   })
 
-  it('moves a repo from the project that holds it, changing both lists once', () => {
+  it('moves a repo from the group that holds it, changing both lists once', () => {
     const d = moveRepo(pdoc, {}, [], 'site', 'api', true)
     expect(opsOf(d)).toEqual([
-      { path: ['projects', 'shop', 'repos'], value: ['web'] },
-      { path: ['projects', 'site', 'repos'], value: ['docs', 'api'] },
+      { path: ['groups', 'shop', 'repos'], value: ['web'] },
+      { path: ['groups', 'site', 'repos'], value: ['docs', 'api'] },
     ])
-    const map = projectRepos(pdoc, d)
+    const map = groupRepos(pdoc, d)
     expect(ownerOf(map, 'api')).toBe('site')
     expect(map.get('shop')).toEqual(['web'])
   })
 
   it('takes a repo out without touching others', () => {
     const d = moveRepo(pdoc, {}, [], 'shop', 'web', false)
-    expect(opsOf(d)).toEqual([{ path: ['projects', 'shop', 'repos'], value: ['api'] }])
-    expect(ownerOf(projectRepos(pdoc, d), 'web')).toBeUndefined()
+    expect(opsOf(d)).toEqual([{ path: ['groups', 'shop', 'repos'], value: ['api'] }])
+    expect(ownerOf(groupRepos(pdoc, d), 'web')).toBeUndefined()
   })
 
-  it('deletes a project, dropping its drafted edits, and its repos become unowned', () => {
+  it('deletes a group, dropping its drafted edits, and its repos become unowned', () => {
     let d = moveRepo(pdoc, {}, [], 'shop', 'docs', true)
-    d = removeProject(pdoc, d, 'shop')
+    d = removeGroup(pdoc, d, 'shop')
     expect(opsOf(d)).toEqual([
-      { path: ['projects', 'site', 'repos'], value: [] },
-      { path: ['projects', 'shop'], unset: true },
+      { path: ['groups', 'site', 'repos'], value: [] },
+      { path: ['groups', 'shop'], unset: true },
     ])
-    expect([...deletedProjects(d)]).toEqual(['shop'])
-    const map = projectRepos(pdoc, d)
+    expect([...deletedGroups(d)]).toEqual(['shop'])
+    const map = groupRepos(pdoc, d)
     expect([...map.keys()]).toEqual(['site'])
     expect(ownerOf(map, 'api')).toBeUndefined()
   })
 
-  it('forgets a project that was only drafted', () => {
-    const d = removeProject(pdoc, setValue({}, ['projects', 'lab', 'repos'], []), 'lab')
+  it('forgets a group that was only drafted', () => {
+    const d = removeGroup(pdoc, setValue({}, ['groups', 'lab', 'repos'], []), 'lab')
     expect(opsOf(d)).toEqual([])
   })
 })

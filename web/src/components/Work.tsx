@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { Glyph } from './Glyph'
 import { ErrorState, LoadingRows } from '../ui'
 import { go, href } from '../router'
-import { useProjectWork } from '../state/projects'
+import { useGroupWork } from '../state/groups'
 import type { Tone } from '../model/marks'
-import type { ProjectWork, WorkRow, WorkStatus } from '../api/types'
+import type { GroupWork, WorkRow, WorkStatus } from '../api/types'
 
 /** Doing and blocked lead; done and dropped are folded away. */
 const OPEN: WorkStatus[] = ['doing', 'blocked', 'todo']
@@ -83,7 +83,7 @@ function Group({ status, rows, showRepo, fold }: { status: WorkStatus; rows: Wor
 }
 
 /** The pure view of a loaded matrix, for the page and its tests. */
-export function WorkView({ work }: { work: ProjectWork }): ReactNode {
+export function WorkView({ work }: { work: GroupWork }): ReactNode {
   const rows = work.repos.flatMap((r) => r.rows)
   const showRepo = work.repos.length > 1
   const missing = work.drift.filter((d) => d.kind === 'no_work_file')
@@ -141,12 +141,12 @@ export function WorkView({ work }: { work: ProjectWork }): ReactNode {
   )
 }
 
-/** A project's Work section: its repos' docs/WORK.md as of the base branch's last fetch. */
+/** A group's Work section: its repos' docs/WORK.md as of the base branch's last fetch. */
 export function Work({ name }: { name: string | null }) {
-  const { data, error, loading, reload } = useProjectWork(name)
+  const { data, error, loading, reload } = useGroupWork(name)
   return (
-    <section aria-labelledby="project-work" className="project-section">
-      <h2 id="project-work">
+    <section aria-labelledby="group-work" className="group-section">
+      <h2 id="group-work">
         Work{data && <span className="group-count">{data.repos.flatMap((r) => r.rows).length}</span>}
       </h2>
       {!data && loading && <LoadingRows />}

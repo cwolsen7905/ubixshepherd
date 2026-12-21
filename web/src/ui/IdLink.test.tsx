@@ -20,7 +20,7 @@ it('opens its own thing without selecting the row it sits in', () => {
 
 it('is not an anchor inside another anchor', () => {
   const { container } = render(
-    <a href="#/project/x">
+    <a href="#/group/x">
       <IdLink to={{ kind: 'decision', id: 370, text: 'D-370' }} />
     </a>,
   )

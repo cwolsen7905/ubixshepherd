@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { StatusGlyph, type GlyphTone } from './StatusGlyph'
 
-export type GroupHeaderVariant = 'section' | 'status' | 'project'
+export type GroupHeaderVariant = 'section' | 'status' | 'repo-group'
 
 export interface GroupHeaderProps {
   id?: string
-  /** `section`: a label with an optional hint (Inbox, Next up). `status`: glyph, label and count (Board's status groups). `project`: name, meta and spend. */
+  /** `section`: a label with an optional hint (Inbox, Next up). `status`: glyph, label and count (Board's status groups). `repo-group`: name, meta and spend. */
   variant?: GroupHeaderVariant
   label: ReactNode
   /** `section`: a faint hint after the label. */
@@ -18,20 +18,20 @@ export interface GroupHeaderProps {
   count?: number
   /** Lantern: the group waits on the person. */
   warn?: boolean
-  /** `project`: fields after the name. */
+  /** `repo-group`: fields after the name. */
   meta?: ReactNode
-  /** `project`: today's spend, at the right. */
+  /** `repo-group`: today's spend, at the right. */
   spend?: ReactNode
 }
 
-/** A group's header: `.sh-group-h` for sections and statuses, `.sh-project-h` for a project. */
+/** A group's header: `.sh-group-h` for sections and statuses, `.sh-repo-group-h` for a group. */
 export function GroupHeader({ id, variant = 'section', label, hint, glyph, glyphTone = 'idle', count, warn, meta, spend }: GroupHeaderProps) {
-  if (variant === 'project') {
+  if (variant === 'repo-group') {
     return (
-      <div id={id} className="sh-project-h" data-component="GroupHeader" data-variant="project">
+      <div id={id} className="sh-repo-group-h" data-component="GroupHeader" data-variant="repo-group">
         <b>{label}</b>
-        {meta && <span className="sh-project-h-meta">{meta}</span>}
-        {spend && <span className="sh-project-h-spend">{spend}</span>}
+        {meta && <span className="sh-repo-group-h-meta">{meta}</span>}
+        {spend && <span className="sh-repo-group-h-spend">{spend}</span>}
       </div>
     )
   }
