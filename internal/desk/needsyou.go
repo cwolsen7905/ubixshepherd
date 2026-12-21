@@ -17,9 +17,10 @@ import (
 // section itself, so nothing the person is asked is lost (docs/desk-questions.md).
 
 // tracked matches an item that names something already waiting on the person by its own
-// record: a waiting item's id (D410, Q12, N255 and the rest), a merge request (!287), or
-// a decision, question or request by number. Such an item is in Waiting on you already.
-var tracked = regexp.MustCompile(`\b[DQRNWBSF]\d+\b|![0-9]+\b|(?i:\b(?:decision|question|request)s?\s+#?\d+\b)`)
+// record: a waiting item's id (D410, Q12, N255 and the rest) when it is the item's leading
+// reference, a merge request (!287), or a decision, question or request by number. Such an
+// item is in Waiting on you already.
+var tracked = regexp.MustCompile(`^\s*\[?[DQRNWBSF]\d+\b|![0-9]+\b|(?i:\b(?:decision|question|request)s?\s+#?\d+\b)`)
 
 // listItem matches a numbered or bulleted list item and keeps its text.
 var listItem = regexp.MustCompile(`^(?:\d+[.)]|[-*+])\s+(.*)$`)
