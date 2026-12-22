@@ -192,6 +192,10 @@ a:hover { text-decoration: underline; }
 /* The open questions in the inspector: one row per question, its actions under it. */
 .sh-question-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sh-question-list li { display: grid; gap: 6px; }
+/* A desk question's options under its message: the decision card's chips, the recommendation
+   in words, and the send button for the picked one. */
+.sh-question-options { display: grid; gap: 6px; flex: 1 1 100%; justify-items: start; }
+.sh-question-rec { font-size: var(--sh-t-meta); color: var(--sh-muted); }
 
 /* Changes list (lane / MR) */
 .sh-changes-h { font-size: var(--sh-t-small); font-weight: 600; margin: 14px 0 4px; display: flex; gap: 8px; }

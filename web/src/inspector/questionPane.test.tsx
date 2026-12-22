@@ -45,7 +45,7 @@ describe('QuestionPane', () => {
     expect(within(full()).getByText('Which branch should I cut from?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument()
     // The reply row's action carries the question's typed-ID chip.
-    expect(screen.getByText('question 4')).toHaveAttribute('data-component', 'IdChip')
+    expect(within(list()).getByText('question 4')).toHaveAttribute('data-component', 'IdChip')
   })
   it('lists the open questions and lights the one asked for', async () => {
     vi.mocked(deskQuestions.list).mockResolvedValue([other, q])
@@ -107,6 +107,42 @@ describe('QuestionPane', () => {
     await user.click(within(row).getByRole('button', { name: 'Send reply' }))
     await vi.waitFor(() => expect(sends[2]).toHaveBeenCalledWith('yes', null, 5))
     expect(sends[1]).not.toHaveBeenCalled()
+  })
+  it('shows a question with options like a decision: numbered, the recommendation marked, keys and Cmd+Enter', async () => {
+    const user = userEvent.setup()
+    const send = vi.fn(async () => true)
+    const make = vi.fn(() => ({ send }) as unknown as DeskThread)
+    const shaped = { ...q, text: 'Close lane 841?', options: ['Close it', 'Keep it open', 'Narrow it to game/ui'], recommendation: 'Close it', auto: true }
+    vi.mocked(deskQuestions.list).mockResolvedValue([shaped])
+    shown(make)
+    await vi.waitFor(() => expect(document.querySelector('[data-component="QuestionCard"]')).not.toBeNull())
+    const card = document.querySelector('[data-component="QuestionCard"]') as HTMLElement
+    expect(within(card).getByRole('heading', { name: 'Close lane 841?' })).toBeInTheDocument()
+    expect(card.textContent).toContain('recorded by Shepherd')
+    const radios = within(card).getAllByRole('radio')
+    expect(radios.map((r) => r.textContent)).toEqual(['1Close itrecommended', '2Keep it open', '3Narrow it to game/ui'])
+    expect(radios[0]).toHaveClass('is-recommended')
+    // 2 picks the second option; it does not send.
+    await user.keyboard('2')
+    expect(radios[1]).toHaveAttribute('aria-checked', 'true')
+    expect(send).not.toHaveBeenCalled()
+    await user.keyboard('{Meta>}{Enter}{/Meta}')
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith('Keep it open', null, 4))
+  })
+  it('sends the person\'s own words over a picked option', async () => {
+    const user = userEvent.setup()
+    const send = vi.fn(async () => true)
+    const make = vi.fn(() => ({ send }) as unknown as DeskThread)
+    vi.mocked(deskQuestions.list).mockResolvedValue([{ ...q, options: ['main', 'dev'], recommendation: 'dev, since main is the release branch' }])
+    shown(make)
+    await vi.waitFor(() => expect(document.querySelector('[data-component="QuestionCard"]')).not.toBeNull())
+    const card = document.querySelector('[data-component="QuestionCard"]') as HTMLElement
+    // A recommendation that is not an option is said in words.
+    expect(card.textContent).toContain('dev, since main is the release branch')
+    await user.click(within(card).getByRole('radio', { name: /main/ }))
+    await user.type(within(card).getByRole('textbox', { name: /Your own answer/ }), 'the hotfix branch')
+    await user.click(within(card).getByRole('button', { name: 'Send answer' }))
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith('the hotfix branch', null, 4))
   })
   it('hands the inspector on to the next waiting item once the last question is cleared', async () => {
     const user = userEvent.setup()

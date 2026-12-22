@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deskQuestions } from '../api/client'
 import type { DeskQuestion } from '../api/types'
-import { unmatchedTicks } from '../chat/md'
-import { Markdown } from '../conversation/Markdown'
+import { QuestionCard } from '../components/QuestionCard'
 import { QuestionList } from '../chat/questions'
 import { advanceFrom } from '../chat/strip'
 import { waitingKey } from '../model/waitingStep'
+import { useShellMode } from '../shell/useMedia'
 import { useSnapshot } from '../state/context'
 import { DeskThread } from '../state/desk'
 import './questionPane.css'
@@ -13,13 +13,15 @@ import './questionPane.css'
 const defaultMake = (w: number) => new DeskThread(w)
 
 /**
- * A desk question in the inspector: the lit question's full text, then the open questions as
- * one list with the lit one lit. Mark answered or Skip drops it and lights the next; the last
- * leaves the empty state. When the last one is cleared the inspector moves on to the next
- * waiting item of any kind, as the other panes do.
+ * A desk question in the inspector: the lit question as a decision is shown (its options with
+ * the recommendation marked, a box for the person's own words, `1` to `9` and Cmd+Enter), then
+ * the open questions as one list with the lit one lit. Sending, Mark answered or Skip drops it
+ * and lights the next; the last leaves the empty state. When the last one is cleared the
+ * inspector moves on to the next waiting item of any kind, as the other panes do.
  */
 export function QuestionPane({ id, make = defaultMake }: { id: number; make?: (workspaceId: number) => DeskThread }) {
   const snap = useSnapshot()
+  const mobile = useShellMode() === 'sheet'
   const [got, setQ] = useState<DeskQuestion[] | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const read = useCallback(() => {
@@ -89,10 +91,10 @@ export function QuestionPane({ id, make = defaultMake }: { id: number; make?: (w
     <div className="inspector-body question-pane">
       {lit && (
         <div className="question-full" data-component="QuestionFull">
-          <Markdown text={unmatchedTicks(lit.text)} />
+          <QuestionCard q={lit} thread={threadFor} mobile={mobile} hasNext={shown.length > 1 || (snap.waiting?.items.length ?? 0) > 1} onSent={onCleared} />
         </div>
       )}
-      <QuestionList questions={got} selected={id} thread={threadFor} onSelected={setPicked} onCleared={onCleared} />
+      <QuestionList questions={got} selected={id} thread={threadFor} withOptions={false} onSelected={setPicked} onCleared={onCleared} />
     </div>
   )
 }

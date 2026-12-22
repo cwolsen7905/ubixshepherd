@@ -1006,7 +1006,18 @@ export interface DeskQuestion {
   turn: number
   topic_id?: number
   text: string
+  /** Choices the person can pick, as a decision's; none for a question that takes words. */
+  options?: string[]
+  /** The desk's pick (one of the options, word for word) or a sentence when it is none. */
+  recommendation?: string
   state: 'open' | 'answered' | 'skipped'
+  /** The person's answer in their words, once answered. */
+  answer?: string
+  /** Shepherd recorded it from the reply's "Needs you:" section; the desk did not. */
+  auto?: boolean
+  repo?: string
+  lane_id?: number
+  next_id?: number
   answered_turn?: number
   created: string
   closed?: string

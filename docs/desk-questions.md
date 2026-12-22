@@ -108,14 +108,22 @@ wakes the desk.
 - **Reply here and Skip.** The desk message that asked an open question carries a
   "Waiting on you" mark with buttons. Reply here opens an input under that message;
   sending posts the linked turn and clears the question. Skip clears it unanswered. Once
-  cleared the buttons go away.
+  cleared the buttons go away. A question with options shows them there as numbered
+  chips, the recommended one marked; picking one and sending it is the same reply.
+- **Like a decision in the Inbox.** A question opened from the Inbox or the counter shows
+  as a decision does: its id, the question, the numbered options with the recommendation
+  marked, and a box for the person's own words. `1` to `9` pick an option, Cmd+Enter (or
+  Ctrl+Enter) sends, then the next waiting item opens. Sending is the same reply as Reply
+  here, so the desk gets `[Replying to your question N: ...]` followed by the picked option
+  or the words, and the question clears. A question Shepherd recorded itself says so.
 
 ## Testing
 
 Store (including the migration upgrade test), the daemon routes (open, answer, skip,
 permissions, `reply_to`, options, the feed lines), the desk briefs, recording a forgotten
 question with a fake desk that asks in prose (`internal/desk/needsyou_test.go`), and the
-web (counter stepping, step anchors, the reply and skip buttons, the thread placement).
+web (counter stepping, step anchors, the reply and skip buttons, the thread placement,
+the options, keys and Cmd+Enter, and History's Answers).
 
 ## Not in this change: follow-ups
 

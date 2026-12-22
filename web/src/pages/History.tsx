@@ -14,7 +14,7 @@ import './History.css'
 /** The kinds of the filter chips, each a set of the feed's events. The feed has no revert event yet, so a revert has no chip of its own. */
 export const HISTORY_KINDS: { id: string; label: string; events: readonly EventKind[] }[] = [
   { id: 'run', label: 'Runs', events: ['run_started', 'run_ended', 'run_passed', 'run_failed', 'run_interrupted', 'run_quota', 'commit', 'report', 'gate'] },
-  { id: 'answer', label: 'Answers', events: ['decision_asked', 'decision_answered', 'request', 'request_attention'] },
+  { id: 'answer', label: 'Answers', events: ['decision_asked', 'decision_answered', 'question_asked', 'question_answered', 'request', 'request_attention'] },
   { id: 'merge', label: 'Merges', events: ['mr', 'mr_approve', 'pipeline', 'tag', 'release'] },
   { id: 'lane', label: 'Lanes', events: ['lane_opened', 'lane_closed'] },
   { id: 'config', label: 'Config', events: ['config', 'budget', 'plan', 'desk_rotated', 'info'] },

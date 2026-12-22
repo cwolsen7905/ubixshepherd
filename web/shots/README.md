@@ -14,7 +14,7 @@ drives headless Chrome over the DevTools protocol (`shoot.mjs`), and stops both.
 
 It takes every view and the detail pages, each in `-light` and `-dark`, named
 `<page>-<theme>.png`: the Conversation (the thread, with work shown, the return card and a
-decision swapped in), the Inbox (a merge request in the side panel and as a page, a decision
+decision swapped in), the Inbox (a merge request in the side panel and as a page, a desk question in the side panel, a decision
 in the main body), the Board, a lane (panel and page, with its Changes, Files, Artifacts and
 Runs tabs, and a closed lane), Next up (with an item blocked by another), Artifacts (a plan kept
 local, an image, a committed code file, an undecided one), Files, Runs (the run panel, a run

@@ -107,6 +107,20 @@ describe('the History page', () => {
     expect(screen.getByRole('button', { name: /^Answers/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('lists desk questions asked and answered under Answers, with their Q ids', async () => {
+    await show({ kind: 'answer' }, [
+      feedItem({ id: 4, kind: 'question_asked', text: 'Q12 the front desk asked: Close lane 841? Options: close it; keep it. Recommended: close it', ref: 12, created: '2026-10-10T11:00:00Z' }),
+      feedItem({ id: 5, kind: 'question_answered', text: 'Q12 answered: Close lane 841? Answer: keep it', ref: 12, created: '2026-10-10T11:30:00Z' }),
+    ])
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    const answered = rows.find((r) => r.textContent?.includes('Q12 answered: Close lane 841? Answer: keep it')) as HTMLElement
+    const asked = rows.find((r) => r.textContent?.includes('Q12 the front desk asked: Close lane 841?')) as HTMLElement
+    expect(within(answered).getAllByText('desk question answered').length).toBeGreaterThan(0)
+    expect(within(asked).getAllByText('desk question asked').length).toBeGreaterThan(0)
+    expect(rows.some((r) => r.textContent?.includes('decision 3 answered'))).toBe(true)
+  })
+
   it('narrows to a group through its repos and lanes', async () => {
     await show({ group: 'shop' })
     const rows = await screen.findAllByRole('listitem')
