@@ -78,7 +78,12 @@ func fakeAgents(n *node, bins ...string) func(...string) {
 	var have atomic.Pointer[[]string]
 	have.Store(&bins)
 	r := &dispatch.Runner{Store: n.s.Store, Config: config.Default(), Dir: filepath.Join(n.home, "runs"), Log: n.s.Log,
-		OpenCode: &dispatch.OpenCodeHost{Settings: func() config.OpenCode { return config.OpenCode{} }}}
+		// A fixed opencode.bin and version, so an opencode installed on this machine (or
+		// one of an unsupported major) cannot change which agents the fake finds.
+		OpenCode: &dispatch.OpenCodeHost{
+			Settings: func() config.OpenCode { return config.OpenCode{Bin: "opencode"} },
+			Probe:    func(string) (string, error) { return "1.18.35", nil },
+		}}
 	dispatch.SetLookPath(r, func(b string) (string, error) {
 		if slices.Contains(*have.Load(), filepath.Base(b)) {
 			return "/fake/" + b, nil

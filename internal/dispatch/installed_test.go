@@ -12,7 +12,12 @@ import (
 // InstalledAgents asks each adapter for its own executable, so a new adapter is listed
 // without a list to keep.
 func TestInstalledAgentsUsesTheAdaptersBinaries(t *testing.T) {
-	r := &Runner{OpenCode: &OpenCodeHost{Settings: func() config.OpenCode { return config.OpenCode{} }}}
+	// A fixed opencode.bin and version, so an opencode installed on this machine (or one
+	// of an unsupported major) cannot change what is looked for.
+	r := &Runner{OpenCode: &OpenCodeHost{
+		Settings: func() config.OpenCode { return config.OpenCode{Bin: "opencode"} },
+		Probe:    func(string) (string, error) { return "1.18.35", nil },
+	}}
 	var asked []string
 	r.lookPath = func(b string) (string, error) {
 		asked = append(asked, filepath.Base(b))
