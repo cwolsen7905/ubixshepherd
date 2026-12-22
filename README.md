@@ -9,7 +9,7 @@ and many AI agents (Claude Code, Copilot, Cursor and OpenCode today, and whateve
 You talk to Shepherd; Shepherd hands out the work, keeps the agents from stepping on each
 other, holds the decisions that are yours for you, and reports back in one thread.
 
-> Status: **beta**. The first release is `v0.1.0-beta.1`. Shepherd's interfaces (the CLI,
+> Status: **beta**: see [GitHub Releases](https://github.com/ubixsys/ubixshepherd/releases) for the current one. Shepherd's interfaces (the CLI,
 > the config file, the HTTP API, the MCP tools and the hook protocol) may still change
 > between betas, and every such change is called out in [CHANGELOG.md](CHANGELOG.md); see
 > [docs/VERSIONING.md](docs/VERSIONING.md). Lanes, scope leases, the pre-push hook, tag
@@ -17,7 +17,11 @@ other, holds the decisions that are yours for you, and reports back in one threa
 > requests, GitLab polling and `shepherd chat` work today. GitLab is the only forge for
 > lanes, macOS and Linux are tested while Windows builds untested, and workspace-wide
 > leases, typed cross-repo work orders and triage are not built yet. The web UI in `web/`
-> is served by the daemon and opened with `shepherd web`. The changelog's "Known limits" has the full list.
+> is served by the daemon and opened with `shepherd web`. A daemon can also be hosted, with
+> users, tenants and a Helm chart ([docs/hosted.md](docs/hosted.md),
+> [docs/kubernetes.md](docs/kubernetes.md)), and act as a controller for workers on other
+> machines and in worker pods ([docs/cluster.md](docs/cluster.md)); one on its own is still
+> a complete tool, and clustering is opt-in. The changelog's "Known limits" has the full list.
 
 Part of the **uBix** family of open-source systems tooling (uBixCore, uBixVault, uBixOps,
 Replikate, UbixOS), published under [uBixSys](https://ubixsys.com).
