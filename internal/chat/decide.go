@@ -3,12 +3,14 @@ package chat
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ubixsys/ubixshepherd/internal/api"
+	"github.com/ubixsys/ubixshepherd/internal/store"
 )
 
 // Decisions are answered in place: Tab moves focus from the input to the decisions in
@@ -26,10 +28,29 @@ func needsConfirm(d api.DecisionView, n int) bool {
 	return d.Recommendation == "" || reDestructive.MatchString(d.Options[n-1])
 }
 
-// dockDecisions is the open decisions in the order the dock shows them.
+// A desk question with options is answered in the dock as a decision is. It takes the
+// place of one under its id negated, so the two never collide: questionView is the
+// question as a decision, and answerables the decisions and the questions together.
+
+// questionView is a desk question in a decision's shape, under the id -q.ID.
+func questionView(q store.Question) api.DecisionView {
+	return api.DecisionView{Decision: store.Decision{ID: -q.ID, Question: q.Text, Options: q.Options, Recommendation: q.Recommendation, Created: q.Created},
+		Agent: "front desk", Lane: fmt.Sprintf("Q%d", q.ID)}
+}
+
+// answerables are the open decisions, then the desk's open questions.
+func (m *Model) answerables() []api.DecisionView {
+	out := append([]api.DecisionView(nil), m.decisions...)
+	for _, q := range m.questions {
+		out = append(out, questionView(q))
+	}
+	return out
+}
+
+// dockDecisions is the open decisions and questions in the order the dock shows them.
 func (m *Model) dockDecisions(items []dockItem) []api.DecisionView {
 	byID := map[int64]api.DecisionView{}
-	for _, d := range m.decisions {
+	for _, d := range m.answerables() {
 		byID[d.ID] = d
 	}
 	var out []api.DecisionView
@@ -43,7 +64,7 @@ func (m *Model) dockDecisions(items []dockItem) []api.DecisionView {
 
 // focusedDecision is the decision in focus, if it is still open.
 func (m *Model) focusedDecision() (api.DecisionView, bool) {
-	for _, d := range m.decisions {
+	for _, d := range m.answerables() {
 		if m.focusDecision != 0 && d.ID == m.focusDecision {
 			return d, true
 		}
@@ -101,7 +122,11 @@ func (m *Model) decisionKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		// No option chosen: answer in the person's own words, from the input.
 		m.focusInput()
-		m.input.SetValue(fmt.Sprintf("/answer %d ", d.ID))
+		if d.ID < 0 {
+			m.input.SetValue(fmt.Sprintf("/reply %d ", -d.ID))
+		} else {
+			m.input.SetValue(fmt.Sprintf("/answer %d ", d.ID))
+		}
 		m.input.CursorEnd()
 	case tea.KeyRunes:
 		if len(msg.Runes) != 1 || msg.Alt {
@@ -124,6 +149,9 @@ func (m *Model) decisionKey(msg tea.KeyMsg) tea.Cmd {
 // decision out of the dock at once.
 func (m *Model) answerOption(d api.DecisionView, n int) tea.Cmd {
 	m.focusInput()
+	if d.ID < 0 {
+		return m.replyQuestion(-d.ID, d.Options[n-1])
+	}
 	m.add(Line{Kind: KindYou, Text: fmt.Sprintf("answer to decision %d: %d. %s", d.ID, n, d.Options[n-1])})
 	var rest []api.DecisionView
 	for _, o := range m.decisions {
@@ -165,6 +193,9 @@ func decisionQuestionRows(d api.DecisionView, width, room int) []string {
 func (m *Model) decisionRows(d api.DecisionView, room int) []string {
 	rows := []string{
 		styleDecision.Render(fmt.Sprintf("? decision %d", d.ID)) + styleInfo.Render(fmt.Sprintf(" · %s · %s", d.Agent, d.Lane)),
+	}
+	if d.ID < 0 {
+		rows[0] = styleDecision.Render(fmt.Sprintf("? question Q%d", -d.ID)) + styleInfo.Render(" · the front desk asked")
 	}
 	shown := len(d.Options)
 	// The header, one question row, the keys, and a row for "more options" or the recommendation.
@@ -210,4 +241,66 @@ func keysWithDecisions(keys []string, items []dockItem) []string {
 		}
 	}
 	return keys
+}
+
+// replyQuestion answers a desk question with the person's words, the same way the web
+// does: a question the daemon's desk asked (it has a turn) is a reply to that desk,
+// which quotes the question and clears it; one this chat's desk asked goes to this desk
+// with the question quoted, and is marked answered with the words.
+func (m *Model) replyQuestion(id int64, words string) tea.Cmd {
+	var q store.Question
+	var rest []store.Question
+	for _, o := range m.questions {
+		if o.ID == id && o.State == store.QuestionOpen {
+			q = o
+		} else {
+			rest = append(rest, o)
+		}
+	}
+	// A question the dock does not hold open (a wrong id, or a read that failed) is never
+	// guessed at: which desk asked it decides where the answer goes.
+	if q.ID == 0 {
+		m.add(Line{Kind: KindError, Text: fmt.Sprintf("no open question %d", id)})
+		return nil
+	}
+	// It leaves the dock now, and comes back if the answer cannot be delivered.
+	m.questions = rest
+	m.add(Line{Kind: KindYou, Text: fmt.Sprintf("answer to question Q%d: %s", id, words)})
+	ws := m.workspace.ID
+	if q.Turn > 0 {
+		return func() tea.Msg {
+			if _, err := m.api.DeskReply(m.ctx, ws, words, id); err != nil {
+				return questionFailedMsg{q: q, err: err}
+			}
+			return lineMsg{Kind: KindInfo, Text: fmt.Sprintf("Answered question Q%d; the front desk in the daemon has it.", id)}
+		}
+	}
+	// This chat's desk gets the words whether or not marking the question answered works.
+	mark := func() tea.Msg {
+		if _, err := m.api.AnswerQuestion(m.ctx, id, api.QuestionAnswer{Answer: words}); err != nil {
+			return questionFailedMsg{q: q, err: err, delivered: true}
+		}
+		return nil
+	}
+	return tea.Batch(mark, m.send(fmt.Sprintf("[Replying to your question %d: %s]\n\n%s", id, oneLine(q.Text), words)))
+}
+
+// questionFailedMsg is an answer to a desk question that could not be recorded: the
+// question goes back in the dock. delivered says the desk already has the words.
+type questionFailedMsg struct {
+	q         store.Question
+	err       error
+	delivered bool
+}
+
+// onQuestionFailed puts the question back in the dock and says what happened.
+func (m *Model) onQuestionFailed(msg questionFailedMsg) {
+	if !slices.ContainsFunc(m.questions, func(o store.Question) bool { return o.ID == msg.q.ID }) {
+		m.questions = append(m.questions, msg.q)
+	}
+	what := "Not sent"
+	if msg.delivered {
+		what = "The desk has your answer, but it could not be marked answered"
+	}
+	m.add(Line{Kind: KindError, Text: fmt.Sprintf("%s: %v. Question Q%d is back in the dock.", what, msg.err, msg.q.ID)})
 }

@@ -41,6 +41,10 @@ type API interface {
 	AddSpend(ctx context.Context, sp store.Spend) error
 	Sessions(ctx context.Context, repoID int64) ([]api.SessionView, error)
 	AskSession(ctx context.Context, id, question string) (convo.Answer, error)
+	Run(ctx context.Context, id int64) (api.RunView, error)
+	Questions(ctx context.Context, workspaceID int64, state string) ([]store.Question, error)
+	AnswerQuestion(ctx context.Context, id int64, req api.QuestionAnswer) (store.Question, error)
+	DeskReply(ctx context.Context, workspaceID int64, text string, question int64) (api.DeskTurnAccepted, error)
 }
 
 // Redialer re-reads daemon.json so the chat can follow a restarted daemon.
@@ -119,10 +123,12 @@ type Model struct {
 	busySince time.Time
 	partial   string // the desk's reply so far, while it streams
 	lastTool  string // the desk's latest tool call this turn
-	queue     []string
-	auto      bool
-	deskCh    chan tea.Msg
-	pending   []string // events waiting for the desk to be free
+	// calls are the tools the desk called this turn, for the labels under its reply.
+	calls   []desk.ToolCall
+	queue   []string
+	auto    bool
+	deskCh  chan tea.Msg
+	pending []string // events waiting for the desk to be free
 
 	// The `!` shell escape: the command in flight, its output so far, and the notes of
 	// finished commands for the desk's next message.
@@ -133,10 +139,12 @@ type Model struct {
 	shellCommand string
 	shellNotes   []shellNote
 
-	lastFeed         int64
-	lanes            []api.LaneView
-	runs             []api.RunView // the latest, of every state
-	decisions        []api.DecisionView
+	lastFeed  int64
+	lanes     []api.LaneView
+	runs      []api.RunView // the latest, of every state
+	decisions []api.DecisionView
+	// questions are the desk's open questions, answered in the dock as decisions are.
+	questions        []store.Question
 	approvals        int               // Next-up items waiting on the person's approval
 	waiting          api.Waiting       // everything waiting on the person's action
 	requests         []api.RequestView // those needing routing
@@ -232,6 +240,8 @@ type panelMsg struct {
 	spend           api.SpendToday
 	groups          []api.GroupSummary
 	groupsRead      bool // groups is what the daemon said, even if empty
+	questions       []store.Question
+	questionsRead   bool
 	sessions        []api.SessionView
 	panelUpdated    bool
 	sessionsUpdated bool
@@ -447,6 +457,8 @@ func (m *Model) pollPanelAt(includeSessions bool, now time.Time) tea.Cmd {
 		}
 		// A failed read (an older daemon, or a blip) keeps the groups already known.
 		pl, perr := m.api.Groups(m.ctx)
+		// The desk's open questions; an older daemon without them has none.
+		qs, qerr := m.api.Questions(m.ctx, m.workspace.ID, store.QuestionOpen)
 		// An older daemon without the endpoint reads as off, the cautious text.
 		kg, _ := m.api.KeepGoing(m.ctx, m.workspace.ID)
 		var ss []api.SessionView
@@ -458,7 +470,7 @@ func (m *Model) pollPanelAt(includeSessions bool, now time.Time) tea.Cmd {
 		}
 		pm := panelMsg{
 			lanes: lanes, runs: runs, decisions: ds, requests: reqs, approvals: len(api.AwaitingApproval(next.Items)), waiting: wt, spend: sp, groups: pl.Groups, groupsRead: perr == nil, sessions: ss,
-			panelUpdated: true, sessionsUpdated: includeSessions, keepOn: kg.On,
+			panelUpdated: true, sessionsUpdated: includeSessions, keepOn: kg.On, questions: qs, questionsRead: qerr == nil,
 		}
 		if includeSessions {
 			if st, ok := m.loadUpdate(); ok {
@@ -685,6 +697,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case panelMsg:
 		if msg.panelUpdated {
 			m.lanes, m.runs, m.decisions, m.requests = msg.lanes, msg.runs, msg.decisions, msg.requests
+			if msg.questionsRead {
+				m.questions = msg.questions
+			}
 			m.approvals = msg.approvals
 			m.waiting = msg.waiting
 			m.keepOn = msg.keepOn
@@ -725,6 +740,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			}
 		case KindPartial:
 			m.partial += msg.Text
+		case KindToolCall:
+			if c, ok := desk.ParseToolCall(msg.Text); ok {
+				m.calls = append(m.calls, c)
+			}
 		default:
 			m.partial = ""
 			if msg.Kind == KindTool {
@@ -735,6 +754,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		cmds = append(cmds, waitDesk(m.deskCh))
 	case deskDoneMsg:
 		cmds = append(cmds, m.onDeskDone(msg))
+	case questionFailedMsg:
+		m.onQuestionFailed(msg)
+	case labelsMsg:
+		if t := labelsText(msg.labels); t != "" {
+			m.add(Line{Kind: KindLabels, Text: t})
+		}
 	case logMsg:
 		m.logText.WriteString(msg.Data)
 		m.logOffset, m.logDone = msg.Offset, msg.Done
@@ -864,6 +889,7 @@ func (m *Model) handle(text string) tea.Cmd {
 	switch f[0] {
 	case "/help":
 		m.add(Line{Kind: KindInfo, Text: "/answer <decision> <option number or words>   answer a decision yourself\n" +
+			"/reply <question> <option number or words>   answer a front desk question (Q12)\n" +
 			"Tab / Shift-Tab   move to the decisions in the dock and between them; a number answers with that option (Enter confirms when asked), Enter alone answers in your own words, Esc goes back\n" +
 			"/sessions   your adopted conversations; /attach <id> reopens one here, /ask <id> <question> asks it\n" +
 			"/dock   the whole dock in a full-screen view; /group [on|off] groups it by group, /group collapse|expand <group> folds one (p and 1-9 do the same inside it)\n" +
@@ -954,6 +980,23 @@ func (m *Model) handle(text string) tea.Cmd {
 			}
 			return lineMsg{Kind: KindInfo, Text: b.String()}
 		}
+	case "/reply":
+		if len(f) < 3 {
+			m.add(Line{Kind: KindError, Text: "usage: /reply <question> <option number or words>"})
+			return nil
+		}
+		id, err := strconv.ParseInt(strings.TrimPrefix(strings.ToUpper(f[1]), "Q"), 10, 64)
+		if err != nil {
+			m.add(Line{Kind: KindError, Text: "question id must be a number, such as 12 or Q12"})
+			return nil
+		}
+		words := strings.Join(f[2:], " ")
+		for _, q := range m.questions {
+			if n, err := strconv.Atoi(words); err == nil && q.ID == id && n >= 1 && n <= len(q.Options) {
+				words = q.Options[n-1]
+			}
+		}
+		return m.replyQuestion(id, words)
 	case "/answer":
 		if len(f) < 3 {
 			m.add(Line{Kind: KindError, Text: "usage: /answer <decision> <option number or words>"})
@@ -1125,7 +1168,7 @@ func (m *Model) send(text string) tea.Cmd {
 		m.queue = append(m.queue, text)
 		return nil
 	}
-	m.busy, m.busySince, m.partial, m.lastTool = true, m.clock(), "", ""
+	m.busy, m.busySince, m.partial, m.lastTool, m.calls = true, m.clock(), "", "", nil
 	ch := make(chan tea.Msg, 64)
 	m.deskCh = ch
 	session, desk := m.session, m.currentDesk()
@@ -1154,6 +1197,8 @@ func (m *Model) onDeskDone(msg deskDoneMsg) tea.Cmd {
 	if msg.err != nil {
 		m.add(Line{Kind: KindError, Text: "the desk: " + msg.err.Error()})
 	}
+	cmds = append(cmds, m.labelTurn(m.calls))
+	m.calls = nil
 	if msg.session != "" && msg.session != m.session {
 		m.session = msg.session
 		s := msg.session

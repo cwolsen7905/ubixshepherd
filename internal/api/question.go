@@ -49,6 +49,9 @@ type QuestionOpen struct {
 // person's turn that answered it; the desk's turn in progress when 0.
 type QuestionAnswer struct {
 	AnsweredTurn int64 `json:"answered_turn,omitempty"`
+	// Answer is the person's words, from a client that delivered them to its own desk
+	// (shepherd chat); the desk's own call cannot set it.
+	Answer string `json:"answer,omitempty"`
 }
 
 // QuestionList answers GET /v1/questions.

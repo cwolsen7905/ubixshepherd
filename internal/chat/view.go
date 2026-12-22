@@ -54,6 +54,8 @@ func renderLine(l Line, width int) string {
 		return hang(styleHead.Render("$")+" ", "  ", renderShell(l.Text, w))
 	case KindError:
 		return hang(styleError.Render("!")+" ", "  ", styleLines(styleError, wrapLinks(l.Text, w)))
+	case KindLabels:
+		return hang("  ", "  ", styleLines(styleInfo, wrapText(l.Text, w)))
 	}
 	return hang("  ", "  ", styleLines(styleInfo, wrapLinks(l.Text, w)))
 }

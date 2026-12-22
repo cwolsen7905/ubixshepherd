@@ -59,6 +59,8 @@ export type ThreadEntry =
       work?: readonly WorkStep[]
       /** Reply and Skip, and the anchors of the questions asked. */
       actions?: ReactNode
+      /** What the reply's turn touched, as chips beside who wrote it. */
+      labels?: ReactNode
     })
   | (Base & {
       kind: 'event'
@@ -228,6 +230,7 @@ export function ThreadRow({ it, now }: { it: ThreadEntry; now: number }) {
             <b>Front desk</b> <Clock at={it.at} now={now} fallback={it.age} />
             {it.unseen && <span className="sh-unseen" role="img" aria-label="unseen" />}
             {it.pill}
+            {it.labels}
           </div>
           <DeskBody text={it.text} />
           {it.work && it.work.length > 0 && <WorkFold steps={it.work} />}

@@ -17,6 +17,7 @@ import { Composer } from './composer'
 import { groupThread, rowFeedIds } from './group'
 import { closedQuestions, questionsByMessage, replyJumpNote, replyRef } from './reply'
 import { PendingStrip } from './strip'
+import { labelsByReply } from './labels'
 import { deskEntry, feedEntry, workSteps } from './rows'
 import { TopicChips } from './TopicChips'
 import { backlogItems, threadId } from '../model/backlog'
@@ -143,6 +144,8 @@ function ChatThread({
   }, [])
   const topic = useMemo(() => (topicId === null ? null : (topicList.find((t) => t.id === topicId) ?? null)), [topicList, topicId])
   const byTurn = useMemo(() => topicByTurn(topicList), [topicList])
+  // What each turn touched, on its last reply.
+  const replyLabels = useMemo(() => labelsByReply(d.events), [d.events])
   const items = useMemo(() => {
     if (topicId === null || topic === null) return all
     const members = memberKeys(topic)
@@ -324,6 +327,7 @@ function ChatThread({
           activeTopic: topicId, onTopic: side ? undefined : filterTo,
           questions: questionsAt.get(it.e.seq), flash, thread, topicFilter: topicId, onCleared: readQuestions, onReplyRef: jumpToQuestion,
           unseen: (questionsAt.get(it.e.seq) ?? []).some((q) => unseenQuestions.has(q.id)),
+          labels: replyLabels.get(it.e.seq),
         }),
         it.e.created,
       )

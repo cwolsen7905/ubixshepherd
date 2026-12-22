@@ -352,15 +352,15 @@ const deskAll = () => [
   [9, 'assistant', NODEC
     ? 'Nothing needs you.\n\n- !41 for **feat/login-sessions** passed its pipeline 35 minutes ago.\n- acme-api merges by a person, so it waits for your approval.'
     : 'Needs you:\n1. Answer decision 5; the agent carries on once you do. [Answer decision 5](#/?open=decision%3A5)\n2. Approve !41 for **feat/login-sessions**: acme-api is merged by a person. [Review !41](#/lanes/1)\n\n- !41 passed its pipeline 35 minutes ago.\n- acme-docs: Merged by rule docs-only after its pipeline passed.', 6, undefined, 3],
-  [10, 'turn_end', 'done', 6, undefined, 3],
+  [10, 'turn_end', 'done', 6, undefined, 3, { groups: ['acme'], repos: [{ name: 'acme-api' }], lanes: [{ id: 1, name: 'feat/login-sessions', repo: 'acme-api' }] }],
   [11, 'system', 'run 16 passed: fix/cache-invalidation (1 commit)', 11, 'system', 1],
   [12, 'turn_start', '', 11, 'system', 1],
   [13, 'assistant', NODEC
     ? 'Nothing needs you.\n\n- Run 16 passed its gate.\n- The pipeline for !42 is running again.'
     : 'Needs you:\n1. Decision 5 still waits for you. [Answer decision 5](#/?open=decision%3A5)\n\n- Run 16 passed its gate.\n- The pipeline for !42 is running again.', 11, undefined, 0.5],
-  [14, 'turn_end', 'done', 11, undefined, 0.5],
-].map(([seq, kind, text, turn, origin, m]) => ({
-  seq, workspace_id: 1, kind, ...(text ? { text } : {}), turn, ...(origin ? { origin } : {}), created: ago(m),
+  [14, 'turn_end', 'done', 11, undefined, 0.5, { groups: ['acme'], repos: [{ name: 'acme-api' }], lanes: [{ id: 2, name: 'fix/cache-invalidation', repo: 'acme-api' }] }],
+].map(([seq, kind, text, turn, origin, m, labels]) => ({
+  seq, workspace_id: 1, kind, ...(text ? { text } : {}), turn, ...(origin ? { origin } : {}), created: ago(m), ...(labels ? { labels } : {}),
 }))
 const HISTORY_UNTIL = 10
 

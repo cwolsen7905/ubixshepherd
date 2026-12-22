@@ -34,3 +34,12 @@ describe('desk rows: reply references', () => {
     expect(container.querySelector('.sh-msg--desk.is-flash')).not.toBeNull()
   })
 })
+
+describe('desk rows: labels', () => {
+  it('shows what the turn touched beside who wrote the reply', () => {
+    const { container } = row({ e: ev({ seq: 3, kind: 'assistant', text: 'Nothing needs you.', turn: 1 }), now: Date.now(), labels: { groups: ['shop'], lanes: [{ id: 4, name: 'feat/login', repo: 'app' }] } })
+    const who = container.querySelector('.sh-msg--desk .sh-who') as HTMLElement
+    expect(who.querySelector('[data-component="TurnLabels"]')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'feat/login' })).toHaveAttribute('href', '#/lanes/4')
+  })
+})

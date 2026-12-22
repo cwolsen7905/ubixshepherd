@@ -228,6 +228,39 @@ when none is in a topic the head says the turn is unfiled. A person's turn is ne
 by Shepherd. When there are no open topics the head of a turn is left out, as before. See
 [topics.md](topics.md) for the rules.
 
+## What a reply is about
+
+Each desk turn is labelled with what it touched: the groups, repos, lanes and workers of
+the tools the desk called in it. Shepherd derives the labels itself when the turn ends,
+from the calls' arguments, so they cost the model nothing and are never its guess.
+
+| A call names | It labels |
+| --- | --- |
+| `repo` (a file read, a lane list) | the repo |
+| a lane (`lane_run`'s `lane`, or `name` for `lane_open`, `lane_close`, `lane_ship`, `lane_widen`, `lane_narrow`, `lane_diff`), or a lane id | the lane and its repo |
+| a run id (`run_status`, `run_continue` and the other run tools) or a decision (`decision_answer`) | the run's lane and its repo |
+| `group` (`group_brief`) | the group |
+| `worker`, or a lane that lives on a worker | the worker |
+
+A repo also labels its group, as `groups:` in the config names it. On a controller a lane
+is found among its workers' lanes by name and the repo's origin; a run, decision or request
+id given with a worker is the worker's own and is not looked up. A lane named without its
+repo is labelled only when one lane has that name, since names repeat across repos. A lane
+the daemon does not know (one just opened through a worker) keeps its name when the call
+named its repo. A turn whose calls touched no
+repo, lane or group has no labels.
+
+The labels are stored on the turn's `turn_end` event, as `labels` (`groups`, `repos` with
+their worker, `lanes` with id, repo and worker, `workers`), so history and the stream carry
+them. The web thread shows them as chips beside "Front desk" on the turn's last reply:
+each group (three or more as one "N groups" chip), repo, lane and worker, linking to the
+group's page, the repo's files, the lane (a worker's lane under that worker) and the
+worker's page; a lane Shepherd did not know is named without a link. A project label will
+join them once projects exist. `shepherd chat` labels its own
+desk's replies the same way, through the daemon, as a line under the reply
+(`⌗ group shop · repo app · lane feat/login · on laptop`, three or more groups as a count);
+those are shown live and are not stored.
+
 ## Files in a message
 
 A message from the web chat may carry files (see [web.md](web.md#attaching-files-to-a-message)).

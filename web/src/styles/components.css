@@ -196,6 +196,12 @@ a:hover { text-decoration: underline; }
    in words, and the send button for the picked one. */
 .sh-question-options { display: grid; gap: 6px; flex: 1 1 100%; justify-items: start; }
 .sh-question-rec { font-size: var(--sh-t-meta); color: var(--sh-muted); }
+/* What a desk reply's turn touched: groups, repos, lanes and the worker, as link chips beside
+   who wrote it. Never lantern: they name things, they wait for nothing. */
+.sh-turn-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; }
+.sh-label { padding-block: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.sh-label:hover { color: var(--sh-ink); }
+.sh-label--mono { font-family: var(--sh-mono); }
 
 /* Changes list (lane / MR) */
 .sh-changes-h { font-size: var(--sh-t-small); font-weight: 600; margin: 14px 0 4px; display: flex; gap: 8px; }
