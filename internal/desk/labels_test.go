@@ -33,6 +33,7 @@ func lookup() LabelLookup {
 			return []store.LabelLane{
 				{ID: 4, Name: "feat/login", Repo: "app"},
 				{ID: 5, Name: "fix/docs", Repo: "docs"},
+				{ID: 6, Name: "fix/docs", Repo: "app"},
 				{ID: 9, Name: "feat/ui", Repo: "gitlab.example.com/acme/game", Worker: "laptop"},
 			}, nil
 		},
@@ -69,6 +70,11 @@ func TestLabelsFromTheToolsCalled(t *testing.T) {
 		{"a lane not known yet keeps its name", []ToolCall{call("lane_open", map[string]any{"repo": "app", "name": "feat/new"})},
 			&store.TurnLabels{Groups: []string{"shop"}, Repos: []store.LabelRepo{{Name: "app"}}, Lanes: []store.LabelLane{{Name: "feat/new", Repo: "app"}}}},
 		{"a run id on a worker is not looked up here", []ToolCall{call("run_status", map[string]any{"id": 17.0, "worker": "home"})}, nil},
+		{"a lane named without a repo, in two repos, is not guessed", []ToolCall{call("ask_shepherd", map[string]any{"lane": "fix/docs"})}, nil},
+		{"a lane named without a repo, in one, is found", []ToolCall{call("ask_shepherd", map[string]any{"lane": "feat/login"})},
+			&store.TurnLabels{Groups: []string{"shop"}, Repos: []store.LabelRepo{{Name: "app"}}, Lanes: []store.LabelLane{{ID: 4, Name: "feat/login", Repo: "app"}}}},
+		{"the repo picks among lanes of one name", []ToolCall{call("lane_run", map[string]any{"repo": "docs", "lane": "fix/docs"})},
+			&store.TurnLabels{Groups: []string{"site"}, Repos: []store.LabelRepo{{Name: "docs"}}, Lanes: []store.LabelLane{{ID: 5, Name: "fix/docs", Repo: "docs"}}}},
 		{"two groups", []ToolCall{call("lane_list", map[string]any{"repo": "app"}), call("lane_list", map[string]any{"repo": "docs"}), call("group_brief", map[string]any{"group": "shop"})},
 			&store.TurnLabels{Groups: []string{"shop", "site"}, Repos: []store.LabelRepo{{Name: "app"}, {Name: "docs"}}}},
 	} {

@@ -115,6 +115,8 @@ type fakeAPI struct {
 	qAnswers   map[int64]string
 	replies    []string
 	runByID    map[int64]api.RunView
+	replyErr   error
+	qAnswerErr error
 }
 
 func (f *fakeAPI) Feed(_ context.Context, after int64) (api.Feed, error) {
@@ -189,6 +191,9 @@ func (f *fakeAPI) Questions(context.Context, int64, string) ([]store.Question, e
 	return f.questions, nil
 }
 func (f *fakeAPI) AnswerQuestion(_ context.Context, id int64, req api.QuestionAnswer) (store.Question, error) {
+	if f.qAnswerErr != nil {
+		return store.Question{}, f.qAnswerErr
+	}
 	if f.qAnswers == nil {
 		f.qAnswers = map[int64]string{}
 	}
@@ -196,6 +201,9 @@ func (f *fakeAPI) AnswerQuestion(_ context.Context, id int64, req api.QuestionAn
 	return store.Question{ID: id, State: store.QuestionAnswered, Answer: req.Answer}, nil
 }
 func (f *fakeAPI) DeskReply(_ context.Context, _ int64, text string, q int64) (api.DeskTurnAccepted, error) {
+	if f.replyErr != nil {
+		return api.DeskTurnAccepted{}, f.replyErr
+	}
 	f.replies = append(f.replies, fmt.Sprintf("%d: %s", q, text))
 	return api.DeskTurnAccepted{Turn: 1}, nil
 }

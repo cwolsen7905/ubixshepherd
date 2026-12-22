@@ -65,7 +65,8 @@ Enter with no pick starts `/reply 12 ` in the input for your own words. `/reply 
 <option number or words>` answers from the input. A question the daemon's front desk asked
 (the web's) goes back to that desk as a reply to it; one this chat's desk asked goes to
 this desk, quoted as `[Replying to your question 12: ...]`, and is marked answered with
-your words.
+your words. A question the dock does not hold open is refused, never guessed at, and one
+whose answer cannot be delivered or recorded goes back in the dock with the reason.
 
 ## Labels under a reply
 

@@ -754,6 +754,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		cmds = append(cmds, waitDesk(m.deskCh))
 	case deskDoneMsg:
 		cmds = append(cmds, m.onDeskDone(msg))
+	case questionFailedMsg:
+		m.onQuestionFailed(msg)
 	case labelsMsg:
 		if t := labelsText(msg.labels); t != "" {
 			m.add(Line{Kind: KindLabels, Text: t})

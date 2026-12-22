@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +148,32 @@ func TestReplyCommandRefusesUnknownQuestion(t *testing.T) {
 	}
 	if len(m.questions) != 2 {
 		t.Errorf("questions changed: %+v", m.questions)
+	}
+}
+
+// An answer that cannot be delivered, or recorded, puts the question back in the dock
+// to try again; the chat desk still gets the person's words when only the marking fails.
+func TestQuestionReturnsToTheDockWhenTheAnswerFails(t *testing.T) {
+	m, _, a := questionModel()
+	a.replyErr = errors.New("daemon away")
+	typeLine(t, m, "/reply 12 keep it")
+	if !slices.ContainsFunc(m.questions, func(q store.Question) bool { return q.ID == 12 }) {
+		t.Errorf("Q12 left the dock: %+v", m.questions)
+	}
+	if !has(m.Lines(), KindError, "Not sent: daemon away. Question Q12 is back in the dock.") {
+		t.Errorf("lines: %+v", m.Lines())
+	}
+
+	m2, d, a2 := questionModel()
+	a2.qAnswerErr = errors.New("refused")
+	typeLine(t, m2, "/reply 13 dev")
+	d.mu.Lock()
+	got := strings.Join(d.got, "\n")
+	d.mu.Unlock()
+	if !strings.Contains(got, "[Replying to your question 13: Which branch?]\n\ndev") {
+		t.Errorf("the desk did not get the words: %s", got)
+	}
+	if !slices.ContainsFunc(m2.questions, func(q store.Question) bool { return q.ID == 13 }) || !has(m2.Lines(), KindError, "could not be marked answered") {
+		t.Errorf("questions %+v lines %+v", m2.questions, m2.Lines())
 	}
 }

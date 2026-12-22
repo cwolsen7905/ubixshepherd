@@ -244,8 +244,10 @@ from the calls' arguments, so they cost the model nothing and are never its gues
 
 A repo also labels its group, as `groups:` in the config names it. On a controller a lane
 is found among its workers' lanes by name and the repo's origin; a run, decision or request
-id given with a worker is the worker's own and is not looked up. A lane the daemon does not
-know (one just opened through a worker) keeps its name. A turn whose calls touched no
+id given with a worker is the worker's own and is not looked up. A lane named without its
+repo is labelled only when one lane has that name, since names repeat across repos. A lane
+the daemon does not know (one just opened through a worker) keeps its name when the call
+named its repo. A turn whose calls touched no
 repo, lane or group has no labels.
 
 The labels are stored on the turn's `turn_end` event, as `labels` (`groups`, `repos` with

@@ -193,15 +193,19 @@ func (l LabelLookup) Labels(ctx context.Context, calls []ToolCall) *store.TurnLa
 			}
 			continue
 		}
-		found := false
+		// A lane is found by its name and the repo the call named. A call that named no
+		// repo takes the lane only when one lane has that name: names such as fix/docs
+		// repeat across repos, and a guess would label another repo's lane.
+		var match []store.LabelLane
 		for _, ln := range lanes {
-			if ln.Name == want.Name && sameRepo(ln.Repo, want.Repo) && (want.Worker == "" || ln.Worker == want.Worker) {
-				addLane(ln)
-				found = true
-				break
+			if ln.Name == want.Name && (want.Repo == "" || sameRepo(ln.Repo, want.Repo)) && (want.Worker == "" || ln.Worker == want.Worker) {
+				match = append(match, ln)
 			}
 		}
-		if !found {
+		switch {
+		case len(match) == 1:
+			addLane(match[0])
+		case len(match) == 0 && want.Repo != "":
 			// A lane opened through a worker the controller has not heard of yet, or one
 			// the call named wrongly: shown by its name, without a link.
 			addLane(store.LabelLane{Name: want.Name, Repo: want.Repo, Worker: want.Worker})

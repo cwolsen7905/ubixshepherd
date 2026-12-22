@@ -3,6 +3,7 @@ package chat
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -256,26 +257,50 @@ func (m *Model) replyQuestion(id int64, words string) tea.Cmd {
 			rest = append(rest, o)
 		}
 	}
-	m.questions = rest
+	// A question the dock does not hold open (a wrong id, or a read that failed) is never
+	// guessed at: which desk asked it decides where the answer goes.
 	if q.ID == 0 {
 		m.add(Line{Kind: KindError, Text: fmt.Sprintf("no open question %d", id)})
 		return nil
 	}
+	// It leaves the dock now, and comes back if the answer cannot be delivered.
+	m.questions = rest
 	m.add(Line{Kind: KindYou, Text: fmt.Sprintf("answer to question Q%d: %s", id, words)})
 	ws := m.workspace.ID
 	if q.Turn > 0 {
 		return func() tea.Msg {
 			if _, err := m.api.DeskReply(m.ctx, ws, words, id); err != nil {
-				return errorMsg{err}
+				return questionFailedMsg{q: q, err: err}
 			}
 			return lineMsg{Kind: KindInfo, Text: fmt.Sprintf("Answered question Q%d; the front desk in the daemon has it.", id)}
 		}
 	}
+	// This chat's desk gets the words whether or not marking the question answered works.
 	mark := func() tea.Msg {
 		if _, err := m.api.AnswerQuestion(m.ctx, id, api.QuestionAnswer{Answer: words}); err != nil {
-			return errorMsg{err}
+			return questionFailedMsg{q: q, err: err, delivered: true}
 		}
 		return nil
 	}
 	return tea.Batch(mark, m.send(fmt.Sprintf("[Replying to your question %d: %s]\n\n%s", id, oneLine(q.Text), words)))
+}
+
+// questionFailedMsg is an answer to a desk question that could not be recorded: the
+// question goes back in the dock. delivered says the desk already has the words.
+type questionFailedMsg struct {
+	q         store.Question
+	err       error
+	delivered bool
+}
+
+// onQuestionFailed puts the question back in the dock and says what happened.
+func (m *Model) onQuestionFailed(msg questionFailedMsg) {
+	if !slices.ContainsFunc(m.questions, func(o store.Question) bool { return o.ID == msg.q.ID }) {
+		m.questions = append(m.questions, msg.q)
+	}
+	what := "Not sent"
+	if msg.delivered {
+		what = "The desk has your answer, but it could not be marked answered"
+	}
+	m.add(Line{Kind: KindError, Text: fmt.Sprintf("%s: %v. Question Q%d is back in the dock.", what, msg.err, msg.q.ID)})
 }
