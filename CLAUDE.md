@@ -13,6 +13,11 @@ push and merge autonomy; per-run costs, quota holds and routed requests; GitLab 
 merge closure and failed-pipeline handoffs; and `shepherd chat`. GitHub mirror proofs through
 publication, typed cross-repo work orders and triage, and the end-to-end cross-repo delivery
 criterion are not implemented. The web UI in `web/` is served by the daemon and opened with `shepherd web`.
+A daemon can be hosted (users, tenants and roles, a Helm chart in `deploy/charts/shepherd`)
+and act as a cluster controller: workers (laptops or worker pods) link to it over a
+WebSocket, report their repos, lanes, runs and waiting items, and take actions through the
+link (`docs/cluster.md`, `docs/hosted.md`, `docs/kubernetes.md`). A daemon on its own stays
+a complete tool; clustering is opt-in.
 v1's scope and stack were decided on 2026-10-01: a **Go** core (daemon, CLI, MCP server, HTTP
 API in one binary for Windows, macOS and Linux), the Fold and dispatch together, GitLab and
 GitHub, running over a workspace of repos, terminal first with a TypeScript web UI later.
