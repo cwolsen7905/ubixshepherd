@@ -9,8 +9,35 @@ protocol) is listed under **Interface changes** in the release that makes it.
 
 ## [Unreleased]
 
+## [0.7.0-beta.1] - 2026-12-30
+
+Shepherd can now run hosted and across machines. A daemon can take a login over HTTPS
+(hosted mode), hold users, tenants and roles, and be installed on Kubernetes from a Helm
+chart. It can act as a controller that laptops and worker pods link to: the controller
+reads and drives each worker's lanes, runs, decisions and requests, and its web UI shows
+them in one place. A daemon on its own is still a complete tool, and clustering is opt-in.
+The web UI gains Files pages laid out like a forge, Settings sub-pages, a Workers view, a
+sidebar in Work, Watch and Settings sections, and desk questions that answer like
+decisions. Projects are renamed groups, and the hub and members are now the controller
+and workers: the old names are still read for one release, with a warning. The store's
+migrations move every row into one tenant, `default`, and an older binary refuses the
+store afterwards, so back up `shepherd.db` before upgrading. The longer form is in
+[docs/releases/0.7.0-beta.1.md](docs/releases/0.7.0-beta.1.md).
+
 ### Added
 
+- **Hosted mode.** A daemon with `daemon.public` opens a second listener beyond loopback,
+  served over its own TLS or behind a trusted proxy, with an owner login: a password, a
+  TOTP second factor, recovery codes, browser sessions and device tokens, rate limited.
+  `shepherd account` sets the login, `shepherd login --host https://...` signs a CLI in,
+  and the web UI has a sign-in page and a device list in Settings. The public listener opens
+  only once an account exists. See [docs/hosted.md](docs/hosted.md).
+- **Clustering: workers linked to a controller.** A hosted daemon with
+  `cluster.role: controller` names a worker and gives it a one-time code of eight words,
+  good for five minutes; `shepherd cluster join <url> <code>` on the worker trades it for a
+  link credential, and the worker then dials out and holds one WebSocket open, so a laptop
+  behind NAT or a VPN works. `shepherd cluster status` shows the link from either side.
+  See [docs/cluster.md](docs/cluster.md).
 - **Desk replies say what they are about.** Each front desk turn is labelled with the
   groups, repos, lanes and workers it touched, derived by Shepherd from the tools the desk
   called (never asked of the model) and stored on the turn's `turn_end` event. The web
